@@ -787,21 +787,21 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     .filter { $0.hasPrefix("year-") }
                 YearReviewRelayInbox.shared.connectionFailed(ids: historyRequests, relay: self.url,
                     error: error, httpStatus: (webSocketTask.response as? HTTPURLResponse)?.statusCode)
-                self.outQueue = retryMessage.map { [$0] } ?? []
+                if let retryMessage {
+                    self.outQueue.removeAll { $0.id == retryMessage.id }
+                    self.outQueue.insert(retryMessage, at: 0)
+                }
                 webSocketTask.cancel()
                 self.reqDrainScheduled = false
                 self.nreqSubscriptions = []
                 self.lastMessageReceivedAt = nil
                 self.isSocketConnected = false
-                if retryMessage != nil {
-                    // Preserve the failed send's retry without bypassing cooldown.
-                    self.queue.asyncAfter(deadline: .now() + delay) { [weak self] in
-                        guard let self, webSocketTask === self.webSocketTask,
-                              !DisabledRelaysStore.isDisabled(self.url),
-                              !ConnectionPool.shared.penaltybox.contains(self.url),
-                              !self.isOutbox || SettingsStore.shared.enableOutboxRelays else { return }
-                        self.connect(reason: "retry failed send")
-                    }
+                self.queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, webSocketTask === self.webSocketTask,
+                          !DisabledRelaysStore.isDisabled(self.url),
+                          !ConnectionPool.shared.penaltybox.contains(self.url),
+                          !self.isOutbox || SettingsStore.shared.enableOutboxRelays else { return }
+                    self.connect(reason: retryMessage != nil ? "retry failed send" : "reconnect after drop")
                 }
 #if DEBUG
                 L.sockets.debug("🔌 SOCKET failure conn=\(self.diagnosticID) socket=\(self.diagnosticSocketGeneration) relay=\(self.url) domain=\((error as NSError).domain) code=\((error as NSError).code) error=\(error.localizedDescription) retryAfter=\(delay)s")
