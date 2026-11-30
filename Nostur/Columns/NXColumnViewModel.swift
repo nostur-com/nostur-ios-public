@@ -1782,8 +1782,13 @@ class NXColumnViewModel: ObservableObject {
         guard newPostSavedSub == nil else { return }
         newPostSavedSub = receiveNotification(.newPostSaved)
             .merge(with: receiveNotification(.pendingProofPost))
+            .merge(with: receiveNotification(.publishedProofPost))
             .sink { [weak self] notification in
                 guard let self else { return }
+                if let publication = notification.object as? PublishedProofPost {
+                    self.replacePendingProofPost(publication)
+                    return
+                }
 
                 let pubkeys: Set<String> = switch config.columnType {
                 case .pubkeys(let feed):
@@ -1871,6 +1876,24 @@ class NXColumnViewModel: ObservableObject {
                     }
                 }
             }
+    }
+
+    @MainActor
+    func replacePendingProofPost(_ publication: PublishedProofPost) {
+        if let updated = publication.replacingPendingPost(in: heldNewerPosts) {
+            heldNewerPosts = updated
+        }
+        if var pending = pendingRestorePrepend,
+           let updated = publication.replacingPendingPost(in: pending.posts) {
+            pending.posts = updated
+            pendingRestorePrepend = pending
+        }
+        guard case .posts(let existingPosts) = viewState,
+              let updated = publication.replacingPendingPost(in: existingPosts) else { return }
+        vmInner.replaceScrollPostID(publication.pendingID, with: publication.post.id)
+        withTransaction(Transaction(animation: nil)) {
+            viewState = .posts(updated)
+        }
     }
     
     @MainActor

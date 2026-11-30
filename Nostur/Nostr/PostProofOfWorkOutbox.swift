@@ -7,6 +7,19 @@ struct PendingProofPostPresentation {
     let relay: RelayData?
 }
 
+struct PublishedProofPost {
+    let pendingID: String
+    let post: NRPost
+
+    func replacingPendingPost(in posts: [NRPost]) -> [NRPost]? {
+        guard posts.contains(where: { $0.id == pendingID }) else { return nil }
+        return posts.compactMap { row in
+            if row.id == pendingID { return post }
+            return row.id == post.id ? nil : row
+        }
+    }
+}
+
 @MainActor
 final class PostProofOfWorkOutbox: ObservableObject {
     struct PendingPost: Identifiable {
@@ -42,9 +55,9 @@ final class PostProofOfWorkOutbox: ObservableObject {
                draft: ComposerDraft, onPublish: @escaping () -> Void) {
         let accountID = account.objectID
         let id = enqueue(waitForPreview: true, publish: { [weak self] id, signed in
-            Unpublisher.shared.publishPreparedPost(signed, lockToThisRelay: relay) {
+            Unpublisher.shared.publishPreparedPost(signed, lockToThisRelay: relay, pendingID: self?.previews[id]?.id) {
                 Drafts.shared.finishPendingProofPost(id: id, restore: false)
-                self?.removePreview(id)
+                self?.previews[id] = nil
             }
             onPublish()
         }, restore: { id in

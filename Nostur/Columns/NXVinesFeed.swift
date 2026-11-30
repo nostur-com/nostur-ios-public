@@ -33,12 +33,12 @@ struct NXVinesFeed: View {
                     ScrollViewReader { scrollProxy in
                         ScrollView(.vertical, showsIndicators: false) {
                             LazyVStack(spacing: 0, pinnedViews: []) {
-                                ForEach(Array(posts.enumerated()), id: \.element.id) { idx, post in
+                                ForEach(Array(posts.enumerated()), id: \.element.feedRowID) { idx, post in
                                     PostRowDeletable(nrPost: post, isVisible: isVisible, theme: theme)
                                         .environment(\.availableHeight, geo.size.height)
                                         .environment(\.availableWidth, geo.size.width)
                                         .frame(height: geo.size.height)
-                                        .id(post.id)
+                                        .id(post.feedRowID)
                                         .background(
                                             Color.clear
                                                 .onAppear {
@@ -59,7 +59,7 @@ struct NXVinesFeed: View {
                             // Scroll to the post with the new index (animated)
                             if posts.indices.contains(newIdx) {
                                 withAnimation {
-                                    scrollProxy.scrollTo(posts[newIdx].id, anchor: .top)
+                                    scrollProxy.scrollTo(posts[newIdx].feedRowID, anchor: .top)
                                 }
                             }
                         }
@@ -118,7 +118,7 @@ struct NXVinesFeed: View {
                 } else {
                     ScrollView {
                         LazyVStack {
-                            ForEach(posts, id: \.id) { post in
+                            ForEach(posts, id: \.feedRowID) { post in
                                 PostRowDeletable(nrPost: post, isVisible: isVisible, theme: theme)
                                     .environment(\.availableHeight, geo.size.height)
                                     .environment(\.availableWidth, geo.size.width)

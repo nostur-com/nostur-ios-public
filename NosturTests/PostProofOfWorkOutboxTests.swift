@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Nostur
 
@@ -56,6 +57,47 @@ final class PostProofOfWorkOutboxTests: XCTestCase {
 
         XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), [pending.id, existing.id])
         XCTAssertEqual(vm.vmInner.unreadIds, [existing.id: 1])
+    }
+
+    func testPublishingProofPostUpdatesTheSameFeedRowInOneChange() async {
+        let (above, pending, below, published, duplicate) = await withBgContext { _ in
+            let author = String(repeating: "3", count: 64)
+            func makeEvent(_ content: String) -> NEvent {
+                var event = NEvent(publicKey: author, content: content, kind: .textNote)
+                return event.withId()
+            }
+            let event = makeEvent("My new post")
+            let pending = PostProofOfWorkOutbox.makePreview(event, id: UUID(), replyToID: nil)
+            let saved = createPreviewEvent(event, insertIntoContext: false)
+            return (
+                NRPost(event: createPreviewEvent(makeEvent("Above"), insertIntoContext: false)),
+                pending,
+                NRPost(event: createPreviewEvent(makeEvent("Below"), insertIntoContext: false)),
+                NRPost(event: saved, feedRowID: pending.feedRowID),
+                NRPost(event: saved)
+            )
+        }
+        let vm = NXColumnViewModel()
+        vm.viewState = .posts([above, pending, below, duplicate])
+        vm.vmInner.unreadIds = [below.id: 1]
+        vm.vmInner.readingPostID = pending.id
+        vm.vmInner.requestScroll(to: 1, postID: pending.id)
+        var rowUpdates: [[String]] = []
+        let subscription = vm.$viewState.dropFirst().sink { state in
+            if case .posts(let posts) = state {
+                rowUpdates.append(posts.map(\.id))
+            }
+        }
+        defer { subscription.cancel() }
+
+        vm.replacePendingProofPost(PublishedProofPost(pendingID: pending.id, post: published))
+
+        XCTAssertEqual(rowUpdates, [[above.id, published.id, below.id]])
+        XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.feedRowID), [above.feedRowID, pending.feedRowID, below.feedRowID])
+        XCTAssertNil(vm.currentNRPostsOnScreen.first(where: { $0.id == published.id })?.pendingProofPostID)
+        XCTAssertEqual(vm.vmInner.readingPostID, published.id)
+        XCTAssertEqual(vm.vmInner.requestedScrollPostID, published.id)
+        XCTAssertEqual(vm.vmInner.unreadIds, [below.id: 1])
     }
 
     func testSendNowWaitsForAReadyEventAndPublishesOnlyOnce() {

@@ -30,7 +30,7 @@ struct ProfilePostsView: View {
                     .frame(maxWidth: .infinity, minHeight: 700.0, alignment: .center)
                     .onAppear { vm.load() }
             case .ready:
-                ForEach(Array(vm.posts.enumerated()), id: \.element.id) { index, nrPost in
+                ForEach(Array(vm.posts.enumerated()), id: \.element.feedRowID) { index, nrPost in
                     ZStack { // <-- added because "In Lists, the Top-Level Structure Type _ConditionalContent Can Break Lazy Loading" (https://fatbobman.com/en/posts/tips-and-considerations-for-using-lazy-containers-in-swiftui/)
                         Box(nrPost: nrPost) {
                             PostRowDeletable(nrPost: nrPost, missingReplyTo: true, fullWidth: settings.fullWidthImages, ignoreBlock: true, theme: theme)

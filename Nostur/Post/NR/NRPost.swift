@@ -131,6 +131,8 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
     let ago: String
     
     let id: NRPostID
+    /// SwiftUI keeps the local row when an outgoing post gets its signed event ID.
+    let feedRowID: String
     let shortId: String
     let kind: Int64
     var kTag: String? // Note that this is string and Event.kTag is Int64
@@ -361,8 +363,9 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
     var verified = false
     var isPrivateZap = false
     
-    init(event: Event, withFooter: Bool = true, withReplyTo: Bool = false, withParents: Bool = false, withReplies: Bool = false, plainText: Bool = false, withRepliesCount: Bool = false, isPreview: Bool = false, cancellationId: UUID? = nil, rNRContacts: [NRContact] = [], maxEmbeddedDepth: Int = NRPost.defaultEmbeddedDepthLimit, pendingProofPostID: UUID? = nil) {
+    init(event: Event, withFooter: Bool = true, withReplyTo: Bool = false, withParents: Bool = false, withReplies: Bool = false, plainText: Bool = false, withRepliesCount: Bool = false, isPreview: Bool = false, cancellationId: UUID? = nil, rNRContacts: [NRContact] = [], maxEmbeddedDepth: Int = NRPost.defaultEmbeddedDepthLimit, pendingProofPostID: UUID? = nil, feedRowID: String? = nil) {
         self.pendingProofPostID = pendingProofPostID
+        self.feedRowID = feedRowID ?? event.id
         var isAwaiting = pendingProofPostID != nil // Local previews never enter the event relation queue.
         
         self.event = event // Only touch this in BG context!!!

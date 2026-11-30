@@ -232,7 +232,17 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         startSettling(anchor: (parked.id, parked.visibleTopOffset), extended: true, bringOnScreen: true)
     }
 
-    func updateItemIDs(_ itemIDs: [String], leadingNonPostRowCount: Int? = nil, trailingNonPostRowCount: Int? = nil) {
+    func updateItemIDs(_ itemIDs: [String], leadingNonPostRowCount: Int? = nil, trailingNonPostRowCount: Int? = nil,
+                       replacements: [String: String] = [:]) {
+        if !replacements.isEmpty {
+            func remap(_ anchor: NXFeedPark.Post?) -> NXFeedPark.Post? {
+                guard let anchor, let id = replacements[anchor.id] else { return anchor }
+                return NXFeedPark.Post(id: id, visibleTopOffset: anchor.visibleTopOffset)
+            }
+            parked = remap(parked)
+            lastLive = remap(lastLive)
+            suspendedAnchor = remap(suspendedAnchor)
+        }
         self.itemIDs = itemIDs
         if let leadingNonPostRowCount {
             self.leadingNonPostRowCount = leadingNonPostRowCount
@@ -1839,7 +1849,7 @@ struct NXPostsFeed: View {
                 .listRowInsets(.init())
             }
 
-            ForEach(posts) { nrPost in
+            ForEach(posts, id: \.feedRowID) { nrPost in
                 NXListRow(nrPost: nrPost, vm: vm) {
                     PostOrThread(nrPost: nrPost, theme: theme)
                         .environment(\.availableHeight, availableHeight)
@@ -2125,10 +2135,14 @@ struct NXPostsFeed: View {
     }
 
     private func syncLayoutPostIDs() {
+        let currentPosts = vm.currentNRPostsOnScreen
         layoutStabilizer.updateItemIDs(
-            vm.currentNRPostsOnScreen.map(\.id),
+            currentPosts.map(\.id),
             leadingNonPostRowCount: vm.feedLeadingNonPostRowCount,
-            trailingNonPostRowCount: posts.isEmpty ? 0 : NXFeedIndexMapping.paginationRowCount
+            trailingNonPostRowCount: posts.isEmpty ? 0 : NXFeedIndexMapping.paginationRowCount,
+            replacements: currentPosts.reduce(into: [:]) { replacements, post in
+                if post.feedRowID != post.id { replacements[post.feedRowID] = post.id }
+            }
         )
     }
 

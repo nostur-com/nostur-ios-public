@@ -81,8 +81,10 @@ class Unpublisher {
         sendToRelays(nEvent, skipDB: skipDB, lockToThisRelay: lockToThisRelay)
     }
 
-    func publishPreparedPost(_ event: NEvent, lockToThisRelay: RelayData?, onDispatched: @escaping @MainActor () -> Void) {
-        sendToRelays(event, lockToThisRelay: lockToThisRelay, clearComposerDraft: false, onDispatched: onDispatched)
+    func publishPreparedPost(_ event: NEvent, lockToThisRelay: RelayData?, pendingID: String?,
+                             onDispatched: @escaping @MainActor () -> Void) {
+        sendToRelays(event, lockToThisRelay: lockToThisRelay, clearComposerDraft: false,
+                     pendingProofPostID: pendingID, onDispatched: onDispatched)
     }
 
     @MainActor
@@ -154,7 +156,8 @@ class Unpublisher {
     }
     
     private func sendToRelays(_ nEvent: NEvent, skipDB: Bool = false, lockToThisRelay: RelayData? = nil,
-                              clearComposerDraft: Bool = true, onDispatched: (@MainActor () -> Void)? = nil) {
+                              clearComposerDraft: Bool = true, pendingProofPostID: String? = nil,
+                              onDispatched: (@MainActor () -> Void)? = nil) {
         // Polls in the Undo queue are signed but have not been sent.
         if nEvent.kind == .poll { PollArchive.remember(nEvent) }
         if nEvent.kind == .nwcRequest {
@@ -194,6 +197,9 @@ class Unpublisher {
         bgContext.perform { 
             if let dbEvent = Event.fetchEvent(id: nEvent.id, context: bgContext) {
                 // We already have it in db
+                if let pendingProofPostID {
+                    self.presentPublishedProofPost(dbEvent, replacing: pendingProofPostID)
+                }
                 
                 DispatchQueue.main.async {
                     sendNotification(.publishingEvent, nEvent.id) // to remove 'undo send' from view
@@ -222,6 +228,9 @@ class Unpublisher {
             else {
                 // Event not in db yet
                 let savedEvent = Event.saveEvent(event: nEvent, context: bgContext)
+                if let pendingProofPostID {
+                    self.presentPublishedProofPost(savedEvent, replacing: pendingProofPostID)
+                }
                 
                 // UPDATE THINGS THAT THIS EVENT RELATES TO. LIKES CACHE ETC (REACTIONS)
                 if nEvent.kind == .reaction {
@@ -288,6 +297,16 @@ class Unpublisher {
             if let onDispatched {
                 DispatchQueue.main.async { onDispatched() }
             }
+        }
+    }
+
+    /// Called on the background context before the normal new-post notification is queued.
+    private func presentPublishedProofPost(_ event: Event, replacing pendingID: String) {
+        event.flags = "sent"
+        let post = NRPost(event: event, withRepliesCount: true, feedRowID: pendingID)
+        let publication = PublishedProofPost(pendingID: pendingID, post: post)
+        DispatchQueue.main.async {
+            sendNotification(.publishedProofPost, publication)
         }
     }
 }

@@ -145,6 +145,12 @@ class NXColumnViewModelInner {
         scrollToIndexSubject.send(nil)
     }
 
+    func replaceScrollPostID(_ oldID: String, with newID: String) {
+        if requestedScrollPostID == oldID { requestedScrollPostID = newID }
+        if pendingScrollToPostID == oldID { pendingScrollToPostID = newID }
+        if readingPostID == oldID { readingPostID = newID }
+    }
+
     let isAtTopPublisher = CurrentValueSubject<Bool, Never>(true)
     public var isAtTop: Bool = true {
         didSet {

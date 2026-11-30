@@ -135,6 +135,7 @@ extension Notification.Name {
     }
 
     static let pendingProofPost = Notification.Name("pendingProofPost")
+    static let publishedProofPost = Notification.Name("publishedProofPost")
     
     static var publishingEvent: Notification.Name {
         return Notification.Name("publishingEvent")

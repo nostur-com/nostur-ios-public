@@ -58,7 +58,7 @@ struct Kind1: View {
         self.isEmbedded = isEmbedded
         self.grouped = grouped
         self.forceAutoload = forceAutoload
-        if nrPost.pendingProofPostID != nil {
+        if nrPost.pendingProofPostID != nil || nrPost.feedRowID != nrPost.id {
             _showMore = State(initialValue: true)
             _clipBottomHeight = State(initialValue: 28_000)
         }

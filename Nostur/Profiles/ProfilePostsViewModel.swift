@@ -133,10 +133,20 @@ class ProfilePostsViewModel: ObservableObject {
                     EventRelationsQueue.shared.addAwaitingEvent(event, debugInfo: "ProfilePostsViewModel.newPostSaved")
                     let nrPost = NRPost(event: event, cancellationId: event.cancellationId)
                     DispatchQueue.main.async {
+                        guard let self, !self.posts.contains(where: { $0.id == nrPost.id }) else { return }
                         withAnimation {
-                            self?.posts.insert(nrPost, at: 0)
+                            self.posts.insert(nrPost, at: 0)
                         }
                 }
+            }
+        }
+        .store(in: &subscriptions)
+
+        receiveNotification(.publishedProofPost).sink { [weak self] notification in
+            guard let self, let publication = notification.object as? PublishedProofPost,
+                  let updated = publication.replacingPendingPost(in: self.posts) else { return }
+            withTransaction(Transaction(animation: nil)) {
+                self.posts = updated
             }
         }
         .store(in: &subscriptions)
