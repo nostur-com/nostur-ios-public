@@ -30,10 +30,12 @@ struct YearReviewView: View {
                     picture: model.owner.isEmpty ? account.account.pictureUrl : model.ownerPicture,
                     selectProfile: { showProfilePicker = true })
                 if let report = model.report, hasShareableCard {
-                    profile
+                    YearReviewRecapHeader(profile: profile,
+                        canOpenHistory: !model.owner.isEmpty && !model.isDeleting && !model.isConfiguring,
+                        progress: model.isRunning ? (model.isDownloading ? model.progressLabel : model.savedReportProgressLabel) : nil,
+                        openHistory: { showHistory = true }, share: renderShare)
                     YearReviewHighlightsView(report: report, voice: model.owner == account.pubkey ? .reader : .neutral(ownerName: model.ownerName), names: model.names, pictures: model.pictures,
                         enabledCards: model.enabledCards, hiddenPeople: model.hiddenPeople, previews: model.postPreviews, openPost: openPost, openProfile: openProfile,
-                        history: YearReviewHistorySummary(model: model, openHistory: { showHistory = true }, share: renderShare),
                         toggleCard: { card in
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
                                 if model.enabledCards.contains(card) { model.enabledCards.remove(card) }
@@ -41,13 +43,6 @@ struct YearReviewView: View {
                             }
                         })
 
-                    if availableHighlightCount <= 2, !model.isRunning {
-                        Button { showHistory = true } label: {
-                            Label("Find more activity", systemImage: "arrow.down.circle")
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(!canRequestHistory)
-                    }
                 } else {
                     YearReviewFirstVisitCover(profile: profile,
                         progress: model.isDownloading ? model.progressLabel : model.savedReportProgressLabel,
@@ -541,6 +536,7 @@ private struct YearReviewProfilePicker: View {
     }
 }
 
+@available(iOS 17.0, *)
 private struct YearReviewProfileHeading: View {
     let year: Int
     let showsYearToDate: Bool
@@ -551,26 +547,63 @@ private struct YearReviewProfileHeading: View {
     let selectProfile: () -> Void
 
     var body: some View {
-        VStack(alignment: isCover ? .center : .leading, spacing: isCover ? 12 : 6) {
-            if isCover { PFP(pubkey: pubkey, pictureUrl: picture, size: 64) }
-            Group {
-                if showsYearToDate { Text("\(String(year)) so far") }
-                else { Text(verbatim: String(year)) }
-            }
-            .font(isCover ? .largeTitle.bold() : .title2.weight(.semibold))
-            .accessibilityAddTraits(.isHeader)
-            Button(action: selectProfile) {
-                HStack(spacing: 8) {
-                    if !isCover { PFP(pubkey: pubkey, pictureUrl: picture, size: 40) }
-                    Text(name).font(.subheadline.weight(.medium))
-                    Image(systemName: "chevron.down").font(.caption).foregroundStyle(.secondary)
+        if isCover {
+            VStack(spacing: 12) {
+                PFP(pubkey: pubkey, pictureUrl: picture, size: 64)
+                Group {
+                    if showsYearToDate { Text("\(String(year)) so far") }
+                    else { Text(verbatim: String(year)) }
                 }
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+                profilePicker
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Choose a profile for this report")
-            .accessibilityValue(name)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 16) {
+                    yearLabel
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    profilePicker
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    yearLabel
+                    profilePicker
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
+
+    private var yearLabel: some View {
+        Group {
+            if showsYearToDate { Text("\(String(year)) so far") }
+            else { Text(verbatim: String(year)) }
+        }
+        .font(.title.bold())
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var profilePicker: some View {
+        Button(action: selectProfile) {
+            HStack(spacing: 8) {
+                if !isCover { PFP(pubkey: pubkey, pictureUrl: picture, size: 36) }
+                Text(name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Choose a profile for this report")
+        .accessibilityValue(name)
+    }
+
 }
 
 @available(iOS 17.0, *)
@@ -632,36 +665,60 @@ private struct YearReviewFirstVisitCover: View {
 }
 
 @available(iOS 17.0, *)
-private struct YearReviewHistorySummary: View {
-    let model: YearReviewModel
+private struct YearReviewRecapHeader: View {
+    @Environment(\.theme) private var theme
+    let profile: YearReviewProfileHeading
+    let canOpenHistory: Bool
+    let progress: LocalizedStringResource?
     let openHistory: () -> Void
     let share: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            profile
+
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { actions }
-                VStack(alignment: .leading, spacing: 10) { actions }
+                HStack(spacing: 12) {
+                    shareButton(singleLine: true)
+                    historyButton(singleLine: true)
+                }
+                VStack(spacing: 8) {
+                    shareButton(singleLine: false)
+                    historyButton(singleLine: false)
+                }
             }
-            if model.isRunning {
+            .tint(theme.accent)
+
+            if let progress {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    if model.isDownloading { Text(model.progressLabel) }
-                    else { Text(model.savedReportProgressLabel) }
+                    Text(progress)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var actions: some View {
-        Button(action: openHistory) { Label("History", systemImage: "calendar") }
-            .buttonStyle(.bordered)
-            .disabled(model.owner.isEmpty || model.isDeleting || model.isConfiguring)
-        Button(action: share) { Label("Share your year", systemImage: "square.and.arrow.up") }
-            .buttonStyle(.borderedProminent)
+    private func historyButton(singleLine: Bool) -> some View {
+        Button(action: openHistory) {
+            Label("History", systemImage: "calendar")
+                .fixedSize(horizontal: singleLine, vertical: false)
+                .frame(maxWidth: singleLine ? nil : .infinity, minHeight: 32)
+        }
+        .buttonStyle(.bordered)
+        .disabled(!canOpenHistory)
     }
 
+    private func shareButton(singleLine: Bool) -> some View {
+        Button(action: share) {
+            Label("Share your year", systemImage: "square.and.arrow.up")
+                .fixedSize(horizontal: singleLine, vertical: false)
+                .frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .buttonStyle(.borderedProminent)
+    }
 }
 
 @available(iOS 17.0, *)
@@ -880,14 +937,27 @@ private struct YearReviewHistoryInfoView: View {
     var body: some View {
         NavigationStack {
             NXList {
+                YearReviewAboutRow(title: "Already on this device", icon: "tray",
+                    detail: "Nostur keeps your posts and saves the interactions it sees as you use the app. If you use Nostur regularly, much of your year may already be on this device.")
                 YearReviewAboutRow(title: "Missing something?", icon: "calendar",
                     detail: "Tap a month to look for more activity or retry a relay. Some older posts may no longer be available.")
                 YearReviewAboutRow(title: "While gathering history", icon: "iphone",
                     detail: "You can keep using Nostur while it gathers history. If you close the app, continue later from where you left off.")
-                YearReviewAboutRow(title: "Your content", icon: "text.bubble",
-                    detail: "Posts and replies you wrote, including photos, videos, and polls you shared.")
-                YearReviewAboutRow(title: "Interactions", icon: "heart",
-                    detail: "Activity involving you or your posts, like mentions, replies, reactions, reposts, and zaps.")
+                Section {
+                    Text("Missing activity? A paid relay you’ve used throughout the year may help fill in some gaps.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Link(destination: URL(string: "https://nostr.land/")!) {
+                        Label { Text(verbatim: "nostr.land") } icon: { Image(systemName: "arrow.up.right") }
+                    }
+                    Link(destination: URL(string: "https://nostr.wine/")!) {
+                        Label { Text(verbatim: "nostr.wine") } icon: { Image(systemName: "arrow.up.right") }
+                    }
+                } header: {
+                    Text("Paid relays")
+                } footer: {
+                    Text("Add your relay in Relay settings.")
+                }
                 if model.isDownloading {
                     Section("Download details") {
                         if model.activity == nil { Text(model.zapStatus ?? model.progressLabel) }
@@ -1016,6 +1086,14 @@ private struct YearReviewSourcesView: View {
     var body: some View {
         NXForm {
             Section {
+                Button {
+                    model.addPublicHistoryRelays()
+                    invalidRelay = false
+                } label: {
+                    Label("Add common public relays", systemImage: "globe")
+                }
+                .disabled(!model.canAddPublicHistoryRelays)
+
                 ForEach(model.relays) { relay in
                     Toggle(relay.url, isOn: Binding(
                         get: { model.selectedRelays.contains(relay.url) },
@@ -1303,7 +1381,6 @@ private struct YearReviewHighlightsView: View {
     var previews: [String: YearReviewPostPreview] = [:]
     var openPost: ((YearReviewPost) -> Void)? = nil
     var openProfile: ((String) -> Void)? = nil
-    let history: YearReviewHistorySummary
     var toggleCard: ((YearReviewCard) -> Void)? = nil
 
     private var visibleCards: [YearReviewCard] {
@@ -1322,7 +1399,6 @@ private struct YearReviewHighlightsView: View {
         let remaining = orderedCards.filter { $0 != lead }
         VStack(alignment: .leading, spacing: 16) {
             if let lead { row(lead, featured: true) }
-            history
             ForEach(remaining.prefix(lead == nil ? 3 : 2)) { card in row(card) }
             let more = remaining.dropFirst(lead == nil ? 3 : 2)
             if !more.isEmpty {

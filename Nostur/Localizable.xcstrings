@@ -369,6 +369,72 @@
         }
       }
     },
+    "Add common public relays" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir relés públicos habituales"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan relay publik yang umum digunakan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veelgebruikte openbare relays toevoegen"
+          }
+        }
+      }
+    },
+    "Add your relay in Relay settings." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade tu relé en Ajustes de relés."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan relay-mu di Pengaturan relay."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg je relay toe in Relayinstellingen."
+          }
+        }
+      }
+    },
+    "Already on this device" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya está en este dispositivo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudah ada di perangkat ini"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staat al op dit apparaat"
+          }
+        }
+      }
+    },
     "Choose at least one relay in Relay settings." : {
       "localizations" : {
         "es" : {
@@ -567,6 +633,28 @@
         }
       }
     },
+    "Missing activity? A paid relay you’ve used throughout the year may help fill in some gaps." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Falta actividad? Un relé de pago que hayas usado durante el año puede ayudarte a recuperar parte de ella."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ada aktivitas yang belum muncul? Relay berbayar yang kamu gunakan sepanjang tahun mungkin bisa membantu menemukannya."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ontbreekt er activiteit? Een betaalde relay die je het hele jaar hebt gebruikt, kan helpen om een deel terug te vinden."
+          }
+        }
+      }
+    },
     "Monospace" : {
       "localizations" : {
         "es" : {
@@ -611,6 +699,28 @@
         }
       }
     },
+    "Nostur keeps your posts and saves the interactions it sees as you use the app. If you use Nostur regularly, much of your year may already be on this device." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur conserva tus publicaciones y guarda las interacciones que encuentra mientras usas la app. Si usas Nostur con frecuencia, puede que gran parte de tu actividad del año ya esté en este dispositivo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur menyimpan postinganmu dan interaksi yang ditemukan saat kamu menggunakan aplikasi. Jika kamu sering menggunakan Nostur, sebagian besar aktivitasmu tahun ini mungkin sudah ada di perangkat ini."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur bewaart je berichten en slaat de interacties op die de app tegenkomt terwijl je hem gebruikt. Als je Nostur regelmatig gebruikt, staat een groot deel van je activiteit van dit jaar misschien al op dit apparaat."
+          }
+        }
+      }
+    },
     "Options" : {
       "localizations" : {
         "es" : {
@@ -635,6 +745,28 @@
     },
     "Organizing your saved history…" : {
 
+    },
+    "Paid relays" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relés de pago"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay berbayar"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaalde relays"
+          }
+        }
+      }
     },
     "posts per month" : {
       "localizations" : {
@@ -6264,28 +6396,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gevonden activiteit"
-          }
-        }
-      }
-    },
-    "Activity involving you or your posts, like mentions, replies, reactions, reposts, and zaps." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actividad relacionada contigo o con tus publicaciones, como menciones, respuestas, reacciones, republicaciones y zaps."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivitas yang melibatkan kamu atau postinganmu, seperti sebutan, balasan, reaksi, postingan ulang, dan zap."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activiteit rond jou of je posts, zoals vermeldingen, antwoorden, reacties, reposts en zaps."
           }
         }
       }
@@ -20443,9 +20553,6 @@
         }
       }
     },
-    "Find more activity" : {
-
-    },
     "Find more Emoji sets" : {
       "localizations" : {
         "es" : {
@@ -33136,28 +33243,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Berichten"
-          }
-        }
-      }
-    },
-    "Posts and replies you wrote, including photos, videos, and polls you shared." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Publicaciones y respuestas que escribiste, incluidas las fotos, los vídeos y las encuestas que compartiste."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Postingan dan balasan yang kamu tulis, termasuk foto, video, dan jajak pendapat yang kamu bagikan."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Posts en antwoorden die je schreef, waaronder foto’s, video’s en polls die je deelde."
           }
         }
       }

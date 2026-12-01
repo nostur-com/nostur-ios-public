@@ -269,6 +269,35 @@ final class YearReviewModel {
         Array(relays.filter { selectedRelays.contains($0.url) }.prefix(20))
     }
 
+    private static let publicHistoryRelays = [
+        "wss://relay.damus.io",
+        "wss://relay.primal.net",
+        "wss://nos.lol",
+        "wss://relay.ditto.pub"
+    ]
+
+    private var publicHistoryRelaysToAdd: [String] {
+        let availableSlots = max(0, 20 - selectedRelays.count)
+        return Array(Self.publicHistoryRelays.filter {
+            !selectedRelays.contains($0) && !DisabledRelaysStore.isDisabled($0)
+        }.prefix(availableSlots))
+    }
+
+    var canAddPublicHistoryRelays: Bool {
+        !isRunning && !isConfiguring && !isDeleting && !publicHistoryRelaysToAdd.isEmpty
+    }
+
+    func addPublicHistoryRelays() {
+        guard canAddPublicHistoryRelays else { return }
+        let urls = publicHistoryRelaysToAdd
+        for url in urls where !relays.contains(where: { $0.url == url }) {
+            relays.append(.new(url: url, read: true))
+        }
+        refreshHistoryRelayAuth()
+        selectedRelays.formUnion(urls)
+        relayAdditionError = nil
+    }
+
     var hasNewHistorySources: Bool {
         hasNewHistorySources(in: nil)
     }
