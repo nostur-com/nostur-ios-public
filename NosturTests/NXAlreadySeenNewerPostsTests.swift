@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Nostur
 
 final class NXAlreadySeenNewerPostsTests: XCTestCase {
@@ -39,6 +40,114 @@ final class NXAlreadySeenNewerPostsTests: XCTestCase {
             XCTAssertTrue(vm.vmInner.unreadIds.isEmpty)
             XCTAssertTrue(completed)
         }
+    }
+
+    @MainActor
+    func testShowAgainRestoresUnreadAboveReadingRowAndSurvivesSeenHistory() async throws {
+        _ = AppState.shared
+        _ = AccountsState.shared
+        let previousAutoScroll = SettingsStore.shared.autoScroll
+        let previousTracker = SettingsStore.shared.appWideSeenTracker
+        defer {
+            SettingsStore.shared.autoScroll = previousAutoScroll
+            SettingsStore.shared.appWideSeenTracker = previousTracker
+        }
+        SettingsStore.shared.appWideSeenTracker = true
+        let posts = await bg().perform {
+            (0..<3).map { index in
+                var event = NEvent(content: "Read again \(index)")
+                event.id = String(format: "%08x", 14000 + index) + String(repeating: "0", count: 56)
+                let preview = createPreviewEvent(event)
+                defer { bg().delete(preview) }
+                return NRPost(event: preview, withFooter: false, withParents: false)
+            }
+        }
+        let config = NXColumnConfig(id: "show-again-unread", name: "Show again unread")
+        for autoScroll in [false, true] {
+            SettingsStore.shared.autoScroll = autoScroll
+            let vm = NXColumnViewModel()
+            vm.isVisible = true
+            vm.viewState = .posts([posts[2]])
+            vm.latestSuppressPrepend = true
+            vm.vmInner.isAtTop = true
+            vm.vmInner.readingPostID = posts[2].id
+            vm.vmInner.unreadIds = Dictionary(uniqueKeysWithValues: posts.map { ($0.id, 0) })
+            var anchored = false
+            vm.vmInner.performAnchoredFeedUpdate = { reason, update in
+                XCTAssertEqual(reason, NXFeedViewport.unreadRevealCoverReason)
+                anchored = true
+                _ = update()
+            }
+            vm.putOnScreen(Array(posts.prefix(2)), config: config, revealAtTop: true, revealAsUnread: true)
+            XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), posts.map(\.id))
+            XCTAssertEqual(vm.vmInner.unreadCount, 2)
+            XCTAssertEqual(vm.vmInner.readingPostID, posts[2].id)
+            XCTAssertTrue(vm.vmInner.holdUnreadAboveReadingPost)
+            XCTAssertFalse(vm.vmInner.isAtTop)
+            XCTAssertNil(vm.vmInner.scrollToIndexSubject.value)
+            XCTAssertTrue(anchored)
+
+            let layout = UICollectionViewFlowLayout()
+            layout.itemSize = CGSize(width: 300, height: 100)
+            layout.minimumLineSpacing = 0
+            let collection = UICollectionView(frame: CGRect(x: 0, y: 0, width: 300, height: 100), collectionViewLayout: layout)
+            collection.contentInsetAdjustmentBehavior = .never
+            let source = NXShowAgainTestSource()
+            collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
+            collection.dataSource = source
+            let window = UIWindow(frame: collection.bounds)
+            window.addSubview(collection)
+            collection.reloadData()
+            collection.layoutIfNeeded()
+            collection.contentOffset.y = 200
+            collection.layoutIfNeeded()
+            vm.collectionView = collection
+            vm.beginLatestIncrementalFetch() // Catch-up must preserve the explicit unread override.
+            let seen = Set(posts.map(\.shortId))
+            vm.removeUnreadPostsAlreadyMarkedRead(seen)
+            vm.removeUnreadPostsAlreadyMarkedRead(seen, otherColumnSeenShortIds: seen, syncedOrFeedSeenShortIds: seen)
+            try await Task.sleep(nanoseconds: 700_000_000)
+            vm.removeUnreadPostsAlreadyMarkedRead(seen, otherColumnSeenShortIds: seen, syncedOrFeedSeenShortIds: seen)
+            XCTAssertEqual(vm.vmInner.unreadCount, 2, "Old seen history must not immediately undo Show again")
+            XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), posts.map(\.id))
+            performUnreadMarkingUpdates(for: posts[1], vm: vm)
+            XCTAssertEqual(vm.vmInner.unreadIds[posts[1].id], 0)
+            XCTAssertEqual(vm.vmInner.unreadIds[posts[0].id], 1)
+            XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 1, postCount: 3,
+                isUnread: { vm.vmInner.unreadIds[posts[$0].id, default: 0] > 0 }), 0)
+        }
+    }
+
+    @MainActor
+    func testUnreadRevealCompletesOnlyAfterQueuedInsertionIsApplied() async throws {
+        _ = AppState.shared
+        _ = AccountsState.shared
+        let posts = await bg().perform {
+            ["e", "f"].map { character in
+                var event = NEvent(content: "Queued Show again \(character)")
+                event.id = String(repeating: character, count: 64)
+                let preview = createPreviewEvent(event)
+                defer { bg().delete(preview) }
+                return NRPost(event: preview, withFooter: false, withParents: false)
+            }
+        }
+        let vm = NXColumnViewModel()
+        vm.viewState = .posts([posts[1]])
+        vm.vmInner.readingPostID = posts[1].id
+        var pending: (() -> [String])?
+        vm.vmInner.performAnchoredFeedUpdate = { _, update in pending = update }
+        var completed = false
+        vm.putOnScreen([posts[0]], config: NXColumnConfig(id: "queued-show-again", name: "Queued Show again"),
+            revealAtTop: true, revealAsUnread: true) { completed = true }
+        XCTAssertFalse(completed)
+        XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), [posts[1].id])
+        vm.reconcileUnreadPostIDs()
+        XCTAssertNil(vm.vmInner.unreadIds[posts[0].id], "Do not advertise an unread target before its row is inserted")
+        let apply = try XCTUnwrap(pending)
+        XCTAssertEqual(apply(), posts.map(\.id))
+        XCTAssertTrue(completed)
+        XCTAssertEqual(vm.vmInner.unreadIds[posts[0].id], 1)
+        XCTAssertEqual(vm.vmInner.readingPostID, posts[1].id)
     }
 
     @MainActor
@@ -140,5 +249,13 @@ final class NXAlreadySeenNewerPostsTests: XCTestCase {
             ),
             ["hidden"]
         )
+    }
+}
+
+@MainActor
+private final class NXShowAgainTestSource: NSObject, UICollectionViewDataSource {
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { 5 }
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        collectionView.dequeueReusableCell(withReuseIdentifier: "post", for: indexPath)
     }
 }

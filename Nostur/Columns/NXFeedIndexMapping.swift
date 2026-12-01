@@ -201,12 +201,13 @@ enum NXFeedViewport {
     /// `performAnchored` reason for a mid-feed newer-post insert. Used to cover
     /// the viewport before the unanimated prepend paints.
     static let prependCoverReason = "newer posts"
+    static let unreadRevealCoverReason = "already-seen posts restored unread"
     /// `performAnchored` reason for removing already-read rows above the reading post.
     static let unreadRemovalCoverReason = "read leaf rows removed"
     static let bannerUpdateCoverReason = "already seen banner changed"
 
     static func shouldCoverPrepend(updateReasons: [String]) -> Bool {
-        updateReasons.contains(prependCoverReason)
+        updateReasons.contains(prependCoverReason) || updateReasons.contains(unreadRevealCoverReason)
     }
 
     static func shouldCoverViewport(updateReasons: [String]) -> Bool {

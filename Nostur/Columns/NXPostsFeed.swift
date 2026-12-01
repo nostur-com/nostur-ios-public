@@ -165,6 +165,9 @@ final class NXFeedLayoutStabilizer: ObservableObject {
     private var scrollObservations: [NSKeyValueObservation] = []
     private var lastApproachingBottomSignalAt: CFTimeInterval = 0
     private var prependSnapshot: UIView?
+    private var bannerRevealAnimator: UIViewPropertyAnimator?
+
+    var isBannerRevealAnimating: Bool { bannerRevealAnimator != nil }
     private var prependSnapshotGeneration = 0
     private var didLogPrependHold = false
     /// Fired on content-offset changes (status-bar tap-to-top, fling, etc.).
@@ -320,6 +323,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
 
     func beginProgrammaticScroll() {
         cancelAutomaticLayoutProtection()
+        if bannerRevealAnimator != nil { removePrependSnapshot() }
         isParkedAtContentTop = false
         isProgrammaticScrollInProgress = true
         settleTask?.cancel()
@@ -844,8 +848,15 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         } else {
             recentUnread = nil
         }
+        let updateReasons = updates.map(\.reason)
+        // Show again removes the banner's gap above the reading post. Carrying
+        // that positive offset forward can leave a short restored unread at the
+        // live top edge, outside the button's strictly-upward search range.
+        let unreadRevealAnchor = updateReasons.contains(NXFeedViewport.unreadRevealCoverReason)
+            ? liveBefore.map { NXFeedPark.Post(id: $0.id, visibleTopOffset: min(0, $0.visibleTopOffset)) }
+            : nil
         let collapseAnchor = collapsedLayoutAnchor.flatMap { oldIDs.contains($0.id) ? $0 : nil }
-        let parkedBefore = recentUnread ?? collapseAnchor ?? liveBefore ?? parked
+        let parkedBefore = unreadRevealAnchor ?? recentUnread ?? collapseAnchor ?? liveBefore ?? parked
         if collapseAnchor != nil {
             layoutCollapseRecoveryTask?.cancel()
             layoutCollapseRecoveryTask = nil
@@ -854,7 +865,6 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         if let parkedBefore {
             parked = parkedBefore
         }
-        let updateReasons = updates.map(\.reason)
 
         // Photograph the current (correct) viewport before an unanimated
         // mid-feed prepend paints the wrong post at the top. Skip when a
@@ -943,7 +953,9 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                 extended: needsSettling,
                 bringOnScreen: pinByIdentity,
                 prependMinimumCellCount: prependMinimumCellCount,
-                limitsPrependTravel: !pinTailAppend,
+                // An explicit unread reveal can replace a taller banner with a
+                // shorter post. Net content growth cannot bound that requested pin.
+                limitsPrependTravel: !pinTailAppend && !updateReasons.contains(NXFeedViewport.unreadRevealCoverReason),
                 tracksTrimmedPrepend: NXFeedViewport.shouldCoverPrepend(updateReasons: updateReasons)
                     && NXFeedViewport.isPrependTrimmingTail(
                         oldIDs: oldIDs,
@@ -956,6 +968,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                     && leadingRowsBefore == leadingNonPostRowCount
                     && NXFeedViewport.isPrependKeepingRows(oldIDs: oldIDs, newIDs: itemIDs, anchorID: post.id),
                 expectedRetainedPrependCellCount: cellsBefore.map { $0 + addedCount },
+                bannerRevealOffsetBefore: unreadRevealAnchor != nil ? liveBefore?.visibleTopOffset : nil,
                 keepsContentTop: wasParkedAtContentTop && oldIDs == itemIDs
                     && updateReasons.allSatisfy { $0 == NXFeedViewport.bannerUpdateCoverReason },
                 expectedBannerCellCount: leadingRowsBefore != leadingNonPostRowCount
@@ -987,6 +1000,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         tracksTrimmedPrepend: Bool = false,
         tracksRetainedPrepend: Bool = false,
         expectedRetainedPrependCellCount: Int? = nil,
+        bannerRevealOffsetBefore: CGFloat? = nil,
         keepsContentTop: Bool = false,
         expectedBannerCellCount: Int? = nil
     ) {
@@ -1146,8 +1160,12 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                         offsetAfterYield: offsetAfterYield
                     )
 #endif
+                    let revealOrigin = bannerRevealOffsetBefore ?? (keepsContentTop ? anchor.visibleTopOffset : nil)
+                    let bannerShift = revealOrigin.flatMap { before in
+                        self.visibleTopMisalignment(for: anchor.id, in: scrollView).map { $0 - before }
+                    }
                     if keepsContentTop { self.rememberContentTop() }
-                    self.endPrependSettle(generation: generation)
+                    self.endPrependSettle(generation: generation, bannerShift: bannerShift)
                     return
                 }
             }
@@ -1507,7 +1525,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
             guard let self, self.prependSnapshotGeneration == generation else { return }
             // The prepend settle removes its own cover. A slow List update can
             // still be pinning the previous first row when this timer fires.
-            guard self.settleTask == nil else { return }
+            guard self.settleTask == nil, self.bannerRevealAnimator == nil else { return }
 #if DEBUG
             self.onDebugAction?("SNAPSHOT timeout · removed leftover cover")
 #endif
@@ -1515,7 +1533,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         }
     }
 
-    private func endPrependSettle(generation: Int) {
+    private func endPrependSettle(generation: Int, bannerShift: CGFloat? = nil) {
         guard anchorGeneration == generation else { return }
         settleTask = nil
         scrollView?.layoutIfNeeded()
@@ -1526,13 +1544,58 @@ final class NXFeedLayoutStabilizer: ObservableObject {
 #if DEBUG
             self.onDebugAction?("SETTLE reveal · \(self.viewportDebugSummary()) · \(self.anchorSummary(in: self.scrollView))")
 #endif
+            if let bannerShift, self.animateBannerReveal(by: bannerShift, generation: generation) { return }
             self.removePrependSnapshot()
             self.onViewportChange?()
             self.onPrependCoverEnded?()
         }
     }
 
+    /// Reveal the settled banner by sliding the old rendered content to its new
+    /// position. UIKit's post heights stay settled throughout; only this temporary
+    /// image moves, and the toolbar/unread control remain live above it.
+    private func animateBannerReveal(by shift: CGFloat, generation: Int) -> Bool {
+        guard !UIAccessibility.isReduceMotionEnabled, shift.isFinite, abs(shift) > 0.5,
+              let scrollView, !isUserScrollingOrRecently(in: scrollView),
+              abs(shift) < scrollView.bounds.height / 2,
+              let snapshot = prependSnapshot, let host = snapshot.superview else { return false }
+        let top = max(0, scrollView.adjustedContentInset.top)
+        guard snapshot.bounds.height > top else { return false }
+        // Clip at the visible content edge: the old safe-area background must
+        // not hide the banner as it is exposed above the moving first post.
+        var frame = snapshot.frame
+        frame.origin.y += top
+        frame.size.height -= top
+        let clip = UIView(frame: frame)
+        clip.clipsToBounds = true
+        snapshot.removeFromSuperview()
+        snapshot.frame = CGRect(x: 0, y: -top, width: frame.width, height: frame.height + top)
+        clip.addSubview(snapshot)
+        host.addSubview(clip)
+        prependSnapshot = clip
+        if let window = snapshotWindow { snapshotFrameInWindow = host.convert(frame, to: window) }
+        let animator = UIViewPropertyAnimator(duration: 0.25, curve: .easeInOut) {
+            snapshot.transform = CGAffineTransform(translationX: 0, y: shift)
+        }
+        bannerRevealAnimator = animator
+#if DEBUG
+        onDebugAction?("BANNER reveal · \(String(format: "%+.1f", shift)) · \(viewportDebugSummary())")
+#endif
+        animator.addCompletion { [weak self, weak clip] _ in
+            guard let self, self.anchorGeneration == generation, self.prependSnapshot === clip else { return }
+            self.bannerRevealAnimator = nil
+            self.removePrependSnapshot()
+            self.onViewportChange?()
+            self.onPrependCoverEnded?()
+            self.scheduleFlush()
+        }
+        animator.startAnimation()
+        return true
+    }
+
     private func removePrependSnapshot() {
+        bannerRevealAnimator?.stopAnimation(true)
+        bannerRevealAnimator = nil
         guard prependSnapshot != nil else { return }
         prependSnapshot?.removeFromSuperview()
         prependSnapshot = nil
@@ -1603,6 +1666,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
 #endif
         let isFinger = scrollView.isDragging || scrollView.isTracking
         if isFinger || scrollView.isDecelerating {
+            if bannerRevealAnimator != nil { removePrependSnapshot() }
             cancelAutomaticLayoutProtection()
             isParkedAtContentTop = false
             lastUserScrollAt = CACurrentMediaTime()

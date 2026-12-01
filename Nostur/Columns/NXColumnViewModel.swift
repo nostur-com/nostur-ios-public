@@ -211,6 +211,7 @@ class NXColumnViewModel: ObservableObject {
     @Published var isHidingFeedForRestore = false
     /// Prepend landed while the restore cover was up; lift the cover after settle.
     var delayRestoreRevealUntilPrependSettles = false
+    private var explicitlyRevealedUnreadIDs: Set<String> = []
     @Published private(set) var alreadySeenNewerCount = 0
     private var requestedAlreadySeenNewerCount = 0
     private var alreadySeenBannerGeneration = 0
@@ -394,7 +395,7 @@ class NXColumnViewModel: ObservableObject {
     /// During an active drag/deceleration UIKit also owns the scroll position, so updates are
     /// deferred by the anchor coordinator until scrolling finishes.
     @MainActor
-    private func setPosts(_ posts: [NRPost], animated: Bool = true, forcePin: Bool = false) {
+    private func setPosts(_ posts: [NRPost], animated: Bool = true, forcePin: Bool = false, anchoredUpdateReason: String = NXFeedViewport.prependCoverReason, beforePublishing: (() -> Void)? = nil, completion: (() -> Void)? = nil) {
         let oldIDs = Set(currentNRPostsOnScreen.map(\.id))
         // Pin whenever newer rows land above the reading post. That includes
         // autoScroll-off at the visual top: keep the current first post instead
@@ -413,8 +414,11 @@ class NXColumnViewModel: ObservableObject {
             let requestedNewCount = posts.count { !oldIDs.contains($0.id) }
             let updateID = UUID()
             pendingPrependIDs[updateID] = Set(posts.map(\.id)).subtracting(oldIDs)
-            performAnchoredFeedUpdate(NXFeedViewport.prependCoverReason) { [weak self] in
-                guard let self else { return [] }
+            performAnchoredFeedUpdate(anchoredUpdateReason) { [weak self] in
+                guard let self else {
+                    completion?()
+                    return []
+                }
                 let currentPosts = self.currentNRPostsOnScreen
                 let desiredIDs = Set(posts.map(\.id))
                 let preservedWhileWaiting = currentPosts.count {
@@ -428,6 +432,7 @@ class NXColumnViewModel: ObservableObject {
                 )
                 self.pendingPrependIDs[updateID] = nil
                 withTransaction(Transaction(animation: nil)) {
+                    beforePublishing?()
                     self.viewState = .posts(rebasedPosts)
                 }
 #if DEBUG
@@ -438,6 +443,7 @@ class NXColumnViewModel: ObservableObject {
                     "inserted \(requestedNewCount) newer at top · \(currentPosts.count)→\(rebasedPosts.count)\(preservedSuffix) · \(self.feedActionDebugViewport())"
                 )
 #endif
+                completion?()
                 return rebasedPosts.map(\.id)
             }
             return
@@ -445,13 +451,16 @@ class NXColumnViewModel: ObservableObject {
 
         if animated && !isFeedActivelyScrolling {
             withAnimation {
+                beforePublishing?()
                 viewState = .posts(posts)
             }
         } else {
             withTransaction(Transaction(animation: nil)) {
+                beforePublishing?()
                 viewState = .posts(posts)
             }
         }
+        completion?()
     }
 
     @MainActor
@@ -503,6 +512,7 @@ class NXColumnViewModel: ObservableObject {
     func reconcileUnreadPostIDs() {
         guard case .posts(let posts) = viewState else { return }
         let validIDs = Set(posts.map(\.id)).union(pendingUnreadPostIDs)
+        explicitlyRevealedUnreadIDs = explicitlyRevealedUnreadIDs.filter { validIDs.contains($0) && vmInner.unreadIds[$0, default: 0] > 0 }
         let remaining = vmInner.unreadIds.filter { validIDs.contains($0.key) }
         guard remaining != vmInner.unreadIds else { return }
 #if DEBUG
@@ -592,6 +602,7 @@ class NXColumnViewModel: ObservableObject {
                 }
             }
             else if case .loading = viewState {
+                explicitlyRevealedUnreadIDs.removeAll()
                 isViewPaused = false
                 if !vmInner.unreadIds.isEmpty {
                     vmInner.unreadIds = [:]
@@ -915,6 +926,7 @@ class NXColumnViewModel: ObservableObject {
         let visiblePostIds = currentVisiblePostIds()
 
         for post in existingPosts where vmInner.unreadIds[post.id, default: 0] > 0 {
+            guard !explicitlyRevealedUnreadIDs.contains(post.id) else { continue }
             if NXUnreadSeenReconciliation.isLeafSeen(post.shortId, in: seenShortIds) {
                 postIdsMarkedRead.insert(post.id)
                 if NXUnreadSeenReconciliation.shouldRemoveSeenLeafRow(
@@ -1077,6 +1089,7 @@ class NXColumnViewModel: ObservableObject {
         guard !visibleIDs.isEmpty else { return false }
         let readIDs = Set(posts.filter {
             vmInner.unreadIds[$0.id, default: 0] > 0 && externallyReadIDs.contains($0.shortId)
+                && !explicitlyRevealedUnreadIDs.contains($0.id)
         }.map(\.id))
         guard !readIDs.isEmpty else { return true }
         let removedIDs = readIDs.subtracting(visibleIDs)
@@ -1111,6 +1124,7 @@ class NXColumnViewModel: ObservableObject {
             }
             let readIDs = Set(currentPosts.filter {
                 self.vmInner.unreadIds[$0.id, default: 0] > 0 && externallyReadIDs.contains($0.shortId)
+                    && !self.explicitlyRevealedUnreadIDs.contains($0.id)
             }.map(\.id))
             let removedIDs = readIDs.subtracting(visibleIDs)
             if !removedIDs.isEmpty { self.isApplyingReadRemoval = true }
@@ -4443,11 +4457,19 @@ class NXColumnViewModel: ObservableObject {
     }
 
     @MainActor
-    private func clearAlreadySeenNewerPosts() {
+    private func clearAlreadySeenNewerPosts(publishImmediately: Bool = false) {
         alreadySeenNewerDisplayTask?.cancel()
         alreadySeenNewerDisplayTask = nil
         alreadySeenNewerCandidates = [:]
-        setAlreadySeenNewerCount(0)
+        if publishImmediately {
+            // Called inside the anchored Show again publication: the banner
+            // and restored rows must reach UIKit as one consistent snapshot.
+            requestedAlreadySeenNewerCount = 0
+            alreadySeenBannerGeneration += 1
+            alreadySeenNewerCount = 0
+        } else {
+            setAlreadySeenNewerCount(0)
+        }
         isShowingAlreadySeenNewerPosts = false
     }
 
@@ -4493,6 +4515,7 @@ class NXColumnViewModel: ObservableObject {
                 wotEnabled: wotEnabled,
                 repliesEnabled: repliesEnabled,
                 revealAtTop: true,
+                revealAsUnread: true,
                 sessionGeneration: sessionGeneration
             ) { [weak self] in
                 Task { @MainActor [weak self] in
@@ -4991,7 +5014,7 @@ extension NXColumnViewModel {
     
     // Primary function to put Events on screen
     // allIdsSeen must be prefix / .shortId format
-    private func processToScreen(_ events: [Event], config: NXColumnConfig, allShortIdsSeen: Set<String>, currentIdsOnScreen: Set<String>, currentNRPostsOnScreen: [NRPost] = [], sinceOrUntil: Int, older: Bool, wotEnabled: Bool, repliesEnabled: Bool, revealAtTop: Bool = false, sessionGeneration: UInt64? = nil, completion: (() -> Void)? = nil) {
+    private func processToScreen(_ events: [Event], config: NXColumnConfig, allShortIdsSeen: Set<String>, currentIdsOnScreen: Set<String>, currentNRPostsOnScreen: [NRPost] = [], sinceOrUntil: Int, older: Bool, wotEnabled: Bool, repliesEnabled: Bool, revealAtTop: Bool = false, revealAsUnread: Bool = false, sessionGeneration: UInt64? = nil, completion: (() -> Void)? = nil) {
 #if DEBUG
         let transformStartedAt = Date()
         L.og.debug("☘️☘️ \(config.name) processToScreen() -[LOG]-")
@@ -5086,6 +5109,7 @@ extension NXColumnViewModel {
                 config: config,
                 insertAtEnd: older,
                 revealAtTop: revealAtTop,
+                revealAsUnread: revealAsUnread,
                 completion: {
                     completion?()
                     if !older {
@@ -5404,7 +5428,7 @@ extension NXColumnViewModel {
     }
 
     @MainActor
-    public func putOnScreen(_ addedPosts: [NRPost], config: NXColumnConfig, insertAtEnd: Bool = false, revealAtTop: Bool = false, completion: (() -> Void)? = nil) {
+    public func putOnScreen(_ addedPosts: [NRPost], config: NXColumnConfig, insertAtEnd: Bool = false, revealAtTop: Bool = false, revealAsUnread: Bool = false, completion: (() -> Void)? = nil) {
 
         // A deferred insert can run after Undo removed the temporary post.
         if addedPosts.count == 1, let pendingID = addedPosts.first?.pendingProofPostID,
@@ -5421,7 +5445,7 @@ extension NXColumnViewModel {
                     completion?()
                     return
                 }
-                self.putOnScreen(addedPosts, config: config, insertAtEnd: insertAtEnd, revealAtTop: revealAtTop, completion: completion)
+                self.putOnScreen(addedPosts, config: config, insertAtEnd: insertAtEnd, revealAtTop: revealAtTop, revealAsUnread: revealAsUnread, completion: completion)
             }
             return
         }
@@ -5517,15 +5541,45 @@ extension NXColumnViewModel {
                 }
                 
                 // Update unread count. Held posts were counted when they arrived.
-                vmInner.updateUnreadIds { unreadIds in
-                    for post in postsToPrepend where post.pendingProofPostID == nil {
-                        if unreadIds[post.id] == nil {
-                            unreadIds[post.id] = 1 + post.parentPosts.count
+                if !revealAsUnread {
+                    vmInner.updateUnreadIds { unreadIds in
+                        for post in postsToPrepend where post.pendingProofPostID == nil {
+                            if unreadIds[post.id] == nil {
+                                unreadIds[post.id] = 1 + post.parentPosts.count
+                            }
                         }
                     }
                 }
-                
-                if revealAtTop {
+
+                if revealAsUnread {
+                    // Keep the reading row below the restored unread posts, even
+                    // with auto-scroll enabled. The unread button proceeds upward.
+                    let readingID = currentTopEdgePostID() ?? vmInner.readingPostID ?? existingPosts.first?.id
+                    vmInner.readingPostID = readingID
+                    if let readingID { vmInner.rememberFeedAnchor?(readingID) }
+                    vmInner.holdUnreadAboveReadingPost = true
+                    vmInner.isAtTop = false
+                    setPosts(addedAndExistingPosts, animated: false, forcePin: true,
+                        anchoredUpdateReason: NXFeedViewport.unreadRevealCoverReason,
+                        beforePublishing: { [weak self] in
+                            guard let self else { return }
+                            self.explicitlyRevealedUnreadIDs.formUnion(postsToPrepend.map(\.id))
+                            self.vmInner.updateUnreadIds { unreadIDs in
+                                for post in postsToPrepend where post.pendingProofPostID == nil {
+                                    unreadIDs[post.id] = 1 + post.parentPosts.count
+                                }
+                            }
+                            self.clearAlreadySeenNewerPosts(publishImmediately: true)
+                        }, completion: { [weak self] in
+                            completion?()
+                            self?.didFinish()
+                        })
+#if DEBUG
+                    recordFeedAction("SHOW AGAIN restored \(postsToPrepend.count) unread above reading row")
+#endif
+                    return
+                }
+                else if revealAtTop {
                     // This update was explicitly requested by the user. Do not preserve
                     // the old first row: that would insert the post above the viewport
                     // and make the button appear to have done nothing.

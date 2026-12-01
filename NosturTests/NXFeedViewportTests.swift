@@ -883,6 +883,55 @@ final class NXFeedViewportTests: XCTestCase {
     }
 
     @MainActor
+    func testShowAgainSingleShortPostIsReachableAfterBannerRemoval() async throws {
+        let layout = UICollectionViewFlowLayout()
+        layout.minimumLineSpacing = 0
+        let collection = UICollectionView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), collectionViewLayout: layout)
+        collection.contentInsetAdjustmentBehavior = .never
+        collection.contentInset.top = 64
+        let source = NXFeedAppendTestSource()
+        let oldIDs = (0..<6).map { "reading-\($0)" }
+        source.rowHeights = [80] + Array(repeating: 200, count: 6) + [1, 44]
+        source.count = source.rowHeights.count
+        collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
+        collection.dataSource = source
+        collection.delegate = source
+        let window = UIWindow(frame: collection.bounds)
+        window.addSubview(collection)
+        collection.reloadData()
+        collection.contentOffset.y = -64
+        collection.layoutIfNeeded()
+        let stabilizer = NXFeedLayoutStabilizer()
+        stabilizer.attach(to: collection)
+        stabilizer.updateItemIDs(oldIDs, leadingNonPostRowCount: 1, trailingNonPostRowCount: 2)
+        XCTAssertEqual(stabilizer.liveVisiblePostID(), oldIDs[0])
+        stabilizer.rememberAnchor(id: oldIDs[0])
+        let ids = ["restored-unread"] + oldIDs
+        stabilizer.performAnchored(reason: NXFeedViewport.unreadRevealCoverReason) {
+            // Show again publishes the restored post and banner removal together.
+            // A 50-point post replaces an 80-point banner: total height shrinks,
+            // but the reading anchor still needs a positive offset correction.
+            stabilizer.updateItemIDs(ids, leadingNonPostRowCount: 0)
+            source.rowHeights[0] = 50
+            collection.reloadData()
+            collection.layoutIfNeeded()
+        }
+        try await Task.sleep(nanoseconds: 700_000_000)
+        let liveIndex = stabilizer.liveVisiblePostID().flatMap { ids.firstIndex(of: $0) }
+        let start = NXUnreadNavigation.start(liveVisibleIndex: liveIndex,
+            readingIndex: 1, fallbackVisibleIndex: 1,
+            isViewportTransitioning: stabilizer.hasActivePrependCover, postCount: ids.count)
+        XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: start.index, postCount: ids.count,
+            isUnread: { $0 == 0 }), 0, "The single restored unread must remain above the reading edge")
+        XCTAssertEqual(stabilizer.liveVisiblePostID(), oldIDs[0])
+        XCTAssertEqual(collection.contentOffset.y, -14, accuracy: 0.5)
+        let reachedUnread = await stabilizer.scrollToContentTop()
+        XCTAssertTrue(reachedUnread)
+        XCTAssertEqual(stabilizer.liveVisiblePostID(), "restored-unread")
+        stabilizer.suspendPositionTracking()
+    }
+
+    @MainActor
     func testHomeRemainsAtContentTopWhenBannerIsInsertedAndRemoved() async throws {
         let layout = UICollectionViewFlowLayout()
         layout.itemSize = CGSize(width: 300, height: 200)
@@ -916,6 +965,87 @@ final class NXFeedViewportTests: XCTestCase {
             collection.reloadData()
             collection.layoutIfNeeded()
             try await Task.sleep(nanoseconds: 350_000_000)
+            XCTAssertEqual(collection.contentOffset.y, -64, accuracy: 0.5, "Banner visible: \(visible)")
+            XCTAssertEqual(stabilizer.liveVisiblePostID(), "post-0")
+            XCTAssertFalse(stabilizer.hasActivePrependCover)
+        }
+        stabilizer.suspendPositionTracking()
+    }
+
+    @MainActor
+    func testBannerRevealAnimatesAtTopAndDrainsQueuedUpdates() async throws {
+        try await assertBannerReveal(userScrolls: false)
+    }
+
+    @MainActor
+    func testUserScrollCancelsBannerRevealImmediately() async throws {
+        try await assertBannerReveal(userScrolls: true)
+    }
+
+    @MainActor
+    private func assertBannerReveal(userScrolls: Bool) async throws {
+        let layout = UICollectionViewFlowLayout()
+        layout.itemSize = CGSize(width: 300, height: 200)
+        layout.minimumLineSpacing = 0
+        let collection = NXFeedUnreadLayoutTestCollection(frame: CGRect(x: 0, y: 0, width: 300, height: 600), collectionViewLayout: layout)
+        collection.contentInsetAdjustmentBehavior = .never
+        collection.contentInset.top = 64
+        let source = NXFeedAppendTestSource()
+        source.sections = [15, 2]
+        collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
+        collection.dataSource = source
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = collection.bounds
+        window.addSubview(collection)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        collection.reloadData()
+        collection.layoutIfNeeded()
+        let stabilizer = NXFeedLayoutStabilizer()
+        var actions: [String] = []
+#if DEBUG
+        stabilizer.onDebugAction = { actions.append($0) }
+#endif
+        stabilizer.attach(to: collection)
+        let host = NXFeedSnapshotHostView(frame: collection.convert(collection.bounds, to: window))
+        host.stabilizer = stabilizer
+        window.addSubview(host)
+        let ids = (0..<15).map { "post-\($0)" }
+        stabilizer.updateItemIDs(ids, leadingNonPostRowCount: 0, trailingNonPostRowCount: 2)
+        let reachedTop = await stabilizer.scrollToContentTop()
+        XCTAssertTrue(reachedTop)
+        window.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertNotNil(collection.snapshotView(afterScreenUpdates: true))
+        for visible in [true, false] {
+            stabilizer.performAnchored(reason: NXFeedViewport.bannerUpdateCoverReason) {
+                stabilizer.updateItemIDs(ids, leadingNonPostRowCount: visible ? 1 : 0, trailingNonPostRowCount: 2)
+            }
+            source.sections = visible ? [1, 15, 2] : [15, 2]
+            collection.reloadData()
+            collection.layoutIfNeeded()
+            for _ in 0..<50 {
+                if stabilizer.isBannerRevealAnimating { break }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTAssertTrue(stabilizer.isBannerRevealAnimating, "Reduce motion: \(UIAccessibility.isReduceMotionEnabled), animations: \(UIView.areAnimationsEnabled), trace: \(actions.joined(separator: " | "))")
+            XCTAssertTrue(stabilizer.hasActivePrependCover)
+            if userScrolls {
+                collection.userIsDragging = true
+                collection.contentOffset.y += 10
+                collection.userIsDragging = false
+                XCTAssertFalse(stabilizer.isBannerRevealAnimating)
+                XCTAssertFalse(stabilizer.hasActivePrependCover)
+                stabilizer.suspendPositionTracking()
+                return
+            }
+            var queuedUpdateRan = false
+            stabilizer.performAnchored(reason: "media row resized") { queuedUpdateRan = true }
+            XCTAssertFalse(queuedUpdateRan, "Do not replace the snapshot while it is revealing")
+            try await Task.sleep(nanoseconds: 450_000_000)
+            XCTAssertTrue(queuedUpdateRan)
+            XCTAssertFalse(stabilizer.isBannerRevealAnimating)
             XCTAssertEqual(collection.contentOffset.y, -64, accuracy: 0.5, "Banner visible: \(visible)")
             XCTAssertEqual(stabilizer.liveVisiblePostID(), "post-0")
             XCTAssertFalse(stabilizer.hasActivePrependCover)
