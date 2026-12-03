@@ -347,611 +347,11 @@
     "-%@" : {
       "shouldTranslate" : false
     },
-    "A year of cooking" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un año entre fogones"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Setahun memasak"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Een jaar in de keuken"
-          }
-        }
-      }
-    },
-    "Add common public relays" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir relés públicos habituales"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tambahkan relay publik yang umum digunakan"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Veelgebruikte openbare relays toevoegen"
-          }
-        }
-      }
-    },
-    "Add your relay in Relay settings." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade tu relé en Ajustes de relés."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tambahkan relay-mu di Pengaturan relay."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voeg je relay toe in Relayinstellingen."
-          }
-        }
-      }
-    },
-    "Already on this device" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ya está en este dispositivo"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sudah ada di perangkat ini"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Staat al op dit apparaat"
-          }
-        }
-      }
-    },
-    "Choose at least one relay in Relay settings." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige al menos un relé en Ajustes de relés."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pilih setidaknya satu relay di Pengaturan relay."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies minstens één relay in Relayinstellingen."
-          }
-        }
-      }
-    },
-    "Cobalt" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cobalto"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kobalt"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kobalt"
-          }
-        }
-      }
-    },
-    "Electric" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eléctrico"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elektrik"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elektrisch"
-          }
-        }
-      }
-    },
-    "Fetch history" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar historial"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ambil riwayat"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geschiedenis ophalen"
-          }
-        }
-      }
-    },
-    "Font" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fuente"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Font"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lettertype"
-          }
-        }
-      }
-    },
-    "I was cooking" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estuve cocinando"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aku rajin memasak"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ik stond in de keuken"
-          }
-        }
-      }
-    },
-    "In my own words" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En mis propias palabras"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dengan kata-kataku sendiri"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In mijn eigen woorden"
-          }
-        }
-      }
-    },
-    "In their own words" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En sus propias palabras"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dengan kata-katanya sendiri"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In eigen woorden"
-          }
-        }
-      }
-    },
-    "In your own words" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En tus propias palabras"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dengan kata-katamu sendiri"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In je eigen woorden"
-          }
-        }
-      }
-    },
-    "Missing activity? A paid relay you’ve used throughout the year may help fill in some gaps." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Falta actividad? Un relé de pago que hayas usado durante el año puede ayudarte a recuperar parte de ella."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ada aktivitas yang belum muncul? Relay berbayar yang kamu gunakan sepanjang tahun mungkin bisa membantu menemukannya."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ontbreekt er activiteit? Een betaalde relay die je het hele jaar hebt gebruikt, kan helpen om een deel terug te vinden."
-          }
-        }
-      }
-    },
-    "Monospace" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monoespaciada"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monospace"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vaste breedte"
-          }
-        }
-      }
-    },
-    "Newsprint" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Papel de periódico"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kertas koran"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Krantenpapier"
-          }
-        }
-      }
-    },
-    "Nostur keeps your posts and saves the interactions it sees as you use the app. If you use Nostur regularly, much of your year may already be on this device." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nostur conserva tus publicaciones y guarda las interacciones que encuentra mientras usas la app. Si usas Nostur con frecuencia, puede que gran parte de tu actividad del año ya esté en este dispositivo."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nostur menyimpan postinganmu dan interaksi yang ditemukan saat kamu menggunakan aplikasi. Jika kamu sering menggunakan Nostur, sebagian besar aktivitasmu tahun ini mungkin sudah ada di perangkat ini."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nostur bewaart je berichten en slaat de interacties op die de app tegenkomt terwijl je hem gebruikt. Als je Nostur regelmatig gebruikt, staat een groot deel van je activiteit van dit jaar misschien al op dit apparaat."
-          }
-        }
-      }
-    },
-    "Options" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opciones"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opsi"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Opties"
-          }
-        }
-      }
-    },
-    "Organizing your saved history…" : {
-
-    },
-    "Paid relays" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relés de pago"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relay berbayar"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Betaalde relays"
-          }
-        }
-      }
-    },
-    "posts per month" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "publicaciones por mes"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "postingan per bulan"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "posts per maand"
-          }
-        }
-      }
-    },
-    "posts per week" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "publicaciones por semana"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "postingan per minggu"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "posts per week"
-          }
-        }
-      }
-    },
-    "Recipes" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recetas"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resep"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recepten"
-          }
-        }
-      }
-    },
-    "Refresh history" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualizar historial"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Perbarui riwayat"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geschiedenis vernieuwen"
-          }
-        }
-      }
-    },
-    "Rose Quartz" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cuarzo rosa"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kuarsa mawar"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rozenkwarts"
-          }
-        }
-      }
-    },
-    "Saved totals are unavailable." : {
-
-    },
-    "Share image" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compartir imagen"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bagikan gambar"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afbeelding delen"
-          }
-        }
-      }
-    },
-    "Theme" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tema"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tema"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thema"
-          }
-        }
-      }
-    },
-    "You were cooking" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estuviste cocinando"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kamu rajin memasak"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je stond in de keuken"
-          }
-        }
-      }
-    },
     "–" : {
-
+      "shouldTranslate" : false
     },
     "—" : {
-
+      "shouldTranslate" : false
     },
     ":%@:" : {
       "localizations" : {
@@ -2125,6 +1525,12 @@
             "state" : "new",
             "value" : "%1$@ · %2$llds"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ · %2$lld sec."
+          }
         }
       }
     },
@@ -2538,6 +1944,12 @@
             "state" : "translated",
             "value" : "Laporan %@"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Melding: %@"
+          }
         }
       }
     },
@@ -2617,7 +2029,8 @@
             "value" : "%1$@ sats · %2$lld zaps"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "%@ sats %@" : {
       "localizations" : {
@@ -2648,7 +2061,14 @@
       }
     },
     "%@ sec" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ sec."
+          }
+        }
+      }
     },
     "%@ Send sats" : {
       "localizations" : {
@@ -2744,6 +2164,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
             "value" : "%1$@, %2$@"
           }
         }
@@ -2896,7 +2322,8 @@
             "value" : "%1$@%2$@ sats"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "%@d left" : {
       "comment" : "DM expiration countdown in days",
@@ -3017,11 +2444,162 @@
       },
       "shouldTranslate" : false
     },
+    "%lld articles" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld article"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld articles"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld articles"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld artikel"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld artikelen"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld artikelen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld bits" : {
-      "comment" : "Measured NIP-13 proof-of-work difficulty in bits"
+      "comment" : "Measured NIP-13 proof-of-work difficulty in bits",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bits"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bits"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bits"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bits"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld columns" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld column"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld columns"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld columns"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kolom"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kolommen"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kolommen"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld contacts selected" : {
       "localizations" : {
@@ -3122,7 +2700,56 @@
       }
     },
     "%lld days" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld days"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld days"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dag"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dagen"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dagen"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld emojis" : {
       "localizations" : {
@@ -3148,16 +2775,94 @@
     },
     "%lld existing private blocks are included." : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld existing private block is included."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld existing private blocks are included."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld existing private blocks are included."
+                }
+              }
+            }
+          }
+        },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se incluyen %lld bloqueos privados existentes."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Se incluyen %lld bloqueos privados existentes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se incluyen %lld bloqueos privados existentes."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Se incluyen %lld bloqueos privados existentes."
+                }
+              }
+            }
           }
         },
         "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld blokir privat yang ada disertakan."
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld blokir privat yang ada disertakan."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld blokir privat yang ada disertakan."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bestaande privéblokkering is opgenomen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bestaande privéblokkeringen zijn opgenomen."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bestaande privéblokkeringen zijn opgenomen."
+                }
+              }
+            }
           }
         }
       }
@@ -3319,7 +3024,56 @@
       }
     },
     "%lld new items saved" : {
-
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld new item saved"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld new items saved"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld new items saved"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld nieuw item opgeslagen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld nieuwe items opgeslagen"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld nieuwe items opgeslagen"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld newer posts already seen" : {
       "localizations" : {
@@ -3366,7 +3120,57 @@
       }
     },
     "%lld photos failed to upload" : {
-      "comment" : "Number of photos that need another upload attempt."
+      "comment" : "Number of photos that need another upload attempt.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld photo failed to upload"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld photos failed to upload"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld photos failed to upload"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld foto kon niet worden geüpload"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld foto’s konden niet worden geüpload"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld foto’s konden niet worden geüpload"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld polls" : {
       "localizations" : {
@@ -3540,6 +3344,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld ontvangen"
+          }
+        }
+      }
+    },
+    "%lld recipes" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld recipe"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld recipes"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld recipes"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld recept"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld recepten"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld recepten"
+                }
+              }
+            }
           }
         }
       }
@@ -4192,7 +4048,7 @@
       }
     },
     "•••••• sats" : {
-
+      "shouldTranslate" : false
     },
     "+" : {
       "localizations" : {
@@ -4400,6 +4256,12 @@
             "state" : "translated",
             "value" : "⚡️⚡️ Tidak dapat mengirim permintaan NWC"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "⚡️⚡️ Kon NWC-verzoek niet verzenden"
+          }
         }
       }
     },
@@ -4551,6 +4413,7 @@
       }
     },
     "🧩" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4673,6 +4536,16 @@
         }
       }
     },
+    "1 article" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "1 artikel"
+          }
+        }
+      }
+    },
     "1 day" : {
       "comment" : "Poll length",
       "localizations" : {
@@ -4740,6 +4613,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 nieuwer bericht al gezien"
+          }
+        }
+      }
+    },
+    "1 recipe" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "1 recept"
           }
         }
       }
@@ -5463,6 +5346,9 @@
         }
       }
     },
+    "A follow list update is waiting to publish. Try again in a few seconds." : {
+
+    },
     "A nostr client for iOS & macOS - nostur.com" : {
       "localizations" : {
         "es" : {
@@ -5683,6 +5569,28 @@
         }
       }
     },
+    "A year of cooking" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un año entre fogones"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setahun memasak"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een jaar in de keuken"
+          }
+        }
+      }
+    },
     "A year worth sharing" : {
       "localizations" : {
         "es" : {
@@ -5715,12 +5623,28 @@
         }
       }
     },
+    "About %@ words" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ongeveer %@ woorden"
+          }
+        }
+      }
+    },
     "About 1 in %@ posts might take longer than %lld seconds to post." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
             "value" : "About 1 in %1$@ posts might take longer than %2$lld seconds to post."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ongeveer 1 op de %1$@ berichten kan er langer dan %2$lld seconden over doen om te worden geplaatst."
           }
         }
       }
@@ -5759,6 +5683,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tentang Temukan lebih banyak"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Over 'Meer ontdekken'"
           }
         }
       }
@@ -5853,7 +5783,14 @@
       }
     },
     "About sharing formats" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Over deelindelingen"
+          }
+        }
+      }
     },
     "About these permissions" : {
       "localizations" : {
@@ -6221,7 +6158,14 @@
       }
     },
     "accountChanges" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "accountwijzigingen"
+          }
+        }
+      }
     },
     "Accounts" : {
       "comment" : "Navigation title for Accounts screen",
@@ -6372,11 +6316,24 @@
             "state" : "translated",
             "value" : "Langganan aktif (%lld)"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Actieve abonnementen (%lld)"
+          }
         }
       }
     },
     "Activity" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Activiteit"
+          }
+        }
+      }
     },
     "Activity found" : {
       "localizations" : {
@@ -6514,16 +6471,94 @@
     },
     "Add %lld blocks to Nostur" : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Add %lld block to Nostur"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Add %lld blocks to Nostur"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Add %lld blocks to Nostur"
+                }
+              }
+            }
+          }
+        },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir %lld bloqueos a Nostur"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Añadir %lld bloqueos a Nostur"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Añadir %lld bloqueos a Nostur"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Añadir %lld bloqueos a Nostur"
+                }
+              }
+            }
           }
         },
         "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tambahkan %lld blokir ke Nostur"
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tambahkan %lld blokir ke Nostur"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Tambahkan %lld blokir ke Nostur"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Voeg %lld blokkering toe aan Nostur"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Voeg %lld blokkeringen toe aan Nostur"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Voeg %lld blokkeringen toe aan Nostur"
+                }
+              }
+            }
           }
         }
       }
@@ -6798,6 +6833,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opmerking toevoegen"
+          }
+        }
+      }
+    },
+    "Add common public relays" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir relés públicos habituales"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan relay publik yang umum digunakan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Veelgebruikte openbare relays toevoegen"
           }
         }
       }
@@ -7208,6 +7265,28 @@
         }
       }
     },
+    "Add your relay in Relay settings." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade tu relé en Ajustes de relés."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan relay-mu di Pengaturan relay."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg je relay toe in Relayinstellingen."
+          }
+        }
+      }
+    },
     "Add/Remove %@ from custom feed" : {
       "comment" : "Post context menu button",
       "extractionState" : "stale",
@@ -7351,22 +7430,107 @@
     },
     "Added %lld blocks" : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Added %lld block"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Added %lld blocks"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Added %lld blocks"
+                }
+              }
+            }
+          }
+        },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld bloqueos añadidos"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld bloqueos añadidos"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bloqueos añadidos"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld bloqueos añadidos"
+                }
+              }
+            }
           }
         },
         "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld blokir ditambahkan"
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld blokir ditambahkan"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld blokir ditambahkan"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld blokkering toegevoegd"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld blokkeringen toegevoegd"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld blokkeringen toegevoegd"
+                }
+              }
+            }
           }
         }
       }
     },
     "Adding Proof of Work…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Proof of Work toevoegen…"
+          }
+        }
+      }
     },
     "Adding up zaps…" : {
       "localizations" : {
@@ -7470,6 +7634,12 @@
             "state" : "translated",
             "value" : "AirPlay dan output"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "AirPlay en uitvoer"
+          }
         }
       }
     },
@@ -7564,6 +7734,7 @@
       }
     },
     "All selected sources finished" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7753,6 +7924,34 @@
             "state" : "translated",
             "value" : "Sudah ada di Nostur"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al in Nostur"
+          }
+        }
+      }
+    },
+    "Already on this device" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya está en este dispositivo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sudah ada di perangkat ini"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staat al op dit apparaat"
+          }
         }
       }
     },
@@ -7768,6 +7967,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sudah disimpan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al opgeslagen"
           }
         }
       }
@@ -7906,10 +8111,24 @@
       }
     },
     "Animation exceeds the playback safety limit." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De animatie overschrijdt de veiligheidslimiet voor afspelen."
+          }
+        }
+      }
     },
     "Animation too large, not loaded." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De animatie is te groot en is niet geladen."
+          }
+        }
+      }
     },
     "Announce your relays..." : {
       "localizations" : {
@@ -8012,6 +8231,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Siapa pun dapat melihat akun yang diblokir."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Iedereen kan zien welke accounts zijn geblokkeerd."
           }
         }
       }
@@ -8327,7 +8552,14 @@
       }
     },
     "Apply crop" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas uitsnede toe"
+          }
+        }
+      }
     },
     "Approve" : {
       "localizations" : {
@@ -8820,10 +9052,67 @@
       }
     },
     "Automatic" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Automatisch"
+          }
+        }
+      }
     },
     "Automatic refresh pending: %lld follow lists" : {
-      "comment" : "Number of follow lists left in a resumable automatic spam filter refresh"
+      "comment" : "Number of follow lists left in a resumable automatic spam filter refresh",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Automatic refresh pending: %lld follow list"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Automatic refresh pending: %lld follow lists"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Automatic refresh pending: %lld follow lists"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Automatisch vernieuwen in afwachting: %lld volglijst"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Automatisch vernieuwen in afwachting: %lld volglijsten"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Automatisch vernieuwen in afwachting: %lld volglijsten"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Automatically connect to additional relays from people you follow to reduce missing content that can't be found on your own relay set" : {
       "comment" : "Setting on settings screen",
@@ -8849,10 +9138,26 @@
       }
     },
     "Automatically refreshes about once a day while Nostur is open on an unmetered connection." : {
-      "comment" : "Explanation of automatic Web of Trust maintenance on Mac"
+      "comment" : "Explanation of automatic Web of Trust maintenance on Mac",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wordt ongeveer één keer per dag automatisch vernieuwd terwijl Nostur is geopend via een verbinding zonder datalimiet."
+          }
+        }
+      }
     },
     "Automatically refreshes while charging on an unmetered connection, when iOS allows." : {
-      "comment" : "Explanation of automatic Web of Trust maintenance"
+      "comment" : "Explanation of automatic Web of Trust maintenance",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wordt automatisch vernieuwd tijdens het opladen via een verbinding zonder datalimiet, wanneer iOS dit toestaat."
+          }
+        }
+      }
     },
     "Autopilot" : {
       "comment" : "Setting on settings screen",
@@ -9942,7 +10247,15 @@
       }
     },
     "Blossom upload failed: %@" : {
-      "comment" : "Upload failure followed by the Blossom server's error"
+      "comment" : "Upload failure followed by the Blossom server's error",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uploaden naar Blossom mislukt: %@"
+          }
+        }
+      }
     },
     "Blue" : {
       "localizations" : {
@@ -10460,7 +10773,14 @@
       }
     },
     "Camera" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Camera"
+          }
+        }
+      }
     },
     "Camera access is needed to scan a QR code" : {
       "comment" : "Explanation shown when camera permission is denied for the NWC QR scanner",
@@ -10520,7 +10840,14 @@
       }
     },
     "Cancel upload" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annuleer upload"
+          }
+        }
+      }
     },
     "Cancelled" : {
       "extractionState" : "stale",
@@ -10956,6 +11283,12 @@
             "state" : "translated",
             "value" : "Periksa dan siapkan"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Controleer en bereid voor"
+          }
         }
       }
     },
@@ -11083,6 +11416,12 @@
             "state" : "translated",
             "value" : "Memeriksa blokir yang ada…"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bestaande blokkeringen controleren…"
+          }
         }
       }
     },
@@ -11137,7 +11476,14 @@
       }
     },
     "Checking profile on relays…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Profiel op relays controleren…"
+          }
+        }
+      }
     },
     "Checking references to your posts" : {
       "localizations" : {
@@ -11427,7 +11773,14 @@
       }
     },
     "Choose a photo containing a Nostr npub or nprofile QR code." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies een foto met een QR-code van een Nostr-npub of -nprofile."
+          }
+        }
+      }
     },
     "Choose a popular relay so people can easily find your posts and choose an alternative relay, preferably your own, where people can always find your posts in case the popular relay has issues." : {
       "localizations" : {
@@ -11601,6 +11954,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kies minstens één hoogtepunt."
+          }
+        }
+      }
+    },
+    "Choose at least one relay in Relay settings." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige al menos un relé en Ajustes de relés."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih setidaknya satu relay di Pengaturan relay."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies minstens één relay in Relayinstellingen."
           }
         }
       }
@@ -11895,7 +12270,14 @@
       }
     },
     "Choose relays" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies relays"
+          }
+        }
+      }
     },
     "Choose relays for a new refresh" : {
       "extractionState" : "stale",
@@ -12501,7 +12883,14 @@
       }
     },
     "Close all tabs?" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alle tabs sluiten?"
+          }
+        }
+      }
     },
     "Close room" : {
       "localizations" : {
@@ -12543,6 +12932,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hechtste contacten"
+          }
+        }
+      }
+    },
+    "Cobalt" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cobalto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kobalt"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kobalt"
           }
         }
       }
@@ -13470,10 +13881,24 @@
       }
     },
     "Connect a Nostr Wallet Connect wallet to see your balance and payment activity." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Koppel een portemonnee via Nostr Wallet Connect om je saldo en betalingsactiviteit te bekijken."
+          }
+        }
+      }
     },
     "Connect a wallet" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Koppel een portemonnee"
+          }
+        }
+      }
     },
     "Connect Alby wallet" : {
       "comment" : "Button to connect to Alby wallet",
@@ -13568,7 +13993,14 @@
       }
     },
     "Connect to your wallet to load activity." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Koppel je portemonnee om activiteit te laden."
+          }
+        }
+      }
     },
     "Connect wallet" : {
       "comment" : "Button to connect a wallet to Nostur",
@@ -14095,6 +14527,12 @@
             "state" : "translated",
             "value" : "Relay konten"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inhoudsrelays"
+          }
         }
       }
     },
@@ -14406,7 +14844,14 @@
       }
     },
     "Copied" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gekopieerd"
+          }
+        }
+      }
     },
     "Copy" : {
       "localizations" : {
@@ -14769,13 +15214,34 @@
       }
     },
     "Could not attach photo" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Foto kon niet worden toegevoegd"
+          }
+        }
+      }
     },
     "Could not attach video" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Video kon niet worden toegevoegd"
+          }
+        }
+      }
     },
     "Could not authorize the media upload. Please try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De media-upload kon niet worden geautoriseerd. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Could not award badge" : {
       "localizations" : {
@@ -14958,7 +15424,14 @@
       }
     },
     "Could not import this video. Please try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze video kon niet worden geïmporteerd. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Could not parse JSON" : {
       "comment" : "Error message",
@@ -15007,10 +15480,24 @@
       }
     },
     "Could not prepare every attachment. Nothing has been posted. Please try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet alle bijlagen konden worden voorbereid. Er is niets geplaatst. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Could not prepare this video. Your attachment has been kept. Please try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze video kon niet worden voorbereid. Je bijlage is bewaard. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Could not publish badges" : {
       "localizations" : {
@@ -15035,13 +15522,34 @@
       }
     },
     "Could not read image." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De afbeelding kon niet worden gelezen."
+          }
+        }
+      }
     },
     "Could not read the camera capture. Please try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De camera-opname kon niet worden gelezen. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Could not remove the video's metadata. The video has not been uploaded." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De metadata van de video kon niet worden verwijderd. De video is niet geüpload."
+          }
+        }
+      }
     },
     "Could not send NWC request" : {
       "comment" : "Error message",
@@ -15113,7 +15621,14 @@
       }
     },
     "Couldn't confirm this profile on any relay. You can share the npub or try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit profiel kon op geen enkele relay worden bevestigd. Je kunt de npub delen of het opnieuw proberen."
+          }
+        }
+      }
     },
     "Couldn’t create this poll. Check the question and answers and try again." : {
       "localizations" : {
@@ -15138,10 +15653,24 @@
       }
     },
     "Couldn’t edit photo" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Foto kon niet worden bewerkt"
+          }
+        }
+      }
     },
     "Couldn’t estimate the time. Reopen this screen to try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De tijd kon niet worden geschat. Open dit scherm opnieuw om het nogmaals te proberen."
+          }
+        }
+      }
     },
     "Couldn’t load all poll results. Try again." : {
       "localizations" : {
@@ -15166,10 +15695,45 @@
       }
     },
     "Couldn't load this profile. Check your connection and try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit profiel kon niet worden geladen. Controleer je verbinding en probeer het opnieuw."
+          }
+        }
+      }
+    },
+    "Couldn’t load your following list." : {
+      "comment" : "Shown when fetching the signed-in account’s following list times out",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je volglijst kon niet worden geladen."
+          }
+        }
+      }
+    },
+    "Couldn’t prepare this message. Try again." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit bericht kon niet worden voorbereid. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Couldn’t repost. Try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kon niet reposten. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Couldn’t retrieve another page" : {
       "localizations" : {
@@ -15194,13 +15758,34 @@
       }
     },
     "Couldn’t send your message. Try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je bericht kon niet worden verzonden. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Couldn’t send your reaction. Try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je reactie kon niet worden verzonden. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Couldn’t send your vote. Try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je stem kon niet worden verzonden. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Couldn’t sign relay authentication" : {
       "localizations" : {
@@ -15583,10 +16168,24 @@
       }
     },
     "Crop" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snijd bij"
+          }
+        }
+      }
     },
     "Crop photo" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snijd foto bij"
+          }
+        }
+      }
     },
     "Currently allowed by the filter: %lld contacts" : {
       "localizations" : {
@@ -16278,7 +16877,14 @@
       }
     },
     "Delete archive" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwijder archief"
+          }
+        }
+      }
     },
     "Delete collected history" : {
       "localizations" : {
@@ -16595,7 +17201,14 @@
       }
     },
     "Didot" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Didot"
+          }
+        }
+      }
     },
     "Direct Message Settings" : {
       "localizations" : {
@@ -16824,10 +17437,24 @@
       }
     },
     "Discard photo" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwijder foto"
+          }
+        }
+      }
     },
     "Discard recording" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwijder opname"
+          }
+        }
+      }
     },
     "Discard this badge?" : {
       "localizations" : {
@@ -17024,6 +17651,12 @@
             "state" : "translated",
             "value" : "Temukan lebih banyak mencari sumber tambahan untuk sementara tanpa mengubah pengaturan feed tersimpan Anda."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "'Meer ontdekken' doorzoekt tijdelijk aanvullende bronnen zonder je opgeslagen feedinstelling te wijzigen."
+          }
         }
       }
     },
@@ -17040,6 +17673,12 @@
             "state" : "translated",
             "value" : "Temukan lebih banyak mencari sementara di relay penemuan yang dikonfigurasi dalam Pengaturan Feed. Pengaturan feed tersimpan Anda tidak berubah."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "'Meer ontdekken' doorzoekt tijdelijk de ontdekkingsrelays die in Feedinstellingen zijn geconfigureerd. Je opgeslagen feedinstelling verandert niet."
+          }
         }
       }
     },
@@ -17055,6 +17694,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temukan lebih banyak mencari sementara di Web of Trust Anda. Jika tidak ada hasil, pencarian dilanjutkan ke relay penemuan yang dikonfigurasi dalam Pengaturan Feed. Pengaturan feed tersimpan Anda tidak berubah."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "'Meer ontdekken' doorzoekt tijdelijk je Web of Trust. Als daar niets wordt gevonden, worden ook de ontdekkingsrelays doorzocht die in Feedinstellingen zijn geconfigureerd. Je opgeslagen feedinstelling verandert niet."
           }
         }
       }
@@ -17641,7 +18286,15 @@
       }
     },
     "Downloading resized photos to read dimensions…" : {
-      "comment" : "Blossom /media omitted output dimensions, so the processed file is being downloaded."
+      "comment" : "Blossom /media omitted output dimensions, so the processed file is being downloaded.",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verkleinde foto’s downloaden om afmetingen te lezen…"
+          }
+        }
+      }
     },
     "Downloading..." : {
       "localizations" : {
@@ -17710,7 +18363,14 @@
       }
     },
     "Drag feeds into the order you prefer. This order is used in the menu and when swiping between feeds." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sleep feeds in de gewenste volgorde. Deze volgorde wordt gebruikt in het menu en wanneer je tussen feeds veegt."
+          }
+        }
+      }
     },
     "Drag handles to trim video" : {
       "localizations" : {
@@ -17860,6 +18520,12 @@
             "state" : "translated",
             "value" : "Balasan sebelumnya tidak tersedia."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eerdere reacties zijn niet beschikbaar."
+          }
         }
       }
     },
@@ -17882,7 +18548,14 @@
       "shouldTranslate" : false
     },
     "Edit" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bewerk"
+          }
+        }
+      }
     },
     "Edit badge" : {
       "localizations" : {
@@ -17925,6 +18598,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bewerk gedempte woorden"
+          }
+        }
+      }
+    },
+    "Edit old relays…" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bewerk oude relays…"
           }
         }
       }
@@ -18040,6 +18723,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bewerk titel"
+          }
+        }
+      }
+    },
+    "Electric" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eléctrico"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elektrik"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elektrisch"
           }
         }
       }
@@ -18241,6 +18946,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zet authenticatie voor deze relay aan in de relayinstellingen van Nostur."
+          }
+        }
+      }
+    },
+    "Enable for DMs" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Schakel in voor privéberichten"
           }
         }
       }
@@ -19170,7 +19885,14 @@
       }
     },
     "Estimating time…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tijd schatten…"
+          }
+        }
+      }
     },
     "Event deletion request" : {
       "localizations" : {
@@ -19230,6 +19952,12 @@
             "state" : "translated",
             "value" : "Event tidak ditemukan di relay Anda maupun di relay dalam tautan ini."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bericht niet gevonden op je relays of de relay in deze link."
+          }
         }
       }
     },
@@ -19246,6 +19974,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Event tidak ditemukan di relay Anda. Tautan ini tidak menyertakan petunjuk relay."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bericht niet gevonden op je relays. Deze link bevat geen relayhint."
           }
         }
       }
@@ -19351,6 +20085,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Item privat yang ada akan tetap disimpan tanpa perubahan."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bestaande privé-items blijven ongewijzigd bewaard."
           }
         }
       }
@@ -19822,7 +20562,15 @@
       }
     },
     "Feed Order" : {
-      "comment" : "Heading above the draggable feeds"
+      "comment" : "Heading above the draggable feeds",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Feedvolgorde"
+          }
+        }
+      }
     },
     "Feed preview" : {
       "localizations" : {
@@ -19962,6 +20710,7 @@
       }
     },
     "Fetch from selected relays" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -19979,6 +20728,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Haal op bij gekozen relays"
+          }
+        }
+      }
+    },
+    "Fetch history" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar historial"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ambil riwayat"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschiedenis ophalen"
           }
         }
       }
@@ -20576,7 +21347,14 @@
       }
     },
     "Find my highlights" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vind mijn hoogtepunten"
+          }
+        }
+      }
     },
     "Find your moments" : {
       "localizations" : {
@@ -20667,7 +21445,14 @@
       }
     },
     "Finish or remove the voice recording before posting a video." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rond de spraakopname af of verwijder deze voordat je een video plaatst."
+          }
+        }
+      }
     },
     "finished" : {
       "extractionState" : "stale",
@@ -21135,6 +21920,28 @@
         }
       }
     },
+    "Font" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuente"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Font"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lettertype"
+          }
+        }
+      }
+    },
     "Food & cooking" : {
       "localizations" : {
         "es" : {
@@ -21491,7 +22298,7 @@
       }
     },
     "GIF" : {
-
+      "shouldTranslate" : false
     },
     "Giftwrap" : {
       "localizations" : {
@@ -21511,7 +22318,7 @@
       "shouldTranslate" : false
     },
     "Gill Sans" : {
-
+      "shouldTranslate" : false
     },
     "gmmm broken %@" : {
       "localizations" : {
@@ -21753,7 +22560,7 @@
       }
     },
     "Helvetica Condensed" : {
-
+      "shouldTranslate" : false
     },
     "hex" : {
       "comment" : "Short label for the word 'hexadecimal'",
@@ -22104,7 +22911,14 @@
       }
     },
     "Higher quality" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hogere kwaliteit"
+          }
+        }
+      }
     },
     "Highlights" : {
       "comment" : "Tab title",
@@ -22219,6 +23033,7 @@
       }
     },
     "History sources" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -22604,6 +23419,28 @@
         }
       }
     },
+    "I was cooking" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estuve cocinando"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aku rajin memasak"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ik stond in de keuken"
+          }
+        }
+      }
+    },
     "ID" : {
       "comment" : "Label for post identifier (ID)",
       "extractionState" : "stale",
@@ -22764,7 +23601,14 @@
       }
     },
     "Image too large, not loaded." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afbeelding is te groot en niet geladen."
+          }
+        }
+      }
     },
     "Image uploading" : {
       "comment" : "Setting heading on settings screen",
@@ -22916,6 +23760,12 @@
             "state" : "translated",
             "value" : "Impor atau ekspor blokir"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importeer of exporteer blokkeringen"
+          }
         }
       }
     },
@@ -22943,7 +23793,36 @@
       }
     },
     "Importing video…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Video importeren…"
+          }
+        }
+      }
+    },
+    "In my own words" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En mis propias palabras"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dengan kata-kataku sendiri"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In mijn eigen woorden"
+          }
+        }
+      }
     },
     "in private" : {
       "comment" : "Replying to xxx 'in private'",
@@ -22964,6 +23843,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "privé"
+          }
+        }
+      }
+    },
+    "In their own words" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En sus propias palabras"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dengan kata-katanya sendiri"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In eigen woorden"
+          }
+        }
+      }
+    },
+    "In your own words" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En tus propias palabras"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dengan kata-katamu sendiri"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In je eigen woorden"
           }
         }
       }
@@ -23128,7 +24051,14 @@
       }
     },
     "Included relays" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgenomen relays"
+          }
+        }
+      }
     },
     "Includes people outside your web of trust" : {
       "localizations" : {
@@ -23142,6 +24072,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mencakup orang di luar Web of Trust Anda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bevat personen buiten je web of trust"
           }
         }
       }
@@ -23192,6 +24128,7 @@
       }
     },
     "Incomplete source details" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -23626,6 +24563,12 @@
             "state" : "translated",
             "value" : "bergabung"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "is toegetreden"
+          }
         }
       }
     },
@@ -23642,6 +24585,12 @@
             "state" : "translated",
             "value" : "Buka pesan asli"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gaat naar het oorspronkelijke bericht"
+          }
         }
       }
     },
@@ -23657,6 +24606,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buka pesan yang dikutip"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gaat naar het geciteerde bericht"
           }
         }
       }
@@ -24616,6 +25571,12 @@
             "state" : "translated",
             "value" : "Suka"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vind ik leuk"
+          }
         }
       }
     },
@@ -25200,7 +26161,15 @@
       }
     },
     "Load image" : {
-      "comment" : "Button to load a Blossom image after the reader gives permission"
+      "comment" : "Button to load a Blossom image after the reader gives permission",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laad afbeelding"
+          }
+        }
+      }
     },
     "Load more" : {
       "localizations" : {
@@ -25367,7 +26336,14 @@
       }
     },
     "Loading feed" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Feed laden"
+          }
+        }
+      }
     },
     "Loading indicator" : {
       "comment" : "Setting on settings screen",
@@ -25427,6 +26403,12 @@
             "state" : "translated",
             "value" : "Memuat postingan lama"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oudere berichten laden"
+          }
         }
       }
     },
@@ -25454,10 +26436,24 @@
       }
     },
     "Loading profile…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Profiel laden…"
+          }
+        }
+      }
     },
     "Loading reactions…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reacties laden…"
+          }
+        }
+      }
     },
     "Loading replied message…" : {
       "localizations" : {
@@ -25472,11 +26468,24 @@
             "state" : "translated",
             "value" : "Memuat pesan yang dibalas…"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beantwoord bericht laden…"
+          }
         }
       }
     },
     "Loading reposts…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reposts laden…"
+          }
+        }
+      }
     },
     "Loading results" : {
       "localizations" : {
@@ -25536,6 +26545,12 @@
             "state" : "translated",
             "value" : "Memuat foto yang dipilih..."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geselecteerde foto laden..."
+          }
         }
       }
     },
@@ -25553,11 +26568,25 @@
             "state" : "translated",
             "value" : "Memuat foto yang dipilih..."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geselecteerde foto’s laden..."
+          }
         }
       }
     },
     "Loading your following list…" : {
-      "comment" : "Loading message while fetching an existing account's follows after login"
+      "comment" : "Loading message while fetching an existing account's follows after login",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je volglijst laden…"
+          }
+        }
+      }
     },
     "Loading..." : {
       "localizations" : {
@@ -25737,7 +26766,14 @@
       }
     },
     "Longest posting streak" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Langste postreeks"
+          }
+        }
+      }
     },
     "Longest posting streak: %lld days" : {
       "localizations" : {
@@ -25774,6 +26810,12 @@
             "state" : "translated",
             "value" : "Mencari postingan dari orang yang Anda ikuti…"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoeken naar berichten van mensen die je volgt…"
+          }
         }
       }
     },
@@ -25789,6 +26831,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mencari postingan dari Web of Trust Anda…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoeken naar berichten uit je Web of Trust…"
           }
         }
       }
@@ -25806,6 +26854,12 @@
             "state" : "translated",
             "value" : "Mencari postingan di relay yang dipilih…"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoeken naar berichten op de geselecteerde relays…"
+          }
         }
       }
     },
@@ -25822,6 +26876,12 @@
             "state" : "translated",
             "value" : "Mencari blokir tersimpan…"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoeken naar opgeslagen blokkeringen…"
+          }
         }
       }
     },
@@ -25837,6 +26897,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mencari relay DM penerima…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "DM-relays van ontvanger opzoeken…"
           }
         }
       }
@@ -26364,7 +27430,14 @@
       }
     },
     "Media server is processing the video…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mediaserver verwerkt de video…"
+          }
+        }
+      }
     },
     "Media servers update" : {
       "localizations" : {
@@ -26880,6 +27953,28 @@
         }
       }
     },
+    "Missing activity? A paid relay you’ve used throughout the year may help fill in some gaps." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Falta actividad? Un relé de pago que hayas usado durante el año puede ayudarte a recuperar parte de ella."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ada aktivitas yang belum muncul? Relay berbayar yang kamu gunakan sepanjang tahun mungkin bisa membantu menemukannya."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ontbreekt er activiteit? Een betaalde relay die je het hele jaar hebt gebruikt, kan helpen om een deel terug te vinden."
+          }
+        }
+      }
+    },
     "Missing mesages?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27055,6 +28150,28 @@
         }
       }
     },
+    "Monospace" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monoespaciada"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monospace"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaste breedte"
+          }
+        }
+      }
+    },
     "Month" : {
       "localizations" : {
         "es" : {
@@ -27167,7 +28284,15 @@
       }
     },
     "More profile sections" : {
-      "comment" : "Accessibility hint for the profile tab that opens additional sections"
+      "comment" : "Accessibility hint for the profile tab that opens additional sections",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Meer profielsecties"
+          }
+        }
+      }
     },
     "More responses available" : {
       "localizations" : {
@@ -27260,16 +28385,44 @@
       }
     },
     "Move crop down" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verplaats uitsnede omlaag"
+          }
+        }
+      }
     },
     "Move crop left" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verplaats uitsnede naar links"
+          }
+        }
+      }
     },
     "Move crop right" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verplaats uitsnede naar rechts"
+          }
+        }
+      }
     },
     "Move crop up" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verplaats uitsnede omhoog"
+          }
+        }
+      }
     },
     "Multi-columns and more" : {
       "localizations" : {
@@ -27628,7 +28781,14 @@
       }
     },
     "My nostr in %@" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mijn Nostr in %@"
+          }
+        }
+      }
     },
     "My posting rhythm" : {
       "localizations" : {
@@ -28089,6 +29249,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blokir baru"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nieuwe blokkeringen"
           }
         }
       }
@@ -28694,6 +29860,28 @@
       },
       "shouldTranslate" : false
     },
+    "Newsprint" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papel de periódico"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kertas koran"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krantenpapier"
+          }
+        }
+      }
+    },
     "Next" : {
       "localizations" : {
         "es" : {
@@ -28751,6 +29939,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tidak ditemukan akun Nostr aktif. Silakan masuk ke Nostur terlebih dahulu."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen actief Nostr-account gevonden. Log eerst in bij Nostur."
           }
         }
       }
@@ -28834,6 +30028,12 @@
             "state" : "translated",
             "value" : "Tidak ada server Blossom yang dikonfigurasi. Harap konfigurasikan server Blossom di pengaturan Nostur untuk mengunggah gambar."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is geen Blossom server geconfigureerd. Configureer een Blossom server in de Nostur-instellingen om afbeeldingen te uploaden."
+          }
         }
       }
     },
@@ -28871,6 +30071,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tidak ada tag emoji khusus yang ditemukan di kumpulan ini."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen aangepaste emoji-tags gevonden in deze set."
           }
         }
       }
@@ -28977,6 +30183,12 @@
             "state" : "translated",
             "value" : "Daftar blokir yang ada tidak ditemukan."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen bestaande blokkeerlijst gevonden."
+          }
         }
       }
     },
@@ -29016,6 +30228,12 @@
             "state" : "translated",
             "value" : "Belum ada kontak yang dipelajari"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nog geen aangeleerde contacten"
+          }
         }
       }
     },
@@ -29043,13 +30261,34 @@
       }
     },
     "No payments found." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen betalingen gevonden."
+          }
+        }
+      }
     },
     "No profile found" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen profiel gevonden"
+          }
+        }
+      }
     },
     "No reactions found on the available relays." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen reacties gevonden op de beschikbare relays."
+          }
+        }
+      }
     },
     "No recent activity." : {
       "localizations" : {
@@ -29096,7 +30335,14 @@
       }
     },
     "No reposts found on the available relays." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen reposts gevonden op de beschikbare relays."
+          }
+        }
+      }
     },
     "No saved blocks found" : {
       "localizations" : {
@@ -29110,6 +30356,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blokir tersimpan tidak ditemukan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen opgeslagen blokkeringen gevonden"
           }
         }
       }
@@ -29513,6 +30765,16 @@
         }
       }
     },
+    "nostr protocol" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nostr-protocol"
+          }
+        }
+      }
+    },
     "Nostr Wallet Connect" : {
       "comment" : "Navigation title for setting up Nostr Wallet Connect (NWC)",
       "localizations" : {
@@ -29560,7 +30822,14 @@
       }
     },
     "Nostur" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nostur"
+          }
+        }
+      }
     },
     "Nostur %@ (Build: %@)" : {
       "localizations" : {
@@ -29603,6 +30872,12 @@
             "state" : "translated",
             "value" : "Nostur tidak dapat memeriksa apakah akun ini sudah memiliki daftar blokir. Publikasi dapat mengganti daftar yang tidak berhasil ditemukan."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nostur kon niet controleren of dit account al een blokkeerlijst heeft. Bij publiceren wordt mogelijk een bestaande lijst vervangen die niet kon worden gevonden."
+          }
         }
       }
     },
@@ -29619,11 +30894,24 @@
             "state" : "translated",
             "value" : "Nostur tidak dapat menemukan daftar blokir yang ada."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nostur kon geen bestaande blokkeerlijst vinden."
+          }
         }
       }
     },
     "Nostur couldn’t finish preparing this post. Your draft was saved." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nostur kon het voorbereiden van dit bericht niet voltooien. Je concept is opgeslagen."
+          }
+        }
+      }
     },
     "Nostur crops the image to a square and creates the required sizes automatically." : {
       "localizations" : {
@@ -29692,6 +30980,28 @@
         }
       }
     },
+    "Nostur keeps your posts and saves the interactions it sees as you use the app. If you use Nostur regularly, much of your year may already be on this device." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur conserva tus publicaciones y guarda las interacciones que encuentra mientras usas la app. Si usas Nostur con frecuencia, puede que gran parte de tu actividad del año ya esté en este dispositivo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur menyimpan postinganmu dan interaksi yang ditemukan saat kamu menggunakan aplikasi. Jika kamu sering menggunakan Nostur, sebagian besar aktivitasmu tahun ini mungkin sudah ada di perangkat ini."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur bewaart je berichten en slaat de interacties op die de app tegenkomt terwijl je hem gebruikt. Als je Nostur regelmatig gebruikt, staat een groot deel van je activiteit van dit jaar misschien al op dit apparaat."
+          }
+        }
+      }
+    },
     "Nostur Pro" : {
       "comment" : "Setting on settings screen",
       "localizations" : {
@@ -29752,6 +31062,12 @@
             "state" : "translated",
             "value" : "Nostur akan memeriksa apa yang sudah disimpan akun ini, lalu menggabungkannya dengan blokir Nostur Anda."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nostur controleert eerst wat dit account al heeft opgeslagen en voegt dat daarna samen met je blokkeringen in Nostur."
+          }
         }
       }
     },
@@ -29767,6 +31083,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nostur akan mencari blokir yang disimpan akun ini melalui aplikasi lain. Tidak ada yang berubah sampai Anda mengonfirmasi."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nostur zoekt naar blokkeringen die dit account via andere apps heeft opgeslagen. Er verandert niets totdat je dit bevestigt."
           }
         }
       }
@@ -30402,6 +31724,26 @@
         }
       }
     },
+    "Old relays" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oude relays"
+          }
+        }
+      }
+    },
+    "Old relays configuration found" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oude relayconfiguratie gevonden"
+          }
+        }
+      }
+    },
     "On" : {
       "localizations" : {
         "es" : {
@@ -31025,10 +32367,24 @@
       }
     },
     "Open zapped post" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open gezapt bericht"
+          }
+        }
+      }
     },
     "Opens the square crop editor" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opent de editor voor vierkante uitsneden"
+          }
+        }
+      }
     },
     "Optimize now" : {
       "comment" : "Button to run database clean up now",
@@ -31065,6 +32421,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gambar opsional untuk dilampirkan ke postingan. Membutuhkan server Blossom untuk dikonfigurasi dalam pengaturan Nostur."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Optionele afbeeldingen om aan het bericht toe te voegen. Hiervoor moet een Blossom server zijn geconfigureerd in de Nostur-instellingen."
+          }
+        }
+      }
+    },
+    "Options" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opciones"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opsi"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opties"
           }
         }
       }
@@ -31114,6 +32498,16 @@
         }
       }
     },
+    "Organizing your saved history…" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgeslagen geschiedenis ordenen…"
+          }
+        }
+      }
+    },
     "Original message unavailable" : {
       "localizations" : {
         "es" : {
@@ -31126,6 +32520,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pesan asli tidak tersedia"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oorspronkelijk bericht niet beschikbaar"
           }
         }
       }
@@ -31164,6 +32564,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Orang lain mungkin masih dapat mengetahui bahwa sebuah daftar disimpan dan memperkirakan ukurannya."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anderen kunnen mogelijk nog steeds zien dat er een lijst is opgeslagen en ongeveer hoe groot deze is."
           }
         }
       }
@@ -31319,6 +32725,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Betaalde relaytoegang en bijbehorende hulpmiddelen."
+          }
+        }
+      }
+    },
+    "Paid relays" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relés de pago"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay berbayar"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaalde relays"
           }
         }
       }
@@ -31502,7 +32930,14 @@
       }
     },
     "Payments" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Betalingen"
+          }
+        }
+      }
     },
     "People already included through follows remain in your Web of Trust." : {
       "localizations" : {
@@ -31516,6 +32951,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Orang yang sudah disertakan melalui akun yang Anda ikuti tetap berada di Web of Trust Anda."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mensen die al via je volglijst zijn opgenomen, blijven in je Web of Trust."
           }
         }
       }
@@ -31645,6 +33086,12 @@
             "state" : "translated",
             "value" : "Orang yang Anda balas atau tanggapi akan muncul di sini secara otomatis."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mensen van wie je berichten beantwoordt of waarop je reageert, verschijnen hier automatisch."
+          }
         }
       }
     },
@@ -31704,6 +33151,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blokir permanen di Nostur"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permanente blokkeringen in Nostur"
           }
         }
       }
@@ -31820,7 +33273,14 @@
       }
     },
     "Photo crop preview" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voorvertoning van fotouitsnede"
+          }
+        }
+      }
     },
     "Photo post" : {
       "localizations" : {
@@ -31845,7 +33305,15 @@
       }
     },
     "Photo server is processing uploads…" : {
-      "comment" : "The NIP-96 server explicitly reported that it is still processing uploaded files."
+      "comment" : "The NIP-96 server explicitly reported that it is still processing uploaded files.",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fotoserver verwerkt uploads…"
+          }
+        }
+      }
     },
     "Photos" : {
       "comment" : "Feed title\nTab title for photos feed of people you follow",
@@ -32096,6 +33564,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Feed Gambar saja, Yaks, Divines, Hot, Discover, Gallery, dan Articles tidak akan terlihat jika Anda tidak mengikuti lebih dari 10 orang."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De feeds voor alleen foto’s, Yaks, Divines, Hot, Ontdekken, Galerij en Artikelen zijn alleen zichtbaar als je meer dan 10 mensen volgt."
           }
         }
       }
@@ -32370,7 +33844,14 @@
       }
     },
     "Pinch to zoom. Drag to position." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Knijp om in te zoomen. Sleep om te positioneren."
+          }
+        }
+      }
     },
     "Pink" : {
       "localizations" : {
@@ -32550,7 +34031,14 @@
       }
     },
     "Please try again. Your original photo has been kept." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Probeer het opnieuw. Je oorspronkelijke foto is bewaard."
+          }
+        }
+      }
     },
     "Please wait a moment before changing your vote." : {
       "localizations" : {
@@ -33052,7 +34540,14 @@
       }
     },
     "Post wasn’t sent" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bericht is niet verzonden"
+          }
+        }
+      }
     },
     "Post.noun" : {
       "comment" : "Navigation title when viewing a Post",
@@ -33484,6 +34979,12 @@
             "state" : "translated",
             "value" : "Postingan dari orang yang Anda ikuti dan orang yang mereka ikuti"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Berichten van mensen die je volgt en van mensen die zij volgen"
+          }
         }
       }
     },
@@ -33528,6 +35029,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "berichten per dag"
+          }
+        }
+      }
+    },
+    "posts per month" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "publicaciones por mes"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "postingan per bulan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "posts per maand"
+          }
+        }
+      }
+    },
+    "posts per week" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "publicaciones por semana"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "postingan per minggu"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "posts per week"
           }
         }
       }
@@ -33577,7 +35122,14 @@
       }
     },
     "Prepared video: %@" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voorbereide video: %@"
+          }
+        }
+      }
     },
     "Preparing artwork…" : {
       "localizations" : {
@@ -33602,7 +35154,14 @@
       }
     },
     "Preparing photo" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Foto voorbereiden"
+          }
+        }
+      }
     },
     "Preparing preview…" : {
       "localizations" : {
@@ -33627,7 +35186,14 @@
       }
     },
     "Preparing recorded video" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgenomen video voorbereiden"
+          }
+        }
+      }
     },
     "Preparing saved report…" : {
       "localizations" : {
@@ -33674,7 +35240,14 @@
       }
     },
     "Preparing video…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Video voorbereiden…"
+          }
+        }
+      }
     },
     "Preparing zap totals…" : {
       "localizations" : {
@@ -33919,6 +35492,12 @@
             "state" : "translated",
             "value" : "Kunci privat tidak tersedia untuk akun ini."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Privésleutel is niet beschikbaar voor dit account."
+          }
         }
       }
     },
@@ -34033,7 +35612,14 @@
       }
     },
     "Private messages" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Privéberichten"
+          }
+        }
+      }
     },
     "Private messages are always excluded. Relay-restricted posts and interactions are included only if you enable them in Year settings." : {
       "extractionState" : "stale",
@@ -34162,6 +35748,12 @@
             "state" : "translated",
             "value" : "Diperlukan balasan pribadi (membalas postingan pribadi)"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Privéantwoord vereist (antwoord op een privébericht)"
+          }
         }
       }
     },
@@ -34177,6 +35769,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Balasan privat tidak tersedia (penerima tidak memiliki relay DM)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Privéantwoord niet beschikbaar (ontvanger heeft geen DM-relays)"
           }
         }
       }
@@ -34227,7 +35825,14 @@
       }
     },
     "Processing" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwerken"
+          }
+        }
+      }
     },
     "Profanity" : {
       "comment" : "Menu item in choice list",
@@ -34422,7 +36027,14 @@
       }
     },
     "Proof of Work" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Proof of Work"
+          }
+        }
+      }
     },
     "pubkey: %@" : {
       "localizations" : {
@@ -34729,6 +36341,12 @@
             "state" : "translated",
             "value" : "Publikasikan daftar baru"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publiceer een nieuwe lijst"
+          }
         }
       }
     },
@@ -34745,21 +36363,105 @@
             "state" : "translated",
             "value" : "Tetap publikasikan daftar baru"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publiceer toch een nieuwe lijst"
+          }
         }
       }
     },
     "Publish a new list with %lld blocks" : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Publish a new list with %lld block"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Publish a new list with %lld blocks"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Publish a new list with %lld blocks"
+                }
+              }
+            }
+          }
+        },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Publicar una lista nueva con %lld bloqueos"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Publicar una lista nueva con %lld bloqueos"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Publicar una lista nueva con %lld bloqueos"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Publicar una lista nueva con %lld bloqueos"
+                }
+              }
+            }
           }
         },
         "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Publikasikan daftar baru dengan %lld blokir"
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Publikasikan daftar baru dengan %lld blokir"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Publikasikan daftar baru dengan %lld blokir"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Publiceer een nieuwe lijst met %lld blokkering"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Publiceer een nieuwe lijst met %lld blokkeringen"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Publiceer een nieuwe lijst met %lld blokkeringen"
+                }
+              }
+            }
           }
         }
       }
@@ -34777,6 +36479,12 @@
             "state" : "translated",
             "value" : "Publikasikan daftar baru dengan 1 blokir"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publiceer een nieuwe lijst met 1 blokkering"
+          }
         }
       }
     },
@@ -34792,6 +36500,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Publikasikan daftar gabungan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publiceer de gecombineerde lijst"
           }
         }
       }
@@ -34921,6 +36635,12 @@
             "state" : "translated",
             "value" : "Publikasikan tanpa memeriksa?"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publiceren zonder controle?"
+          }
         }
       }
     },
@@ -35027,6 +36747,12 @@
             "state" : "translated",
             "value" : "Publikasikan postingan baru ke jaringan Nostr menggunakan akun aktif Anda."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publiceert een nieuw bericht op het Nostr-netwerk met je actieve account."
+          }
         }
       }
     },
@@ -35109,6 +36835,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pemindaian QR tidak tersedia di perangkat ini"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "QR-codes scannen is niet beschikbaar op dit apparaat"
           }
         }
       }
@@ -35361,10 +37093,25 @@
       }
     },
     "Reactions could not finish loading. Try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reacties konden niet volledig worden geladen. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "Reactions to your posts" : {
-      "comment" : "Accessibility label for reactions to your posts on a profile"
+      "comment" : "Accessibility label for reactions to your posts on a profile",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reacties op je berichten"
+          }
+        }
+      }
     },
     "Reactions to your posts will show up here" : {
       "localizations" : {
@@ -35410,18 +37157,106 @@
         }
       }
     },
+    "Read" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ontvangen"
+          }
+        }
+      }
+    },
     "Read %lld private blocks." : {
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Read %lld private block."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Read %lld private blocks."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Read %lld private blocks."
+                }
+              }
+            }
+          }
+        },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se han leído %lld bloqueos privados."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Se han leído %lld bloqueos privados."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Se han leído %lld bloqueos privados."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Se han leído %lld bloqueos privados."
+                }
+              }
+            }
           }
         },
         "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld blokir privat dibaca."
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld blokir privat dibaca."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld blokir privat dibaca."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld privéblokkering gelezen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld privéblokkeringen gelezen."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld privéblokkeringen gelezen."
+                }
+              }
+            }
           }
         }
       }
@@ -35584,10 +37419,24 @@
       }
     },
     "Reading dimensions" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afmetingen lezen"
+          }
+        }
+      }
     },
     "Reading photo…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Foto lezen…"
+          }
+        }
+      }
     },
     "Reading saved history…" : {
       "localizations" : {
@@ -35731,8 +37580,70 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Rebuilding Web of Trust: %1$lld of %2$lld contact lists"
+            "state" : "machine_translated",
+            "value" : "Rebuilding Web of Trust: %1$lld of %#@contactLists@"
+          },
+          "substitutions" : {
+            "contactLists" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg contact list"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg contact lists"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg contact lists"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Web of Trust opnieuw opbouwen: %1$lld van %#@contactLists@"
+          },
+          "substitutions" : {
+            "contactLists" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg contactlijst"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg contactlijsten"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg contactlijsten"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -35917,28 +37828,6 @@
         }
       }
     },
-    "Recents" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recientes"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terbaru"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recent"
-          }
-        }
-      }
-    },
     "Recently pinned" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -35962,6 +37851,28 @@
         }
       }
     },
+    "Recents" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recientes"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terbaru"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        }
+      }
+    },
     "Recheck" : {
       "localizations" : {
         "es" : {
@@ -35980,6 +37891,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controleer opnieuw"
+          }
+        }
+      }
+    },
+    "Recipes" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recetas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resep"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recepten"
           }
         }
       }
@@ -36326,6 +38259,28 @@
         }
       }
     },
+    "Refresh history" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar historial"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perbarui riwayat"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschiedenis vernieuwen"
+          }
+        }
+      }
+    },
     "Refresh history…" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -36416,7 +38371,14 @@
       }
     },
     "Refresh wallet" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vernieuw portemonnee"
+          }
+        }
+      }
     },
     "Regular in the replies" : {
       "localizations" : {
@@ -37908,6 +39870,16 @@
         }
       }
     },
+    "Remove relay" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwijder relay"
+          }
+        }
+      }
+    },
     "Remove this relay: %@?" : {
       "localizations" : {
         "es" : {
@@ -37953,10 +39925,24 @@
       }
     },
     "Reorder Feeds" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rangschik feeds"
+          }
+        }
+      }
     },
     "Reorder Feeds…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rangschik feeds…"
+          }
+        }
+      }
     },
     "Replaces your following list across Nostr apps." : {
       "localizations" : {
@@ -38082,6 +40068,12 @@
             "state" : "translated",
             "value" : "Balasan dan reaksi"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Antwoorden en reacties"
+          }
         }
       }
     },
@@ -38119,6 +40111,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Balas"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Antwoord"
           }
         }
       }
@@ -38527,6 +40525,12 @@
             "state" : "translated",
             "value" : "Catatan pelapor"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Notitie van melder"
+          }
         }
       }
     },
@@ -38666,7 +40670,14 @@
       }
     },
     "Reposting…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opnieuw plaatsen…"
+          }
+        }
+      }
     },
     "reposts" : {
       "comment" : "Label for reposts count, example: (7) reposts",
@@ -38715,7 +40726,15 @@
       }
     },
     "Reposts of your posts" : {
-      "comment" : "Accessibility label for reposts of your posts on a profile"
+      "comment" : "Accessibility label for reposts of your posts on a profile",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reposts van je berichten"
+          }
+        }
+      }
     },
     "Reposts of your posts will show up here" : {
       "localizations" : {
@@ -38819,6 +40838,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Publikasikan ulang ke DM relay"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opnieuw publiceren naar DM-relays"
           }
         }
       }
@@ -39018,10 +41043,24 @@
       }
     },
     "Reset" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stel opnieuw in"
+          }
+        }
+      }
     },
     "Reset Feed Order" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stel feedvolgorde opnieuw in"
+          }
+        }
+      }
     },
     "Reset Zoom" : {
       "localizations" : {
@@ -39380,7 +41419,14 @@
       }
     },
     "Resumes posting after uploading the remaining photos" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hervat het plaatsen nadat de resterende foto’s zijn geüpload"
+          }
+        }
+      }
     },
     "Retake" : {
       "localizations" : {
@@ -39471,7 +41517,14 @@
       }
     },
     "Retry activity" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Probeer activiteit opnieuw te laden"
+          }
+        }
+      }
     },
     "Retry failed sources" : {
       "localizations" : {
@@ -39496,7 +41549,14 @@
       }
     },
     "Retry failed uploads" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Probeer mislukte uploads opnieuw"
+          }
+        }
+      }
     },
     "Retry loading badge" : {
       "localizations" : {
@@ -39543,10 +41603,24 @@
       }
     },
     "Retry upload" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Probeer upload opnieuw"
+          }
+        }
+      }
     },
     "Retry with a smaller video" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Probeer opnieuw met een kleinere video"
+          }
+        }
+      }
     },
     "Retry with authentication" : {
       "localizations" : {
@@ -39660,10 +41734,24 @@
       }
     },
     "Revisit the posts and conversations that made your year on Nostr." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Herbeleef de berichten en gesprekken die je jaar op Nostr bijzonder maakten."
+          }
+        }
+      }
     },
     "Rockwell" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rockwell"
+          }
+        }
+      }
     },
     "Room presence" : {
       "localizations" : {
@@ -39687,6 +41775,28 @@
         }
       }
     },
+    "Rose Quartz" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuarzo rosa"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kuarsa mawar"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozenkwarts"
+          }
+        }
+      }
+    },
     "Rumor" : {
       "localizations" : {
         "es" : {
@@ -39699,6 +41809,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rumor"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gerucht"
           }
         }
       }
@@ -39930,6 +42046,7 @@
       }
     },
     "Saved items" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -40036,6 +42153,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bewaard in kiezer"
+          }
+        }
+      }
+    },
+    "Saved totals are unavailable." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgeslagen totalen zijn niet beschikbaar."
           }
         }
       }
@@ -40374,6 +42501,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cari kontak yang dipelajari"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoek in aangeleerde contacten"
           }
         }
       }
@@ -40822,7 +42955,14 @@
       }
     },
     "Send Now" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verstuur nu"
+          }
+        }
+      }
     },
     "Send payment test" : {
       "localizations" : {
@@ -40937,10 +43077,24 @@
       }
     },
     "Sending message" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bericht versturen"
+          }
+        }
+      }
     },
     "Sending post..." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bericht wordt verstuurd…"
+          }
+        }
+      }
     },
     "Sending to: %@" : {
       "extractionState" : "stale",
@@ -41090,8 +43244,70 @@
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Sent %1$lld of %2$lld photos"
+            "state" : "machine_translated",
+            "value" : "Sent %1$lld of %#@photos@"
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg photo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg photos"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg photos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$lld van %#@photos@ verzonden"
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg foto"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg foto’s"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg foto’s"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -41322,7 +43538,14 @@
       }
     },
     "Share as" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deel als"
+          }
+        }
+      }
     },
     "Share as image" : {
       "localizations" : {
@@ -41523,6 +43746,28 @@
         }
       }
     },
+    "Share image" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir imagen"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagikan gambar"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afbeelding delen"
+          }
+        }
+      }
+    },
     "Share in a post" : {
       "localizations" : {
         "es" : {
@@ -41592,7 +43837,14 @@
       }
     },
     "Share profile" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deel profiel"
+          }
+        }
+      }
     },
     "Share screenshot" : {
       "localizations" : {
@@ -41728,7 +43980,14 @@
       }
     },
     "Sharing formats" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deelindelingen"
+          }
+        }
+      }
     },
     "Short video post" : {
       "localizations" : {
@@ -41931,7 +44190,14 @@
       }
     },
     "Show %lld more" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon er nog %lld"
+          }
+        }
+      }
     },
     "Show again" : {
       "localizations" : {
@@ -41979,7 +44245,14 @@
       }
     },
     "Show balance" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon saldo"
+          }
+        }
+      }
     },
     "Show blocked (%lld)" : {
       "localizations" : {
@@ -43068,7 +45341,14 @@
       }
     },
     "Signing post..." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bericht ondertekenen…"
+          }
+        }
+      }
     },
     "Signing request expired." : {
       "localizations" : {
@@ -43138,7 +45418,37 @@
       }
     },
     "Smaller file" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kleiner bestand"
+          }
+        }
+      }
+    },
+    "So far" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta ahora"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sejauh ini"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tot nu toe"
+          }
+        }
+      }
     },
     "Social" : {
       "localizations" : {
@@ -43263,6 +45573,12 @@
             "state" : "translated",
             "value" : "Beberapa item privat yang ada tidak dapat dibaca. Penyimpanan dinonaktifkan agar item tersebut tidak hilang."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige bestaande privé-items konden niet worden gelezen. Opslaan is uitgeschakeld zodat ze niet verloren gaan."
+          }
         }
       }
     },
@@ -43323,6 +45639,12 @@
             "state" : "translated",
             "value" : "Beberapa blokir privat tidak dapat dibaca oleh perangkat ini."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige privéblokkeringen konden niet door dit apparaat worden gelezen."
+          }
         }
       }
     },
@@ -43338,6 +45660,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Beberapa blokir privat tidak dapat dibaca."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige privéblokkeringen konden niet worden gelezen."
           }
         }
       }
@@ -43365,7 +45693,14 @@
       }
     },
     "Some relays didn’t finish. Tap an orange month for details." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige relays zijn niet gereed. Tik op een oranje maand voor details."
+          }
+        }
+      }
     },
     "Some relays may require authentication" : {
       "localizations" : {
@@ -43390,7 +45725,14 @@
       }
     },
     "Some relays require Proof of Work to accept your posts." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige relays vereisen Proof of Work om je berichten te accepteren."
+          }
+        }
+      }
     },
     "Some sources remain incomplete. Tap for relay details" : {
       "localizations" : {
@@ -43713,7 +46055,14 @@
       }
     },
     "Square crop" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vierkante uitsnede"
+          }
+        }
+      }
     },
     "Start Divine videos with sound" : {
       "localizations" : {
@@ -44590,6 +46939,12 @@
             "state" : "translated",
             "value" : "Blokir sementara dilewati"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tijdelijke blokkeringen overgeslagen"
+          }
         }
       }
     },
@@ -44605,6 +46960,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blokir sementara tetap berada di Nostur karena aplikasi lain tidak tahu kapan harus menghapusnya."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tijdelijke blokkeringen blijven in Nostur omdat andere apps niet weten wanneer ze moeten worden verwijderd."
           }
         }
       }
@@ -44877,6 +47238,12 @@
             "state" : "translated",
             "value" : "Nama akun dilindungi sehingga hanya Anda yang dapat membacanya."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De accountnamen zijn beveiligd, zodat alleen jij ze kunt lezen."
+          }
         }
       }
     },
@@ -44893,6 +47260,12 @@
             "state" : "translated",
             "value" : "Akun asal postingan. Defaultnya adalah akun yang aktif saat ini jika tidak ditentukan."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het account waarmee het bericht wordt geplaatst. Als dit niet is opgegeven, wordt standaard het momenteel actieve account gebruikt."
+          }
         }
       }
     },
@@ -44908,6 +47281,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Akun yang aktif tidak dapat memposting (mungkin akun hanya baca atau akun penanda tangan jarak jauh)."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het actieve account kan geen berichten plaatsen. Het is mogelijk een alleen-lezenaccount of een account met een externe ondertekenaar."
           }
         }
       }
@@ -45002,7 +47381,14 @@
       }
     },
     "The Blossom upload timed out. Check your connection or try another Blossom server." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is een time-out opgetreden bij de Blossom-upload. Controleer je verbinding of probeer een andere Blossom server."
+          }
+        }
+      }
     },
     "The calendar counts everything relays send, including repeats. Repeat copies don’t add to your report totals." : {
       "extractionState" : "stale",
@@ -45105,6 +47491,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Daftar blokir yang ada tidak dapat diperiksa. Publikasi dapat mengganti daftar yang tidak berhasil ditemukan."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bestaande blokkeerlijst kon niet worden gecontroleerd. Bij publiceren wordt mogelijk een lijst vervangen die niet kon worden gevonden."
           }
         }
       }
@@ -45291,13 +47683,34 @@
       }
     },
     "The media server did not authorize this upload. Check your server settings and try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De mediaserver heeft deze upload niet geautoriseerd. Controleer je serverinstellingen en probeer het opnieuw."
+          }
+        }
+      }
     },
     "The media server did not return a usable file. Please try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De mediaserver heeft geen bruikbaar bestand teruggestuurd. Probeer het opnieuw."
+          }
+        }
+      }
     },
     "The media server rejected the upload (HTTP %lld). Your attachments have been kept." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De mediaserver heeft de upload geweigerd (HTTP %lld). Je bijlagen zijn bewaard."
+          }
+        }
+      }
     },
     "The media service did not return a usable image URL." : {
       "localizations" : {
@@ -45642,6 +48055,12 @@
             "state" : "translated",
             "value" : "Laporan tidak menyebutkan targetnya."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het doel van de melding ontbreekt."
+          }
         }
       }
     },
@@ -45679,6 +48098,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Akun yang dipilih tidak dapat ditemukan. Itu mungkin telah dihapus."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het geselecteerde account kon niet worden gevonden. Het is mogelijk verwijderd."
           }
         }
       }
@@ -45728,13 +48153,34 @@
       }
     },
     "The server returned an invalid response." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De server heeft een ongeldig antwoord teruggestuurd."
+          }
+        }
+      }
     },
     "The server returned an invalid upload response." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De server heeft een ongeldig uploadantwoord teruggestuurd."
+          }
+        }
+      }
     },
     "The server's upload size limit was exceeded. Retry with a smaller video or choose another server." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De uploadlimiet van de server is overschreden. Probeer het opnieuw met een kleinere video of kies een andere server."
+          }
+        }
+      }
     },
     "The share image could not be created. Please try again." : {
       "localizations" : {
@@ -45858,6 +48304,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The Zapped feed toon berichten die het meest gezapped zijn in de laatste %lld uur door mensen die je volgt"
+          }
+        }
+      }
+    },
+    "Theme" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema"
           }
         }
       }
@@ -46115,6 +48583,12 @@
             "state" : "translated",
             "value" : "Akun ini tidak dapat membuat daftar privat di perangkat ini."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit account kan op dit apparaat geen privélijst aanmaken."
+          }
         }
       }
     },
@@ -46130,6 +48604,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Akun ini tampaknya belum memiliki daftar blokir tersimpan."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit account lijkt nog geen opgeslagen blokkeerlijst te hebben."
           }
         }
       }
@@ -46346,6 +48826,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tautan event ini tidak valid."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze eventlink is ongeldig."
           }
         }
       }
@@ -51521,6 +54007,9 @@
         }
       }
     },
+    "Write" : {
+
+    },
     "write: you post to this relay, so others read from there." : {
       "localizations" : {
         "es" : {
@@ -52064,6 +54553,28 @@
         }
       }
     },
+    "You were cooking" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estuviste cocinando"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamu rajin memasak"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je stond in de keuken"
+          }
+        }
+      }
+    },
     "Your **Alby** wallet is now connected with **Nostur**, you can now enjoy a seamless zapping experience!" : {
       "localizations" : {
         "es" : {
@@ -52416,6 +54927,9 @@
           }
         }
       }
+    },
+    "Your follow list changed while editing. Reopen Announced Relays and try again." : {
+
     },
     "Your highlights are ready to share." : {
       "localizations" : {
@@ -53527,5 +56041,5 @@
       }
     }
   },
-  "version" : "1.1"
+  "version" : "1.3"
 }
