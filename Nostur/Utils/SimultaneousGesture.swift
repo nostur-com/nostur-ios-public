@@ -33,17 +33,20 @@ struct SimultaneousGesture: UIGestureRecognizerRepresentable {
     let onChanged: (UILongPressGestureRecognizer) -> Void
     let onChangedWithTranslation: ((Value) -> Void)?
     let onEnded: () -> Void
-    let onSwipeUp: () -> Void
+    let onCancelled: () -> Void
+    let onSwipeUp: (() -> Void)?
 
     init(onBegan: @escaping () -> Void = {},
          onChanged: @escaping (UILongPressGestureRecognizer) -> Void = { _ in },
          onChangedWithTranslation: ((Value) -> Void)? = nil,
          onEnded: @escaping () -> Void = {},
-         onSwipeUp: @escaping () -> Void = {}) {
+         onCancelled: @escaping () -> Void = {},
+         onSwipeUp: (() -> Void)? = nil) {
         self.onBegan = onBegan
         self.onChanged = onChanged
         self.onChangedWithTranslation = onChangedWithTranslation
         self.onEnded = onEnded
+        self.onCancelled = onCancelled
         self.onSwipeUp = onSwipeUp
     }
     
@@ -62,7 +65,7 @@ struct SimultaneousGesture: UIGestureRecognizerRepresentable {
         switch gestureRecognizer.state {
         case .began:
             let location = gestureRecognizer.location(in: gestureRecognizer.view)
-            context.coordinator.gestureBeganAt(location: location)
+            context.coordinator.gestureBeganAt(location: gestureRecognizer.location(in: nil))
             onBegan()
             onChanged(gestureRecognizer)
             if let onChangedWithTranslation = onChangedWithTranslation {
@@ -71,16 +74,26 @@ struct SimultaneousGesture: UIGestureRecognizerRepresentable {
             }
         case .changed:
             let location = gestureRecognizer.location(in: gestureRecognizer.view)
-            context.coordinator.gestureChangedTo(location: location)
+            context.coordinator.gestureChangedTo(location: gestureRecognizer.location(in: nil))
             onChanged(gestureRecognizer)
             if let onChangedWithTranslation = onChangedWithTranslation,
                let translation = context.coordinator.currentTranslation {
                 let value = Value(translation: translation, location: location)
                 onChangedWithTranslation(value)
             }
-        case .ended, .cancelled:
+        case .ended:
+            if let onChangedWithTranslation {
+                let location = gestureRecognizer.location(in: gestureRecognizer.view)
+                context.coordinator.gestureChangedTo(location: gestureRecognizer.location(in: nil))
+                if let translation = context.coordinator.currentTranslation {
+                    onChangedWithTranslation(Value(translation: translation, location: location))
+                }
+            }
             context.coordinator.gestureEnded()
             onEnded()
+        case .cancelled, .failed:
+            context.coordinator.gestureEnded()
+            onCancelled()
         default:
             break
         }
@@ -95,11 +108,11 @@ struct SimultaneousGesture: UIGestureRecognizerRepresentable {
     }
     
     class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        let onSwipeUp: () -> Void
+        let onSwipeUp: (() -> Void)?
         private var initialLocation: CGPoint?
         private(set) var currentTranslation: CGSize?
         
-        init(onSwipeUp: @escaping () -> Void) {
+        init(onSwipeUp: (() -> Void)?) {
             self.onSwipeUp = onSwipeUp
             super.init()
         }
@@ -118,7 +131,7 @@ struct SimultaneousGesture: UIGestureRecognizerRepresentable {
             currentTranslation = CGSize(width: horizontalMovement, height: verticalMovement)
             
             // Detect upward swipe: vertical movement > 50 points, mostly vertical
-            if -verticalMovement > 50 && -verticalMovement > abs(horizontalMovement) * 2 {
+            if let onSwipeUp, -verticalMovement > 50 && -verticalMovement > abs(horizontalMovement) * 2 {
                 onSwipeUp()
                 initialLocation = nil // Reset to avoid multiple triggers
             }

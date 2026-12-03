@@ -14,7 +14,21 @@ struct LiveEventCapsule: View {
     @ObservedObject public var liveEvent: NRLiveEvent
     public var onRemove: (String) -> ()
     
-    @State private var dragOffset = CGFloat.zero
+    @GestureState private var legacyDragOffset: CGFloat = 0
+    @State private var translation: CGSize = .zero
+
+    private var canDismiss: Bool {
+        liveEvent.pubkey != AccountsState.shared.activeAccountPublicKey || liveEvent.status == "ended"
+    }
+
+    private func upwardDistance(_ translation: CGSize) -> CGFloat {
+        let upward = -translation.height
+        return upward > abs(translation.width) ? upward : 0
+    }
+
+    private func capsuleOffset(_ translation: CGSize) -> CGFloat {
+        canDismiss ? -min(upwardDistance(translation), 44) : 0
+    }
     
     private var icon: String {
         switch liveEvent.status {
@@ -62,34 +76,25 @@ struct LiveEventCapsule: View {
                                ? .clear.tint(theme.accent.opacity(0.35)).interactive()
                                : .clear.tint(theme.accent.mix(with: .black, by: 0.1).opacity(0.6)).interactive() // .accent colors on .clear look too bright on light mode for liquid glass tint, so mix with black to make darker
                     )
+                    .offset(y: capsuleOffset(translation))
                     .gesture(
                         SimultaneousGesture(
                             onChangedWithTranslation: { value in
-                                if value.translation.height > 0 { // Only allow upward swipes
-                                    dragOffset = -1.0
-                                }
-                                else {
-                                    dragOffset = value.translation.height
-                                }
+                                translation = value.translation
                             },
                             onEnded: {
-                                if dragOffset < -22.0 {
-                                    // Never dismiss own event, except if its already ended
-                                    if liveEvent.pubkey == AccountsState.shared.activeAccountPublicKey && liveEvent.status != "ended" {
-                                        return
-                                    }
+                                let movement = translation
+                                resetTranslation()
+                                if canDismiss && upwardDistance(movement) > 22 {
                                     onRemove(liveEvent.id)
                                 }
-                                else if dragOffset == 0.0 {
-                                    self.tap()
+                                else if abs(movement.width) < 6 && abs(movement.height) < 6 {
+                                    tap()
                                 }
-                                withAnimation {
-                                    dragOffset = .zero
-                                }
-                            }
+                            },
+                            onCancelled: resetTranslation
                         )
                     )
-                    .offset(y: dragOffset)
             }
             else {
                 $0
@@ -97,31 +102,29 @@ struct LiveEventCapsule: View {
                     .frame(height: 34.0)
                     .clipShape(.rect(cornerRadius: 30))
                     .frame(height: 44.0)
+                    .offset(y: legacyDragOffset)
                     .simultaneousGesture(
                         TapGesture()
-                           .onEnded { // TAP
-                               self.tap()
-                           }
-                           .simultaneously(with: DragGesture() // SWIPE UP
-                               .onChanged { value in
-                                   if value.translation.height < 0 { // Only allow upward swipes
-                                       dragOffset = value.translation.height
-                                   }
-                               }
-                               .onEnded { value in
-                                   // Never dismiss own event, except if its already ended
-                                   if liveEvent.pubkey == AccountsState.shared.activeAccountPublicKey && liveEvent.status != "ended" {
-                                       return
-                                   }
-                                   if value.translation.height < -50 { // Adjust the threshold as needed
+                            .onEnded { tap() }
+                            // The capsule moves during the drag. Measure in a coordinate space that stays put.
+                            .simultaneously(with: DragGesture(coordinateSpace: .global)
+                                .updating($legacyDragOffset) { value, offset, _ in
+                                    offset = capsuleOffset(value.translation)
+                                }
+                                .onEnded { value in
+                                    if canDismiss && upwardDistance(value.translation) > 50 {
                                        onRemove(liveEvent.id)
-                                   }
-                                   dragOffset = .zero
-                               }
-                           )
-                   )
-                    .offset(y: dragOffset)
+                                    }
+                                }
+                            )
+                    )
             }
+        }
+    }
+
+    private func resetTranslation() {
+        withAnimation(.easeOut(duration: 0.18)) {
+            translation = .zero
         }
     }
     

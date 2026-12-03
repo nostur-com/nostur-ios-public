@@ -37,8 +37,6 @@ struct PhoneViewIsh: View {
     @State private var navPath = NBNavigationPath()
     @State private var lastPathPostId: String? = nil // Need to track .id of last added to navigation stack so we can remove on undo send if needed
     
-    @State private var showLiveEventsBanner = false
-    
     var body: some View {
 #if DEBUG
         let _ = nxLogChanges(of: Self.self)
@@ -93,9 +91,7 @@ struct PhoneViewIsh: View {
             }
             .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
                 if #available(iOS 26.0, *) {
-                    LiveEventsBanner(showLiveEventsBanner: $showLiveEventsBanner)
-                        .opacity(showLiveEventsBanner ? 1.0 : 0)
-                        .frame(height: showLiveEventsBanner ? 50 : 0)
+                    LiveEventsBanner()
                 }
             }
         }

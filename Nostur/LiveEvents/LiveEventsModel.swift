@@ -21,10 +21,12 @@ class LiveEventsModel: ObservableObject {
     private static let EVENTS_LIMIT = 250
     private var subscriptions = Set<AnyCancellable>()
 
-    @Published var dismissedLiveEvents: Set<String> = [] { // aTags
-        didSet {
-            self.nrLiveEvents = nrLiveEvents.filter { !self.dismissedLiveEvents.contains($0.id) }
-        }
+    @MainActor private var dismissedLiveEvents: Set<String> = []
+
+    @MainActor
+    func dismiss(_ aTag: String) {
+        guard dismissedLiveEvents.insert(aTag).inserted else { return }
+        nrLiveEvents.removeAll { $0.id == aTag }
     }
     
     @Published var nrLiveEvents: [NRLiveEvent] = [] {
@@ -72,7 +74,6 @@ class LiveEventsModel: ObservableObject {
             guard let events = try? bgContext.fetch(fr) else { return }
             
             let nrLiveEvents: [NRLiveEvent] = events
-                .filter { !self.dismissedLiveEvents.contains($0.aTag) } // don't show dismissed events
                 .filter {
                     if $0.isLive() { return true } // IS LIVE
                     if $0.isPlannedNotInPast() { return true } // OR IS PLANNED BUT NOT TOO FAR IN THE PAST
@@ -91,7 +92,8 @@ class LiveEventsModel: ObservableObject {
             
             DispatchQueue.main.async { [weak self] in
                 onComplete?()
-                self?.nrLiveEvents = nrLiveEvents
+                guard let self else { return }
+                self.nrLiveEvents = nrLiveEvents.filter { !self.dismissedLiveEvents.contains($0.id) }
             }
         }
     }
@@ -292,13 +294,13 @@ class LiveEventsModel: ObservableObject {
                         }
                     }
                 }
-                else if !self.dismissedLiveEvents.contains(aTag) && (
-                    event.isLive() || event.isPlannedNotInPast()) && !blocks().contains(event.hostPubkey()
-                    ) { // insert new live or planned event
+                else if (event.isLive() || event.isPlannedNotInPast()) && !blocks().contains(event.hostPubkey()) {
                     let nrLiveEvent = NRLiveEvent(event: event)
                     guard nrLiveEvent.title != nil || nrLiveEvent.summary != nil else { return }
                     
                     DispatchQueue.main.async {
+                        guard !self.dismissedLiveEvents.contains(aTag),
+                              !self.nrLiveEvents.contains(where: { $0.id == aTag }) else { return }
                         self.nrLiveEvents.insert(nrLiveEvent, at: 0)
                     }
                 }

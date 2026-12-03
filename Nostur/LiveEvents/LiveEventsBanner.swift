@@ -9,7 +9,6 @@ import SwiftUI
 import NavigationBackport
 
 struct LiveEventsBanner: View {
-    @Binding var showLiveEventsBanner: Bool
     @AppStorage("enable_live_events") private var enableLiveEvents: Bool = true
     @EnvironmentObject private var la: LoggedInAccount
     @EnvironmentObject private var npn: NewPostNotifier
@@ -24,35 +23,20 @@ struct LiveEventsBanner: View {
     var body: some View {
         if enableLiveEvents && apm.viewMode != .audioOnlyBar  {
             ScrollView(.horizontal, showsIndicators: false) {
-                if !liveEventsModel.nrLiveEvents.isEmpty {
-                    HStack {
-                        ForEach(liveEventsModel.nrLiveEvents) { nrLiveEvent in
-                            LiveEventCapsule(liveEvent: nrLiveEvent, onRemove: remove)
-                                .frame(maxWidth: DIMENSIONS.availableNoteRowImageWidth(availableWidth))
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
+                HStack {
+                    ForEach(liveEventsModel.nrLiveEvents) { nrLiveEvent in
+                        LiveEventCapsule(liveEvent: nrLiveEvent, onRemove: remove)
+                            .frame(maxWidth: DIMENSIONS.availableNoteRowImageWidth(availableWidth))
+                            .fixedSize(horizontal: true, vertical: false)
                     }
-                    .onAppear {
-                        guard !showLiveEventsBanner else { return }
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            showLiveEventsBanner = true
-                        }
-                    }
-                    .onDisappear {
-                        guard showLiveEventsBanner else { return }
-                        withAnimation(.easeInOut(duration: 0.25)) {
-                            showLiveEventsBanner = false
-                        }
-                    }
-                }
-                else {
-                    EmptyView()
                 }
             }
             .scrollTargetBehaviorViewAligned()
             .safeAreaPadding()
-            .frame(height: 50)
-            .animation(.interactiveSpring, value: liveEventsModel.nrLiveEvents)
+            .frame(height: liveEventsModel.nrLiveEvents.isEmpty ? 0 : 50)
+            .clipped()
+            .allowsHitTesting(!liveEventsModel.nrLiveEvents.isEmpty)
+            .animation(.easeInOut(duration: 0.25), value: liveEventsModel.nrLiveEvents)
             .animation(.easeIn, value: enableLiveEvents)
             .onAppear {
                 guard !didLoad else { return }
@@ -114,8 +98,9 @@ struct LiveEventsBanner: View {
     }
     
     private func remove(_ aTag: String) {
-        withAnimation(.easeInOut(duration: 0.25)) {
-            _ = liveEventsModel.dismissedLiveEvents.insert(aTag)
+        // Let the recognizer finish before removing its view from the scroll hierarchy.
+        DispatchQueue.main.async {
+            liveEventsModel.dismiss(aTag)
         }
     }
 }
@@ -140,7 +125,7 @@ struct LiveEventsBanner: View {
         pe.loadContactLists()
         pe.loadFollows()
     }){
-        LiveEventsBanner(showLiveEventsBanner: .constant(true))
+        LiveEventsBanner()
     }
 }
 
@@ -175,7 +160,7 @@ struct LiveEventsBanner: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                LiveEventsBanner(showLiveEventsBanner: .constant(true))
+                LiveEventsBanner()
             }
         }
     }

@@ -49,7 +49,7 @@ import NavigationBackport
                             // Spacer for OverlayVideo here
                         }
                         else if enableLiveEvents {
-                            LiveEventsBanner(showLiveEventsBanner: .constant(true))
+                            LiveEventsBanner()
                                 //.animation(.easeIn, value: enableLiveEvents)
                                 .opacity(apm.viewMode == .audioOnlyBar ? 0 : 1.0)
                         }

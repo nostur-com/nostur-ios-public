@@ -98,8 +98,6 @@ struct MainFeedsScreen: View {
         return true
     }
     
-    @State private var showLiveEventsBanner = false
-
     private var availableFeeds: [FeedSwipeSelection] {
         let hasFollowing = la.viewFollowingPublicKeys.count > 10
         var tabs = ["Following"]
@@ -364,9 +362,7 @@ struct MainFeedsScreen: View {
                 }
                 
                 if selectedSubTab != "Vine" {
-                    LiveEventsBanner(showLiveEventsBanner: $showLiveEventsBanner)
-                        .opacity(showLiveEventsBanner ? 1.0 : 0)
-                        .frame(height: showLiveEventsBanner ? 50 : 0)
+                    LiveEventsBanner()
                 }
             }
             
@@ -573,9 +569,7 @@ struct MainFeedsScreen: View {
         .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
             if #available(iOS 26.0, *) {
                 if selectedSubTab != "Vine" { // <-- this if condition
-                    LiveEventsBanner(showLiveEventsBanner: $showLiveEventsBanner)
-                        .opacity(showLiveEventsBanner ? 1.0 : 0)
-                        .frame(height: showLiveEventsBanner ? 50 : 0)
+                    LiveEventsBanner()
                 }
             }
         }
