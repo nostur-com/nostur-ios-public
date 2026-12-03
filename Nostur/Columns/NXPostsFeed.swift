@@ -61,7 +61,10 @@ enum NXUnreadNavigation {
         return Start(index: postCount, source: "feed-end fallback")
     }
 
-    static func previousUnreadIndex(from startIndex: Int, postCount: Int, isUnread: (Int) -> Bool) -> Int? {
+    static func previousUnreadIndex(from startIndex: Int, postCount: Int, includeStart: Bool = false, isUnread: (Int) -> Bool) -> Int? {
+        // The current top-edge row may still be unread while clipped by the
+        // toolbar. Include it only when the caller confirms an upward target.
+        if includeStart, (0..<postCount).contains(startIndex), isUnread(startIndex) { return startIndex }
         let upperBound = min(max(0, startIndex), postCount)
         guard upperBound > 0 else { return nil }
         return (0..<upperBound).reversed().first(where: isUnread)
@@ -2381,9 +2384,13 @@ struct NXPostsFeed: View {
             postCount: posts.count
         )
         let startIndex = start.index
+        let currentRowAtOrAboveTop = posts[safe: startIndex].map {
+            layoutStabilizer.isItemAtOrAboveVisibleTop(id: $0.id)
+        } ?? false
 
         if let index = NXUnreadNavigation.previousUnreadIndex(
             from: startIndex, postCount: posts.count,
+            includeStart: liveVisibleIndex == startIndex && currentRowAtOrAboveTop,
             isUnread: { vmInner.unreadIds[posts[$0].id, default: 0] > 0 }
         ) {
 #if DEBUG

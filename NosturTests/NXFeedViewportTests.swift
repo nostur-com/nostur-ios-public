@@ -791,6 +791,55 @@ final class NXFeedViewportTests: XCTestCase {
         stabilizer.suspendPositionTracking()
     }
 
+    func testClippedCurrentUnreadIsSelectedBeforeUnreadRowsAbove() {
+        XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 2, postCount: 5,
+            includeStart: true, isUnread: { [0, 2].contains($0) }), 2)
+        XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 0, postCount: 5,
+            includeStart: true, isUnread: { $0 == 0 }), 0)
+        XCTAssertNil(NXUnreadNavigation.previousUnreadIndex(from: 0, postCount: 5,
+            includeStart: false, isUnread: { $0 == 0 }))
+    }
+
+    @MainActor
+    func testUnreadButtonRevealsPartiallyClippedCurrentRow() async throws {
+        let layout = UICollectionViewFlowLayout()
+        layout.itemSize = CGSize(width: 300, height: 200)
+        layout.minimumLineSpacing = 0
+        let collection = UICollectionView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), collectionViewLayout: layout)
+        collection.contentInsetAdjustmentBehavior = .never
+        collection.contentInset.top = 64
+        let source = NXFeedAppendTestSource()
+        source.count = 9 // Seven posts, tail sentinel and loading row.
+        collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
+        collection.dataSource = source
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = collection.bounds
+        window.addSubview(collection)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        collection.reloadData()
+        collection.layoutIfNeeded()
+        collection.contentOffset.y = 610 // post-3 starts 74 points above the reading edge.
+        collection.layoutIfNeeded()
+        let stabilizer = NXFeedLayoutStabilizer()
+        stabilizer.attach(to: collection)
+        let ids = (0..<7).map { "post-\($0)" }
+        stabilizer.updateItemIDs(ids, leadingNonPostRowCount: 0, trailingNonPostRowCount: 2)
+        let liveID = try XCTUnwrap(stabilizer.liveVisiblePostID())
+        let liveIndex = try XCTUnwrap(ids.firstIndex(of: liveID))
+        XCTAssertEqual(liveIndex, 3)
+        let target = NXUnreadNavigation.previousUnreadIndex(from: liveIndex, postCount: ids.count,
+            includeStart: stabilizer.isItemAtOrAboveVisibleTop(id: liveID), isUnread: { $0 == 3 })
+        let index = try XCTUnwrap(target, "An unread row clipped at the top must remain a reachable target")
+        let path = try XCTUnwrap(NXFeedIndexMapping.indexPath(forItemIndex: index,
+            sectionCounts: [9], itemCount: ids.count, trailingNonPostRows: 2))
+        await stabilizer.animateItemToVisibleTop(id: ids[index], indexPath: path, in: collection)
+        XCTAssertTrue(stabilizer.isItemAtVisibleTop(id: "post-3"))
+        XCTAssertEqual(collection.contentOffset.y, 536, accuracy: 0.5)
+        stabilizer.suspendPositionTracking()
+    }
+
     func testUnreadSelectionNeverWrapsToAnOlderRowBelowTheStart() {
         XCTAssertNil(NXUnreadNavigation.previousUnreadIndex(from: 2, postCount: 5, isUnread: { $0 == 3 }))
         XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 2, postCount: 5, isUnread: { [0, 1, 3].contains($0) }), 1)
