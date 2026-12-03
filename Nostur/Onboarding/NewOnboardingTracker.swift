@@ -19,9 +19,11 @@ class NewOnboardingTracker {
     // Who are we onboarding?
     private var pubkey: String?
     private var sessionID = UUID()
+    private let followingListRetryInterval: TimeInterval
     private let sendRequest: (String) -> Void
 
-    init(sendRequest: @escaping (String) -> Void = { req($0) }) {
+    init(followingListRetryInterval: TimeInterval = 8, sendRequest: @escaping (String) -> Void = { req($0) }) {
+        self.followingListRetryInterval = followingListRetryInterval
         self.sendRequest = sendRequest
     }
     
@@ -70,9 +72,9 @@ class NewOnboardingTracker {
         onboardingStateLock.withLock { onboardingActive }
     }
 
-    public func start(pubkey: String) async throws {
+    public func start(pubkey: String, retryFollowingList: Bool = false) async throws {
         try await bg.perform {
-            try self.startInternal(pubkey: pubkey) {
+            try self.startInternal(pubkey: pubkey, retryFollowingList: retryFollowingList) {
                 if let account = try? CloudAccount.fetchAccount(publicKey: pubkey, context: self.bg) {
                     self.account = account
                 }
@@ -94,8 +96,8 @@ class NewOnboardingTracker {
         }
     }
 
-    private func startInternal(pubkey: String, accountResolver: () throws -> Void) throws {
-        if self.pubkey == pubkey && self.account != nil { return }
+    private func startInternal(pubkey: String, retryFollowingList: Bool = false, accountResolver: () throws -> Void) throws {
+        if self.pubkey == pubkey && self.account != nil && (!retryFollowingList || fetchedFollowsTask) { return }
         if pubkey == GUEST_ACCOUNT_PUBKEY {
             // Delayed guest prefetch must not replace an existing-account login.
             if let currentPubkey = self.pubkey, currentPubkey != GUEST_ACCOUNT_PUBKEY, self.account != nil { return }
@@ -177,6 +179,7 @@ class NewOnboardingTracker {
         let sessionID = self.sessionID
         
         let fetchProfileAndFollowsTask = ReqTask(
+            timeout: max(backlog.timeout, followingListRetryInterval * 3 + 2),
             prefix: "FPF-",
             reqCommand: { (taskId) in
                 L.onboarding.info("\(taskId) ✈️✈️ fetchProfileAndFollowsTask.reqCommand()")
@@ -198,6 +201,32 @@ class NewOnboardingTracker {
         guard !self.fetchedOwnProfileTask || !self.fetchedFollowsTask else { return }
         backlog.add(fetchProfileAndFollowsTask)
         fetchProfileAndFollowsTask.fetch()
+        if !fetchedFollowsTask {
+            scheduleFollowingListRetry(pubkey: pubkey, subscriptionID: fetchProfileAndFollowsTask.subscriptionId, retriesRemaining: 2)
+        }
+    }
+
+    private func scheduleFollowingListRetry(pubkey: String, subscriptionID: String, retriesRemaining: Int) {
+        let sessionID = self.sessionID
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + followingListRetryInterval) { [weak self] in
+            self?.bg.perform {
+                guard let self, self.sessionID == sessionID, self.account != nil, !self.fetchedFollowsTask else { return }
+                // The list may have landed through another subscription while this request was waiting.
+                self.processKind3()
+                guard !self.fetchedFollowsTask else { return }
+                guard retriesRemaining > 0 else {
+                    Task { @MainActor in
+                        ConnectionPool.shared.closeSubscription(subscriptionID)
+                        guard let account = AccountsState.shared.loggedInAccount, account.pubkey == pubkey else { return }
+                        account.markFollowingListLoadFailed()
+                    }
+                    return
+                }
+                // A fresh REQ with the same ID replaces the subscription on each relay.
+                self.sendRequest(RM.getAuthorContactsList(pubkey: pubkey, subscriptionId: subscriptionID))
+                self.scheduleFollowingListRetry(pubkey: pubkey, subscriptionID: subscriptionID, retriesRemaining: retriesRemaining - 1)
+            }
+        }
     }
 
     private func processMissingAccountData() {

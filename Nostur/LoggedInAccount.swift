@@ -57,6 +57,9 @@ class LoggedInAccount: ObservableObject, Equatable, Hashable {
 
     @Published
     public private(set) var hasLoadedFollowingList = false
+
+    @Published
+    public private(set) var hasFailedLoadingFollowingList = false
     
     
     
@@ -278,17 +281,11 @@ extension LoggedInAccount {
         self.viewFollowingPublicKeys = follows
         self.followingPublicKeys = follows
         self.hasLoadedFollowingList = follows.count > 1 || account.flagsSet.contains("nostur_created")
+        self.hasFailedLoadingFollowingList = false
         let accountObjectID = account.objectID
         let accountPubkey = account.publicKey
-        if follows.count <= 1 && !account.flagsSet.contains("nostur_created") {
-            Task { @MainActor in
-                do {
-                    try await NewOnboardingTracker.shared.start(pubkey: accountPubkey)
-                }
-                catch {
-                    L.onboarding.error("Failed to resume account onboarding: \(error)")
-                }
-            }
+        if !hasLoadedFollowingList {
+            loadFollowingList()
         }
         
         // Remove currently active "Following" subscriptions from connected sockets
@@ -377,10 +374,34 @@ extension LoggedInAccount {
     }
 
     @MainActor
+    public func loadFollowingList(retrying: Bool = false) {
+        guard !hasLoadedFollowingList else { return }
+        hasFailedLoadingFollowingList = false
+        let pubkey = self.pubkey
+        Task { @MainActor [weak self] in
+            do {
+                try await NewOnboardingTracker.shared.start(pubkey: pubkey, retryFollowingList: retrying)
+            }
+            catch {
+                L.onboarding.error("Failed to resume account onboarding: \(error)")
+                guard let self, self.pubkey == pubkey else { return }
+                self.markFollowingListLoadFailed()
+            }
+        }
+    }
+
+    @MainActor
+    public func markFollowingListLoadFailed() {
+        guard !hasLoadedFollowingList else { return }
+        hasFailedLoadingFollowingList = true
+    }
+
+    @MainActor
     public func finishLoadingFollowingList() {
         reloadFollows()
         // Publish completion only after the view's follow snapshot is current.
         hasLoadedFollowingList = true
+        hasFailedLoadingFollowingList = false
     }
 
     /// Refreshes feed-driving follow state after an in-place Core Data/CloudKit merge. Reading

@@ -154,19 +154,23 @@ struct Search: View {
 
                         .modifier {
                             if !IS_DESKTOP_COLUMNS() {
-                                $0.toolbar {
-                                    if #available(iOS 26.0, *) {
+                                // iOS 15 cannot resolve the newer ToolbarContent type inside a shared builder.
+                                if #available(iOS 26.0, *) {
+                                    $0.toolbar {
                                         ToolbarItem(placement: .navigationBarLeading) {
                                             accountMenuAvatar
                                         }
                                         .sharedBackgroundVisibility(.hidden)
-                                    } else {
+                                    }
+                                    .toolbarNavigationBackgroundVisible()
+                                } else {
+                                    $0.toolbar {
                                         ToolbarItem(placement: .navigationBarLeading) {
                                             accountMenuAvatar
                                         }
                                     }
+                                    .toolbarNavigationBackgroundVisible()
                                 }
-                                .toolbarNavigationBackgroundVisible()
                             }
                             else {
                                 $0

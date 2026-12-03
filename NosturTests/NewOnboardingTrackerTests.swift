@@ -132,6 +132,38 @@ final class NewOnboardingTrackerTests: XCTestCase {
         try await removeAccount(key, follows: follows, tracker: tracker)
     }
 
+    func testMissingFollowListIsRequestedAgainAndImported() async throws {
+        let key = pubkey()
+        let follows: Set<String> = [pubkey()]
+        try await seedAccount(key, withProfile: true)
+        let retried = expectation(description: "Retries the missing follow list with a kind 3-only request")
+        let imported = expectation(description: "Imports the follow list returned by the retry")
+        let requests = Requests()
+        let tracker = NewOnboardingTracker(followingListRetryInterval: 0.3) { message in
+            requests.append(message)
+            if requests.messages.count == 2 && message.contains("FPF-") {
+                retried.fulfill()
+            }
+            if message.contains("FPoF-") {
+                imported.fulfill()
+            }
+        }
+        try await tracker.start(pubkey: key)
+        await fulfillment(of: [retried], timeout: 2)
+        let retry = try XCTUnwrap(requests.messages.last)
+        let parts = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(retry.utf8)) as? [Any])
+        let subscriptionID = try XCTUnwrap(parts[1] as? String)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertEqual((parts[2] as? [String: Any])?["kinds"] as? [Int], [3])
+        try await importFollows(follows, pubkey: key, subscriptionID: subscriptionID)
+        await fulfillment(of: [imported], timeout: 2)
+        let storedFollows = await bg().perform {
+            (try? CloudAccount.fetchAccount(publicKey: key, context: bg()))?.followingPubkeys
+        }
+        XCTAssertEqual(storedFollows, follows)
+        try await removeAccount(key, follows: follows, tracker: tracker)
+    }
+
     func testStartingLoginDoesNotBlockMainActorWhileImporterIsHeld() async throws {
         let key = pubkey()
         try await seedAccount(key, withProfile: true)

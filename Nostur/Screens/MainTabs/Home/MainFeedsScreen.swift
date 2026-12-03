@@ -377,7 +377,16 @@ struct MainFeedsScreen: View {
                 if (showingOtherContact == nil && la.viewFollowingPublicKeys.count <= 1 && !didSend) {
                     VStack {
                         Spacer()
-                        if !la.hasLoadedFollowingList {
+                        if la.hasFailedLoadingFollowingList {
+                            Text("Couldn’t load your following list.", comment: "Shown when fetching the signed-in account’s following list times out")
+                                .multilineTextAlignment(.center)
+                                .padding(30)
+                            Button("Try again") {
+                                la.loadFollowingList(retrying: true)
+                            }
+                            .buttonStyle(NRButtonStyle(style: .borderedProminent))
+                        }
+                        else if !la.hasLoadedFollowingList {
                             ProgressView {
                                 Text("Loading your following list…", comment: "Loading message while fetching an existing account's follows after login")
                             }
@@ -387,7 +396,9 @@ struct MainFeedsScreen: View {
                             Text("You are not following anyone yet, visit the Explore tab and follow some people")
                                 .multilineTextAlignment(.center)
                                 .padding(.all, 30.0)
+                        }
 
+                        if la.hasLoadedFollowingList || la.hasFailedLoadingFollowingList {
                             Button {
                                 enableExploreFeed = true
                                 selectedSubTab = "Explore"
