@@ -95,6 +95,10 @@ class DMsVM: ObservableObject, Equatable, Hashable {
         return isAllowed
     }
 
+    func allowedWoTPubkeysSnapshot() -> Set<String> {
+        allowedWoTLock.withLock { allowedWoT }
+    }
+
     public var accountPubkey: String
 
 

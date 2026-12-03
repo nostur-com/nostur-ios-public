@@ -538,7 +538,6 @@ final class YearReviewModel {
         exportURL = nil
         let token = generation
         let owner = owner
-        let trust = trusted
         let includeRestricted = includeRestrictedContent
         let previous = resume ? collection : nil
         if download && !resume {
@@ -552,6 +551,9 @@ final class YearReviewModel {
             }
             do {
                 stage = .local
+                let trust = await reportTrust()
+                try Task.checkCancellation()
+                guard generation == token else { return }
                 var savedZapKeys: [String: Set<String>] = [:]
                 if !download {
                     let revision = previewRevision
@@ -707,11 +709,19 @@ final class YearReviewModel {
         return keys
     }
 
+    private func reportTrust() async -> Set<String> {
+        let profileTrust = trusted
+        return await Task.detached(priority: .utility) {
+            profileTrust.union(WebOfTrust.shared.explicitMembershipSnapshot())
+        }.value
+    }
+
     private func restoreSavedReport(archive: YearReviewArchive, period: YearReviewPeriod, token: UUID) async throws {
         let revision = previewRevision
+        let trust = await reportTrust()
         let keys = try await savedZapProviderKeys(archive: archive)
         let cached = try await archive.savedReport(key: "report-\(checkpointKey(period))",
-            period: period, trusted: trusted, blocked: CloudBlocked.blockedPubkeys(),
+            period: period, trusted: trust, blocked: CloudBlocked.blockedPubkeys(),
             zapperKeys: keys, restoringSavedSelection: true, includeRestricted: includeRestrictedContent)
         guard !Task.isCancelled, generation == token, year == period.year, previewRevision == revision,
               let cached, cached.snapshot.blocked == CloudBlocked.blockedPubkeys() else { return }

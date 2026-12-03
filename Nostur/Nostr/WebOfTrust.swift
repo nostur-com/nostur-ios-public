@@ -583,6 +583,19 @@ class WebOfTrust: ObservableObject {
         filteringSnapshotLock.unlock()
         return snapshot.followingPubkeys.union(snapshot.followingFollowingPubkeys)
     }
+
+    /// Explicit membership only. A disabled or still-loading filter grants no override.
+    func explicitMembershipSnapshot() -> Set<String> {
+        let mainPubkey = mainAccountWoTpubkey
+        guard !mainPubkey.isEmpty, webOfTrustLevel != SettingsStore.WebOfTrustLevel.off.rawValue else { return [] }
+        let snapshot = filteringSnapshotLock.withLock { filteringSnapshot }
+        guard snapshot.isLoaded, snapshot.mainPubkey == mainPubkey else { return [] }
+        var members = snapshot.followingPubkeys.union(snapshot.followingFollowingPubkeys)
+        members.insert(mainPubkey)
+        members.formUnion(snapshot.learnedPubkeys)
+        members.formUnion(DMsVM.shared.allowedWoTPubkeysSnapshot())
+        return members
+    }
     
     // Load follows + follows of follows
     public func loadNormal(wotFollowingPubkeys: Set<String>, force: Bool = false) { // force = true to force fetching (update)
