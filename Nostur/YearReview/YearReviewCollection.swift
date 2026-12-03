@@ -476,6 +476,35 @@ struct YearReviewCollection: Codable, Equatable, Sendable {
 
 /// Reads private-context objects in bounded batches, and returns values only.
 enum YearReviewLocalSeed {
+    static func expandedTrust(owner: String, follows: Set<String>, context: NSManagedObjectContext) async -> Set<String> {
+        guard !follows.isEmpty else { return follows }
+        return await context.perform {
+            let cachedLists = WoTBackgroundRefresh.completedLists(account: owner)
+            var trusted = follows
+            let directFollows = Array(follows)
+            for offset in stride(from: 0, to: directFollows.count, by: 128) {
+                let authors = Array(directFollows[offset..<min(offset + 128, directFollows.count)])
+                let request = Event.fetchRequest()
+                request.predicate = NSPredicate(format: "kind == 3 AND pubkey IN %@ AND otherId == nil AND deletedById == nil", authors)
+                request.sortDescriptors = [NSSortDescriptor(key: "created_at", ascending: false), NSSortDescriptor(key: "id", ascending: true)]
+                var latest = Set<String>()
+                for event in (try? context.fetch(request)) ?? [] {
+                    guard latest.insert(event.pubkey).inserted else { continue }
+                    if let cached = cachedLists[event.pubkey], Int64(cached.createdAt) >= event.created_at {
+                        trusted.formUnion(cached.follows)
+                    } else {
+                        trusted.formUnion(event.fastPs.map { $0.1 })
+                    }
+                }
+                for author in authors where !latest.contains(author) {
+                    if let cached = cachedLists[author] { trusted.formUnion(cached.follows) }
+                }
+                context.reset()
+            }
+            return trusted
+        }
+    }
+
     struct Batch: Sendable {
         let events: [YearReviewEvent]
         let deletedIds: Set<String>

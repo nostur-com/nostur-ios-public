@@ -505,20 +505,12 @@ enum YearReviewAnalyzer {
                 }
                 return
             }
-            guard allowed.contains(event.pubkey) else { excluded.insert(event.pubkey); return }
-            if YearReviewKinds.content.contains(event.kind) {
+            let isTrusted = allowed.contains(event.pubkey)
+            let isContent = YearReviewKinds.content.contains(event.kind)
+            if !isTrusted { excluded.insert(event.pubkey) }
+            guard isTrusted || (isContent && !blocked.contains(event.pubkey)) else { return }
+            if isContent {
                 guard canonical(event.id) == event.id else { return }
-                // Content mentions in comments are explicit; inherited threading p/P tags are not.
-                if event.pubkey != owner, (event.kind != 1 || event.parentId == nil), mentions(event, pubkey: owner) {
-                    people[event.pubkey, default: YearReviewPerson(pubkey: event.pubkey)].mentions += 1
-                    days[event.pubkey, default: []].insert(event.createdAt / 86_400)
-                }
-                let quotes = event.tagValues("q") + event.tags.compactMap { tag -> String? in
-                    tag.count >= 4 && tag[0] == "e" && tag[3] == "mention" ? tag[1] : nil
-                }
-                if event.pubkey != owner && quotes.compactMap(canonical).contains(where: { index[$0]?.pubkey == owner }) {
-                    people[event.pubkey, default: YearReviewPerson(pubkey: event.pubkey)].quotes += 1
-                }
                 // A conversation includes descendants, while relationship cards below
                 // continue to count only direct exchanges. Root tags also bridge gaps
                 // when a relay has not returned an intermediate parent.
@@ -531,7 +523,7 @@ enum YearReviewAnalyzer {
                     if posts[ancestorId] != nil {
                         posts[ancestorId]!.replies += 1
                         replies[ancestorId, default: []].insert(event.pubkey)
-                        if event.pubkey != owner, ancestor.parent == nil, ancestor.root == nil,
+                        if isTrusted, event.pubkey != owner, ancestor.parent == nil, ancestor.root == nil,
                            event.createdAt >= ancestor.createdAt {
                             threadDays[ancestorId, default: []].insert(day)
                             // A first direct reply to the owner can be nested under this post.
@@ -541,6 +533,18 @@ enum YearReviewAnalyzer {
                         }
                     }
                     pending.append(contentsOf: [ancestor.parent, ancestor.root].compactMap { $0 })
+                }
+                guard isTrusted else { return }
+                // Content mentions in comments are explicit; inherited threading p/P tags are not.
+                if event.pubkey != owner, (event.kind != 1 || event.parentId == nil), mentions(event, pubkey: owner) {
+                    people[event.pubkey, default: YearReviewPerson(pubkey: event.pubkey)].mentions += 1
+                    days[event.pubkey, default: []].insert(event.createdAt / 86_400)
+                }
+                let quotes = event.tagValues("q") + event.tags.compactMap { tag -> String? in
+                    tag.count >= 4 && tag[0] == "e" && tag[3] == "mention" ? tag[1] : nil
+                }
+                if event.pubkey != owner && quotes.compactMap(canonical).contains(where: { index[$0]?.pubkey == owner }) {
+                    people[event.pubkey, default: YearReviewPerson(pubkey: event.pubkey)].quotes += 1
                 }
                 if let reference = event.parentId {
                     guard !restrictedContent.contains(reference) else { return }

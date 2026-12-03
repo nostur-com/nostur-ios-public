@@ -320,8 +320,7 @@ final class YearReviewModel {
         let selectedOwner = contact?.pubkey ?? profileAccount.publicKey
         let selectedName = contact?.anyName ?? profileAccount.anyName
         let selectedPicture = contact?.pictureUrl ?? (contact == nil ? profileAccount.pictureUrl : nil)
-        let contactTrust = contact.map { Set($0.followingPubkeys) } ?? []
-        let selectedTrust = contactTrust.isEmpty ? profileAccount.followingPubkeys : contactTrust
+        let selectedTrust = contact.map { Set($0.followingPubkeys) } ?? profileAccount.followingPubkeys
         let advertisedRelays = profileAccount.accountRelays.map { RelayData.new(url: $0.url, read: true) }
         let isOtherProfile = contact != nil
         let selectedProvider = YearReviewZapProvider(pubkey: selectedOwner, keys: [],
@@ -380,8 +379,8 @@ final class YearReviewModel {
         if isOtherProfile {
             let selectedPubkey = owner
             let context = DataProvider.shared().newTaskContext()
-            let cachedProfileLists = await context.perform { () -> (follows: Set<String>, relays: [RelayData]) in
-                var follows = Set<String>()
+            let cachedProfileLists = await context.perform { () -> (follows: Set<String>?, relays: [RelayData]) in
+                var follows: Set<String>?
                 var relays: [RelayData] = []
                 for kind in [3, 10002] {
                     let request = Event.fetchRequest()
@@ -395,9 +394,13 @@ final class YearReviewModel {
                 return (follows, relays)
             }
             guard generation == token else { return }
-            if !cachedProfileLists.follows.isEmpty { trusted = cachedProfileLists.follows }
+            if let follows = cachedProfileLists.follows { trusted = follows }
             advertised = cachedProfileLists.relays + advertised
         }
+        let reportTrust = await YearReviewLocalSeed.expandedTrust(owner: selectedOwner, follows: trusted,
+            context: DataProvider.shared().newTaskContext())
+        guard generation == token else { return }
+        trusted = reportTrust
         var choices: [String: RelayData] = [:]
         for relay in advertised + configured where relay.read || relay.write {
             guard !relay.excludedPubkeys.contains(owner), !DisabledRelaysStore.isDisabled(relay.url) else { continue }
@@ -606,7 +609,8 @@ final class YearReviewModel {
                     recordArchived(try await archive.ingest(page, source: "poll-archive"))
                 }
                 if download {
-                    var job = previous ?? YearReviewCollection(owner: owner, period: period, relays: sources, trusted: trust)
+                    // Report trust is evaluated separately from the resumable relay requests.
+                    var job = previous ?? YearReviewCollection(owner: owner, period: period, relays: sources, trusted: [])
                     job.reconcileRelays(sources, month: month)
                     try await recoverConnectedHistoryRelays(&job, archive: archive)
                     job.invalidEvents += invalidSeedEvents
@@ -656,14 +660,13 @@ final class YearReviewModel {
                     zapperKeys = savedZapKeys
                 }
                 stage = .analyzing
-                let reportTrust = download ? collection?.trusted ?? trust : trust
                 let revision = previewRevision
                 let ownPosts = try await archive.inventory(owner: owner, period: period).ownPostIds
                 try await seedCachedPostReactions(ids: ownPosts, archive: archive)
                 try await seedCachedPollVotes(ids: ownPosts, archive: archive)
                 let blocked = CloudBlocked.blockedPubkeys()
                 let archiveRevision = try await archive.reportRevision()
-                let report = try await archive.report(owner: owner, period: period, trusted: reportTrust,
+                let report = try await archive.report(owner: owner, period: period, trusted: trust,
                                                      blocked: blocked, zapperKeys: zapperKeys, includeRestricted: includeRestricted)
                 try Task.checkCancellation()
                 guard generation == token else { return }
@@ -684,7 +687,7 @@ final class YearReviewModel {
                 let saved = YearReviewSavedReport(version: YearReviewSavedReport.currentVersion,
                     owner: owner, revision: archiveRevision, report: report, previews: previews,
                     names: names, pictures: pictures, collection: reportCollection, counts: archivedCounts,
-                    lastFetchedDate: lastFetchedDate, trusted: reportTrust, blocked: blocked, zapperKeys: zapperKeys,
+                    lastFetchedDate: lastFetchedDate, trusted: trust, blocked: blocked, zapperKeys: zapperKeys,
                     includeRestrictedContent: includeRestricted)
                 // A derived cache failure must not discard a successfully prepared report.
                 try? await archive.save(saved, key: "report-\(checkpointKey(period))")

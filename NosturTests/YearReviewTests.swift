@@ -646,15 +646,15 @@ final class YearReviewTests: XCTestCase {
             note("deeper", by: alice, parent: "nested"),
             note("missing-parent", by: bob, parent: "missing", tags: [["e", "mine", "", "root"]]),
             note("comment", by: alice, tags: [["E", "mine"], ["e", "missing-comment"]], kind: 1111),
-            note("spam", by: String(repeating: "d", count: 64), parent: "nested"),
+            note("outside-circle", by: String(repeating: "d", count: 64), parent: "nested"),
             note("quote-only", by: bob, tags: [["e", "mine", "", "mention"]]),
             note("outside", by: alice, parent: "mine", timestamp: period.end)]
         let report = analyze(events + [events[2]], trusted: [alice, bob])
         XCTAssertEqual(report.conversation?.id, "mine")
-        XCTAssertEqual(report.conversation?.replies, 5)
-        XCTAssertEqual(report.conversation?.respondents, 2)
+        XCTAssertEqual(report.conversation?.replies, 6)
+        XCTAssertEqual(report.conversation?.respondents, 3)
         XCTAssertEqual(report.topReplyGuy?.received, 1)
-        XCTAssertEqual(analyze(events, trusted: [alice, bob], blocked: [bob]).conversation?.replies, 3)
+        XCTAssertEqual(analyze(events, trusted: [alice, bob], blocked: [bob]).conversation?.replies, 4)
     }
 
     func testConversationAncestryCyclesTerminateWithoutCountingSelf() {
@@ -674,12 +674,49 @@ final class YearReviewTests: XCTestCase {
         XCTAssertEqual(analyze(events).gang, analyze(events.reversed()).gang)
     }
 
-    func testIncomingSpamDoesNotEstablishTrust() {
+    func testRepliesOutsideTrustCountTowardThreadWithoutFeaturingTheirAuthors() {
         let events = [note("mine", by: owner), note("spam", by: bob, parent: "mine")]
         let result = analyze(events)
-        XCTAssertNil(result.conversation)
+        XCTAssertEqual(result.conversation?.replies, 1)
+        XCTAssertEqual(result.conversation?.respondents, 1)
+        XCTAssertNil(result.topReplyGuy)
         XCTAssertTrue(result.gang.isEmpty)
         XCTAssertEqual(result.excludedAuthors, 1)
+    }
+
+    func testReportTrustUsesLatestFollowListsAndStopsAtTwoHops() async throws {
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        _ = try coordinator.addPersistentStore(ofType: NSInMemoryStoreType, configurationName: nil, at: nil)
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.persistentStoreCoordinator = coordinator
+        let direct = alice
+        let secondDegree = bob
+        let removed = String(repeating: "d", count: 64)
+        let thirdDegree = String(repeating: "e", count: 64)
+        try await context.perform {
+            for (id, author, follow, timestamp) in [
+                ("previous", direct, removed, Int64(1)),
+                ("current", direct, secondDegree, Int64(2)),
+                ("third-hop", secondDegree, thirdDegree, Int64(3))
+            ] {
+                let event = Event(context: context)
+                event.id = id
+                event.pubkey = author
+                event.kind = 3
+                event.created_at = timestamp
+                let tags = try JSONSerialization.data(withJSONObject: [["p", follow]])
+                event.tagsSerialized = String(decoding: tags, as: UTF8.self)
+            }
+            try context.save()
+        }
+        let trusted = await YearReviewLocalSeed.expandedTrust(owner: UUID().uuidString, follows: [direct], context: context)
+        XCTAssertEqual(trusted, [direct, secondDegree])
+        let events = [note("mine", by: owner),
+                      note("second-degree", by: secondDegree, parent: "mine"),
+                      note("third-degree", by: thirdDegree, parent: "mine")]
+        let report = analyze(events, trusted: trusted)
+        XCTAssertEqual(report.conversation?.respondents, 2)
+        XCTAssertEqual(report.topReplyGuy?.pubkey, secondDegree)
     }
 
     func testExplicitMentionsExcludeInheritedPTagsRepliesAndQuoteOnlyReferences() throws {
