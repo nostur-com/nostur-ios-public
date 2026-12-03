@@ -5,9 +5,22 @@ require "json"
 catalog_path = File.expand_path("../Nostur/Localizable.xcstrings", __dir__)
 catalog = JSON.parse(File.read(catalog_path))
 placeholder = /%(?:\d+\$)?(?:@|lld|ld|d|lf|f|s)/
+substitution = /%#@([A-Za-z0-9_]+)@/
 
 def normalized_placeholders(text, pattern)
   text.scan(pattern).map { |item| item.sub(/%\d+\$/, "%") }.sort
+end
+
+# %#@name@ stands in for the substitution's format specifier, matching the
+# English and Dutch catalog entries for strings with two numbers.
+def placeholders_for(text, localization, pattern, substitution)
+  tokens = text.to_s.scan(pattern).map { |item| item.sub(/%\d+\$/, "%") }
+  subs = localization["substitutions"] || {}
+  text.to_s.scan(substitution).flatten.each do |name|
+    spec = subs.dig(name, "formatSpecifier")
+    tokens << "%#{spec}" unless spec.nil? || spec.empty?
+  end
+  tokens.sort
 end
 
 errors = []
@@ -46,8 +59,15 @@ catalog.fetch("strings").each do |source, entry|
         warnings << "#{language}: translation is marked #{unit["state"].inspect} for #{source.inspect}"
       end
 
+      if value.include?("%arg")
+        unless value.scan(placeholder).empty?
+          errors << "#{language}: placeholder mismatch for #{source.inspect}"
+        end
+        next
+      end
+
       source_placeholders = normalized_placeholders(source, placeholder)
-      value_placeholders = normalized_placeholders(value, placeholder)
+      value_placeholders = placeholders_for(value, localization, placeholder, substitution)
       if source_placeholders != value_placeholders
         errors << "#{language}: placeholder mismatch for #{source.inspect}"
       end

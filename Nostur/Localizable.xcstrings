@@ -1526,6 +1526,18 @@
             "value" : "%1$@ · %2$llds"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld s"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$lld dtk"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -2062,6 +2074,18 @@
     },
     "%@ sec" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ s"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dtk"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -2164,6 +2188,18 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "%1$@, %2$@"
           }
         },
@@ -2470,6 +2506,54 @@
             }
           }
         },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artículo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artículos"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artículos"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artikel"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artikel"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artikel"
+                }
+              }
+            }
+          }
+        },
         "nl" : {
           "variations" : {
             "plural" : {
@@ -2523,6 +2607,54 @@
             }
           }
         },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bits"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bits"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bit"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bit"
+                }
+              }
+            }
+          }
+        },
         "nl" : {
           "variations" : {
             "plural" : {
@@ -2570,6 +2702,54 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "%lld columns"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld columna"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld columnas"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld columnas"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld kolom"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld kolom"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld kolom"
                 }
               }
             }
@@ -2725,6 +2905,54 @@
             }
           }
         },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld día"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld días"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld días"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hari"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hari"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld hari"
+                }
+              }
+            }
+          }
+        },
         "nl" : {
           "variations" : {
             "plural" : {
@@ -2804,8 +3032,8 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
-                  "value" : "Se incluyen %lld bloqueos privados existentes."
+                  "state" : "translated",
+                  "value" : "Se incluye %lld bloqueo privado existente."
                 }
               },
               "other" : {
@@ -2816,7 +3044,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Se incluyen %lld bloqueos privados existentes."
                 }
               }
@@ -2826,6 +3054,12 @@
         "id" : {
           "variations" : {
             "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld blokir privat yang ada disertakan."
+                }
+              },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -2834,7 +3068,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld blokir privat yang ada disertakan."
                 }
               }
@@ -3049,6 +3283,54 @@
             }
           }
         },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elemento nuevo guardado"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elementos nuevos guardados"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld elementos nuevos guardados"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item baru disimpan"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item baru disimpan"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld item baru disimpan"
+                }
+              }
+            }
+          }
+        },
         "nl" : {
           "variations" : {
             "plural" : {
@@ -3141,6 +3423,54 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "%lld photos failed to upload"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudo subir %lld foto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudieron subir %lld fotos"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "No se pudieron subir %lld fotos"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foto gagal diunggah"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foto gagal diunggah"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foto gagal diunggah"
                 }
               }
             }
@@ -3369,6 +3699,54 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "%lld recipes"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld receta"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recetas"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld recetas"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld resep"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld resep"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld resep"
                 }
               }
             }
@@ -4538,6 +4916,18 @@
     },
     "1 article" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 artículo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 artikel"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -4619,6 +5009,18 @@
     },
     "1 recipe" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 receta"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 resep"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -5625,6 +6027,18 @@
     },
     "About %@ words" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unas %@ palabras"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekitar %@ kata"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -5639,6 +6053,18 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "About 1 in %1$@ posts might take longer than %2$lld seconds to post."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aproximadamente 1 de cada %1$@ publicaciones puede tardar más de %2$lld segundos en publicarse."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekitar 1 dari %1$@ postingan mungkin perlu lebih dari %2$lld detik untuk terkirim."
           }
         },
         "nl" : {
@@ -5784,6 +6210,18 @@
     },
     "About sharing formats" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acerca de los formatos para compartir"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentang format berbagi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -6159,6 +6597,18 @@
     },
     "accountChanges" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambios en la cuenta"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perubahan akun"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -6327,6 +6777,18 @@
     },
     "Activity" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actividad"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivitas"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -6500,8 +6962,8 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
-                  "value" : "Añadir %lld bloqueos a Nostur"
+                  "state" : "translated",
+                  "value" : "Añadir %lld bloqueo a Nostur"
                 }
               },
               "other" : {
@@ -6512,7 +6974,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Añadir %lld bloqueos a Nostur"
                 }
               }
@@ -6522,6 +6984,12 @@
         "id" : {
           "variations" : {
             "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Tambahkan %lld blokir ke Nostur"
+                }
+              },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -6530,7 +6998,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Tambahkan %lld blokir ke Nostur"
                 }
               }
@@ -7459,8 +7927,8 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
-                  "value" : "%lld bloqueos añadidos"
+                  "state" : "translated",
+                  "value" : "%lld bloqueo añadido"
                 }
               },
               "other" : {
@@ -7471,7 +7939,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld bloqueos añadidos"
                 }
               }
@@ -7481,6 +7949,12 @@
         "id" : {
           "variations" : {
             "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld blokir ditambahkan"
+                }
+              },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -7489,7 +7963,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld blokir ditambahkan"
                 }
               }
@@ -7524,6 +7998,18 @@
     },
     "Adding Proof of Work…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadiendo Proof of Work…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menambahkan Proof of Work…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8112,6 +8598,18 @@
     },
     "Animation exceeds the playback safety limit." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La animación supera el límite de seguridad de reproducción."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animasi melebihi batas aman pemutaran."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8122,6 +8620,18 @@
     },
     "Animation too large, not loaded." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La animación es demasiado grande y no se ha cargado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animasi terlalu besar dan tidak dimuat."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8553,6 +9063,18 @@
     },
     "Apply crop" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar recorte"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terapkan pangkasan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -9053,6 +9575,18 @@
     },
     "Automatic" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automático"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otomatis"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -9083,6 +9617,54 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "Automatic refresh pending: %lld follow lists"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Actualización automática pendiente: %lld lista de seguidos"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Actualización automática pendiente: %lld listas de seguidos"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Actualización automática pendiente: %lld listas de seguidos"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pembaruan otomatis tertunda: %lld daftar akun yang diikuti"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pembaruan otomatis tertunda: %lld daftar akun yang diikuti"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pembaruan otomatis tertunda: %lld daftar akun yang diikuti"
                 }
               }
             }
@@ -9140,6 +9722,18 @@
     "Automatically refreshes about once a day while Nostur is open on an unmetered connection." : {
       "comment" : "Explanation of automatic Web of Trust maintenance on Mac",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se actualiza automáticamente alrededor de una vez al día mientras Nostur está abierto en una conexión sin límite de datos."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diperbarui otomatis sekitar sekali sehari saat Nostur terbuka di koneksi tanpa batas data."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -9151,6 +9745,18 @@
     "Automatically refreshes while charging on an unmetered connection, when iOS allows." : {
       "comment" : "Explanation of automatic Web of Trust maintenance",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se actualiza automáticamente mientras se carga, en una conexión sin límite de datos, cuando iOS lo permite."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diperbarui otomatis saat mengisi daya di koneksi tanpa batas data, jika diizinkan iOS."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -9206,6 +9812,18 @@
     },
     "Available features" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciones disponibles"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fitur yang tersedia"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9710,6 +10328,18 @@
     },
     "Balance is not available for this connection." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El saldo no está disponible para esta conexión."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo tidak tersedia untuk koneksi ini."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -9720,6 +10350,18 @@
     },
     "Balance unavailable" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo obtener el saldo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo tidak dapat diambil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10249,6 +10891,18 @@
     "Blossom upload failed: %@" : {
       "comment" : "Upload failure followed by the Blossom server's error",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error al subir a Blossom: %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gagal mengunggah ke Blossom: %@"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -10774,6 +11428,18 @@
     },
     "Camera" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -10785,6 +11451,18 @@
     "Camera access is needed to scan a QR code" : {
       "comment" : "Explanation shown when camera permission is denied for the NWC QR scanner",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se necesita acceso a la cámara para escanear un código QR"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akses kamera diperlukan untuk memindai kode QR"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10841,6 +11519,18 @@
     },
     "Cancel upload" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar subida"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batalkan unggahan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -11477,6 +12167,18 @@
     },
     "Checking profile on relays…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando el perfil en los relays…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memeriksa profil di relay…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -11774,6 +12476,18 @@
     },
     "Choose a photo containing a Nostr npub or nprofile QR code." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una foto que contenga un código QR de npub o nprofile de Nostr."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih foto yang berisi kode QR npub atau nprofile Nostr."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -12271,6 +12985,18 @@
     },
     "Choose relays" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir relays"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih relay"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -12884,6 +13610,18 @@
     },
     "Close all tabs?" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cerrar todas las pestañas?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutup semua tab?"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -13882,6 +14620,18 @@
     },
     "Connect a Nostr Wallet Connect wallet to see your balance and payment activity." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecta una billetera Nostr Wallet Connect para ver tu saldo y la actividad de pagos."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubungkan dompet Nostr Wallet Connect untuk melihat saldo dan aktivitas pembayaran Anda."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -13892,6 +14642,18 @@
     },
     "Connect a wallet" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar una billetera"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubungkan dompet"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -13994,6 +14756,18 @@
     },
     "Connect to your wallet to load activity." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate a tu billetera para cargar la actividad."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hubungkan ke dompet Anda untuk memuat aktivitas."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -14845,6 +15619,18 @@
     },
     "Copied" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disalin"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15215,6 +16001,18 @@
     },
     "Could not attach photo" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo adjuntar la foto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto tidak dapat dilampirkan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15225,6 +16023,18 @@
     },
     "Could not attach video" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo adjuntar el vídeo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video tidak dapat dilampirkan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15235,6 +16045,18 @@
     },
     "Could not authorize the media upload. Please try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo autorizar la subida multimedia. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unggahan media tidak dapat diotorisasi. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15425,6 +16247,18 @@
     },
     "Could not import this video. Please try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo importar este vídeo. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video ini tidak dapat diimpor. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15481,6 +16315,18 @@
     },
     "Could not prepare every attachment. Nothing has been posted. Please try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron preparar todos los adjuntos. No se ha publicado nada. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak semua lampiran dapat disiapkan. Tidak ada yang diposting. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15491,6 +16337,18 @@
     },
     "Could not prepare this video. Your attachment has been kept. Please try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo preparar este vídeo. El adjunto se ha conservado. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video ini tidak dapat disiapkan. Lampiran Anda tetap disimpan. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15523,6 +16381,18 @@
     },
     "Could not read image." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer la imagen."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gambar tidak dapat dibaca."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15533,6 +16403,18 @@
     },
     "Could not read the camera capture. Please try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer la captura de la cámara. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasil kamera tidak dapat dibaca. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15543,6 +16425,18 @@
     },
     "Could not remove the video's metadata. The video has not been uploaded." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron quitar los metadatos del vídeo. El vídeo no se ha subido."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metadata video tidak dapat dihapus. Video belum diunggah."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15622,6 +16516,18 @@
     },
     "Couldn't confirm this profile on any relay. You can share the npub or try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo confirmar este perfil en ningún relay. Puedes compartir el npub o intentarlo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil ini tidak dapat dikonfirmasi di relay mana pun. Anda dapat membagikan npub atau mencoba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15654,6 +16560,18 @@
     },
     "Couldn’t edit photo" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo editar la foto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto tidak dapat diedit"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15664,6 +16582,18 @@
     },
     "Couldn’t estimate the time. Reopen this screen to try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo estimar el tiempo. Vuelve a abrir esta pantalla para intentarlo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waktu tidak dapat diperkirakan. Buka kembali layar ini untuk mencoba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15696,6 +16626,18 @@
     },
     "Couldn't load this profile. Check your connection and try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar este perfil. Comprueba tu conexión e inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil ini tidak dapat dimuat. Periksa koneksi Anda dan coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15707,6 +16649,18 @@
     "Couldn’t load your following list." : {
       "comment" : "Shown when fetching the signed-in account’s following list times out",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar tu lista de seguidos."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daftar akun yang Anda ikuti tidak dapat dimuat."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15717,6 +16671,18 @@
     },
     "Couldn’t prepare this message. Try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo preparar este mensaje. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesan ini tidak dapat disiapkan. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15727,6 +16693,18 @@
     },
     "Couldn’t repost. Try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo republicar. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak dapat memposting ulang. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15759,6 +16737,18 @@
     },
     "Couldn’t send your message. Try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo enviar tu mensaje. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesan Anda tidak dapat dikirim. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15769,6 +16759,18 @@
     },
     "Couldn’t send your reaction. Try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo enviar tu reacción. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reaksi Anda tidak dapat dikirim. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -15779,6 +16781,18 @@
     },
     "Couldn’t send your vote. Try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo enviar tu voto. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suara Anda tidak dapat dikirim. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16169,6 +17183,18 @@
     },
     "Crop" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recortar"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pangkas"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16179,6 +17205,18 @@
     },
     "Crop photo" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recortar foto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pangkas foto"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16878,6 +17916,18 @@
     },
     "Delete archive" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar archivo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hapus arsip"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -17202,6 +18252,18 @@
     },
     "Didot" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didot"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Didot"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -17438,6 +18500,18 @@
     },
     "Discard photo" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar foto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buang foto"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -17448,6 +18522,18 @@
     },
     "Discard recording" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar grabación"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buang rekaman"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -17649,7 +18735,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Temukan lebih banyak mencari sumber tambahan untuk sementara tanpa mengubah pengaturan feed tersimpan Anda."
+            "value" : "“Temukan lebih banyak” untuk sementara mencari sumber tambahan tanpa mengubah pengaturan feed yang tersimpan."
           }
         },
         "nl" : {
@@ -17671,7 +18757,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Temukan lebih banyak mencari sementara di relay penemuan yang dikonfigurasi dalam Pengaturan Feed. Pengaturan feed tersimpan Anda tidak berubah."
+            "value" : "“Temukan lebih banyak” untuk sementara mencari relay penemuan yang diatur di Pengaturan feed. Pengaturan feed yang tersimpan tidak berubah."
           }
         },
         "nl" : {
@@ -17693,7 +18779,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Temukan lebih banyak mencari sementara di Web of Trust Anda. Jika tidak ada hasil, pencarian dilanjutkan ke relay penemuan yang dikonfigurasi dalam Pengaturan Feed. Pengaturan feed tersimpan Anda tidak berubah."
+            "value" : "“Temukan lebih banyak” untuk sementara mencari Web of Trust Anda. Jika tidak ada yang ditemukan, pencarian juga mencakup relay penemuan yang diatur di Pengaturan feed. Pengaturan feed yang tersimpan tidak berubah."
           }
         },
         "nl" : {
@@ -18288,6 +19374,18 @@
     "Downloading resized photos to read dimensions…" : {
       "comment" : "Blossom /media omitted output dimensions, so the processed file is being downloaded.",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando las fotos redimensionadas para leer las dimensiones…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengunduh foto yang diubah ukurannya untuk membaca dimensi…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -18364,6 +19462,18 @@
     },
     "Drag feeds into the order you prefer. This order is used in the menu and when swiping between feeds." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra los feeds al orden que prefieras. Este orden se usa en el menú y al deslizar entre feeds."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seret feed ke urutan yang Anda inginkan. Urutan ini digunakan di menu dan saat menggeser antar feed."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -18549,6 +19659,18 @@
     },
     "Edit" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -18604,6 +19726,18 @@
     },
     "Edit old relays…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar relays antiguos…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit relay lama…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -18952,6 +20086,18 @@
     },
     "Enable for DMs" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar para mensajes directos"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktifkan untuk DM"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -19886,6 +21032,18 @@
     },
     "Estimating time…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimando el tiempo…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memperkirakan waktu…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -20564,6 +21722,18 @@
     "Feed Order" : {
       "comment" : "Heading above the draggable feeds",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orden de los feeds"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urutan feed"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21348,6 +22518,18 @@
     },
     "Find my highlights" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar mis destacados"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cari sorotan saya"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21446,6 +22628,18 @@
     },
     "Finish or remove the voice recording before posting a video." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termina o quita la grabación de voz antes de publicar un vídeo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selesaikan atau hapus rekaman suara sebelum memposting video."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -22654,6 +23848,18 @@
     },
     "Hide balance" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar saldo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sembunyikan saldo"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -22912,6 +24118,18 @@
     },
     "Higher quality" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mayor calidad"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kualitas lebih tinggi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -23602,6 +24820,18 @@
     },
     "Image too large, not loaded." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La imagen es demasiado grande y no se ha cargado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gambar terlalu besar dan tidak dimuat."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -23794,6 +25024,18 @@
     },
     "Importing video…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importando el vídeo…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengimpor video…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -24052,6 +25294,18 @@
     },
     "Included relays" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relays incluidos"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay yang disertakan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25038,6 +26292,18 @@
     "Last automatic update: %@" : {
       "comment" : "Date of the last completed automatic spam filter refresh",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última actualización automática: %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pembaruan otomatis terakhir: %@"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25049,6 +26315,18 @@
     "Last automatic update: Never" : {
       "comment" : "No automatic spam filter refresh has completed yet",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última actualización automática: nunca"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pembaruan otomatis terakhir: belum pernah"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26163,6 +27441,18 @@
     "Load image" : {
       "comment" : "Button to load a Blossom image after the reader gives permission",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargar imagen"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muat gambar"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26173,6 +27463,18 @@
     },
     "Load more" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargar más"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muat lebih banyak"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -26337,6 +27639,18 @@
     },
     "Loading feed" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando el feed"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memuat feed"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26437,6 +27751,18 @@
     },
     "Loading profile…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando el perfil…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memuat profil…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26447,6 +27773,18 @@
     },
     "Loading reactions…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando reacciones…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memuat reaksi…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26479,6 +27817,18 @@
     },
     "Loading reposts…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando republicaciones…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memuat posting ulang…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26580,6 +27930,18 @@
     "Loading your following list…" : {
       "comment" : "Loading message while fetching an existing account's follows after login",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando tu lista de seguidos…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memuat daftar akun yang Anda ikuti…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26767,6 +28129,18 @@
     },
     "Longest posting streak" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Racha de publicaciones más larga"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rangkaian posting terpanjang"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -27431,6 +28805,18 @@
     },
     "Media server is processing the video…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor multimedia está procesando el vídeo…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server media sedang memproses video…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28286,6 +29672,18 @@
     "More profile sections" : {
       "comment" : "Accessibility hint for the profile tab that opens additional sections",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más secciones del perfil"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagian profil lainnya"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28386,6 +29784,18 @@
     },
     "Move crop down" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover el recorte hacia abajo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geser pangkasan ke bawah"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28396,6 +29806,18 @@
     },
     "Move crop left" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover el recorte hacia la izquierda"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geser pangkasan ke kiri"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28406,6 +29828,18 @@
     },
     "Move crop right" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover el recorte hacia la derecha"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geser pangkasan ke kanan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28416,6 +29850,18 @@
     },
     "Move crop up" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover el recorte hacia arriba"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geser pangkasan ke atas"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28782,6 +30228,18 @@
     },
     "My nostr in %@" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mi Nostr en %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostr saya di %@"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -29932,7 +31390,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se encontró ninguna cuenta Nostr activa. Primero inicie sesión en Nostur."
+            "value" : "No se encontró ninguna cuenta Nostr activa. Primero inicia sesión en Nostur."
           }
         },
         "id" : {
@@ -30020,7 +31478,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay ningún servidor Blossom configurado. Configure un servidor Blossom en la configuración de Nostur para cargar imágenes."
+            "value" : "No hay ningún servidor Blossom configurado. Configura un servidor Blossom en los ajustes de Nostur para subir imágenes."
           }
         },
         "id" : {
@@ -30262,6 +31720,18 @@
     },
     "No payments found." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron pagos."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada pembayaran yang ditemukan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -30272,6 +31742,18 @@
     },
     "No profile found" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró ningún perfil"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil tidak ditemukan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -30282,6 +31764,18 @@
     },
     "No reactions found on the available relays." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron reacciones en los relays disponibles."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada reaksi di relay yang tersedia."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -30336,6 +31830,18 @@
     },
     "No reposts found on the available relays." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron republicaciones en los relays disponibles."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada posting ulang di relay yang tersedia."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -30767,6 +32273,18 @@
     },
     "nostr protocol" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "protocolo Nostr"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "protokol Nostr"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -30823,6 +32341,18 @@
     },
     "Nostur" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -30905,6 +32435,18 @@
     },
     "Nostur couldn’t finish preparing this post. Your draft was saved." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur no pudo terminar de preparar esta publicación. El borrador se ha guardado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nostur tidak dapat menyelesaikan persiapan postingan ini. Draf Anda disimpan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -31184,6 +32726,18 @@
     "Not sent" : {
       "comment" : "DM composer status after sending a message or attachment fails",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No enviado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak terkirim"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31581,6 +33135,18 @@
     },
     "npub shares just your Nostr ID.\n\nnprofile shares your Nostr ID plus up to two relays where your profile can be found, when available. This helps other apps find you." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "npub comparte solo tu ID de Nostr.\n\nnprofile comparte tu ID de Nostr y hasta dos relays donde se puede encontrar tu perfil, si están disponibles. Así otras apps pueden encontrarte."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "npub hanya membagikan ID Nostr Anda.\n\nnprofile membagikan ID Nostr Anda beserta maksimal dua relay tempat profil Anda dapat ditemukan, jika tersedia. Ini membantu aplikasi lain menemukan Anda."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -31726,6 +33292,18 @@
     },
     "Old relays" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relays antiguos"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay lama"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -31736,6 +33314,18 @@
     },
     "Old relays configuration found" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuración de relays antiguos encontrada"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konfigurasi relay lama ditemukan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32368,6 +33958,18 @@
     },
     "Open zapped post" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir la publicación del zap"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka postingan zap"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32378,6 +33980,18 @@
     },
     "Opens the square crop editor" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre el editor de recorte cuadrado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membuka editor pangkasan persegi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32414,7 +34028,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imágenes opcionales para adjuntar al post. Requiere que se configure un servidor Blossom en la configuración de Nostur."
+            "value" : "Imágenes opcionales para adjuntar a la publicación. Hay que configurar un servidor Blossom en los ajustes de Nostur."
           }
         },
         "id" : {
@@ -32500,6 +34114,18 @@
     },
     "Organizing your saved history…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizando tu historial guardado…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menyusun riwayat tersimpan…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32931,6 +34557,18 @@
     },
     "Payments" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagos"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pembayaran"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -33274,6 +34912,18 @@
     },
     "Photo crop preview" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista previa del recorte"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pratinjau pangkasan foto"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -33307,6 +34957,18 @@
     "Photo server is processing uploads…" : {
       "comment" : "The NIP-96 server explicitly reported that it is still processing uploaded files.",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor de fotos está procesando las subidas…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server foto sedang memproses unggahan…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -33563,7 +35225,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Feed Gambar saja, Yaks, Divines, Hot, Discover, Gallery, dan Articles tidak akan terlihat jika Anda tidak mengikuti lebih dari 10 orang."
+            "value" : "Feed Hanya gambar, Yaks, Divines, Hot, Temukan, Galeri, dan Artikel tidak akan terlihat jika Anda tidak mengikuti lebih dari 10 orang."
           }
         },
         "nl" : {
@@ -33845,6 +35507,18 @@
     },
     "Pinch to zoom. Drag to position." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pellizca para ampliar. Arrastra para colocar."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cubit untuk memperbesar. Seret untuk mengatur posisi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -34032,6 +35706,18 @@
     },
     "Please try again. Your original photo has been kept." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inténtalo de nuevo. La foto original se ha conservado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coba lagi. Foto asli Anda tetap disimpan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -34086,6 +35772,18 @@
     },
     "Point your camera at a Nostr profile QR code" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apunta la cámara a un código QR de perfil de Nostr"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arahkan kamera ke kode QR profil Nostr"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -34541,6 +36239,18 @@
     },
     "Post wasn’t sent" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La publicación no se envió"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Postingan tidak terkirim"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -34971,7 +36681,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Publicaciones de las personas que sigues y de quienes siguen"
+            "value" : "Publicaciones de las personas que sigues y de las personas a las que ellas siguen."
           }
         },
         "id" : {
@@ -35123,6 +36833,18 @@
     },
     "Prepared video: %@" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeo preparado: %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video disiapkan: %@"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35155,6 +36877,18 @@
     },
     "Preparing photo" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparando la foto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menyiapkan foto"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35187,6 +36921,18 @@
     },
     "Preparing recorded video" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparando el vídeo grabado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menyiapkan video rekaman"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35241,6 +36987,18 @@
     },
     "Preparing video…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparando el vídeo…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menyiapkan video…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35314,6 +37072,18 @@
     "Preview image" : {
       "comment" : "Opens a larger preview of the image attached to a direct message.",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previsualizar imagen"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pratinjau gambar"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35613,6 +37383,18 @@
     },
     "Private messages" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensajes privados"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesan pribadi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35826,6 +37608,18 @@
     },
     "Processing" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procesando"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memproses"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35996,6 +37790,18 @@
     },
     "Profile QR code" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código QR del perfil"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kode QR profil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -36028,6 +37834,18 @@
     },
     "Proof of Work" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proof of Work"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proof of Work"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -36403,8 +38221,8 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
-                  "value" : "Publicar una lista nueva con %lld bloqueos"
+                  "state" : "translated",
+                  "value" : "Publicar una lista nueva con %lld bloqueo"
                 }
               },
               "other" : {
@@ -36415,7 +38233,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Publicar una lista nueva con %lld bloqueos"
                 }
               }
@@ -36425,6 +38243,12 @@
         "id" : {
           "variations" : {
             "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Publikasikan daftar baru dengan %lld blokir"
+                }
+              },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -36433,7 +38257,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Publikasikan daftar baru dengan %lld blokir"
                 }
               }
@@ -36739,13 +38563,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Publica una nueva publicación en la red Nostr utilizando su cuenta activa."
+            "value" : "Publica una nueva publicación en la red Nostr utilizando tu cuenta activa."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Publikasikan postingan baru ke jaringan Nostr menggunakan akun aktif Anda."
+            "value" : "Memublikasikan postingan baru ke jaringan Nostr menggunakan akun aktif Anda."
           }
         },
         "nl" : {
@@ -37094,6 +38918,18 @@
     },
     "Reactions could not finish loading. Try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron terminar de cargar las reacciones. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reaksi tidak dapat dimuat sepenuhnya. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -37105,6 +38941,18 @@
     "Reactions to your posts" : {
       "comment" : "Accessibility label for reactions to your posts on a profile",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reacciones a tus publicaciones"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reaksi pada postingan Anda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -37159,6 +39007,18 @@
     },
     "Read" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membaca"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -37198,8 +39058,8 @@
             "plural" : {
               "one" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
-                  "value" : "Se han leído %lld bloqueos privados."
+                  "state" : "translated",
+                  "value" : "Se ha leído %lld bloqueo privado."
                 }
               },
               "other" : {
@@ -37210,7 +39070,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "Se han leído %lld bloqueos privados."
                 }
               }
@@ -37220,6 +39080,12 @@
         "id" : {
           "variations" : {
             "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld blokir privat dibaca."
+                }
+              },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -37228,7 +39094,7 @@
               },
               "zero" : {
                 "stringUnit" : {
-                  "state" : "needs_review",
+                  "state" : "translated",
                   "value" : "%lld blokir privat dibaca."
                 }
               }
@@ -37420,6 +39286,18 @@
     },
     "Reading dimensions" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leyendo dimensiones"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membaca dimensi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -37430,6 +39308,18 @@
     },
     "Reading photo…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leyendo la foto…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membaca foto…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -37605,6 +39495,74 @@
                     "stringUnit" : {
                       "state" : "machine_translated",
                       "value" : "%arg contact lists"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconstruyendo Web of Trust: %1$lld de %#@contactLists@"
+          },
+          "substitutions" : {
+            "contactLists" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg lista de contactos"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg listas de contactos"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg listas de contactos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membangun ulang Web of Trust: %1$lld dari %#@contactLists@"
+          },
+          "substitutions" : {
+            "contactLists" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg daftar kontak"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg daftar kontak"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg daftar kontak"
                     }
                   }
                 }
@@ -38372,6 +40330,18 @@
     },
     "Refresh wallet" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar billetera"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segarkan dompet"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -39872,6 +41842,18 @@
     },
     "Remove relay" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar relay"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hapus relay"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -39926,6 +41908,18 @@
     },
     "Reorder Feeds" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reordenar feeds"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urutkan ulang feed"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -39936,6 +41930,18 @@
     },
     "Reorder Feeds…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reordenar feeds…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urutkan ulang feed…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -40671,6 +42677,18 @@
     },
     "Reposting…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Republicando…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memposting ulang…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -40728,6 +42746,18 @@
     "Reposts of your posts" : {
       "comment" : "Accessibility label for reposts of your posts on a profile",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Republicaciones de tus publicaciones"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posting ulang dari postingan Anda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41044,6 +43074,18 @@
     },
     "Reset" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atur ulang"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41054,6 +43096,18 @@
     },
     "Reset Feed Order" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer el orden de los feeds"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atur ulang urutan feed"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41420,6 +43474,18 @@
     },
     "Resumes posting after uploading the remaining photos" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reanuda la publicación cuando se hayan subido las fotos restantes"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melanjutkan postingan setelah foto yang tersisa selesai diunggah"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41518,6 +43584,18 @@
     },
     "Retry activity" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar actividad"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muat ulang aktivitas"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41550,6 +43628,18 @@
     },
     "Retry failed uploads" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar subidas fallidas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coba lagi unggahan yang gagal"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41604,6 +43694,18 @@
     },
     "Retry upload" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar subida"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coba lagi unggah"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41614,6 +43716,18 @@
     },
     "Retry with a smaller video" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar con un vídeo más pequeño"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coba lagi dengan video yang lebih kecil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41735,6 +43849,18 @@
     },
     "Revisit the posts and conversations that made your year on Nostr." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revive las publicaciones y conversaciones que marcaron tu año en Nostr."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lihat kembali postingan dan percakapan yang menandai tahun Anda di Nostr."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41745,6 +43871,18 @@
     },
     "Rockwell" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rockwell"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rockwell"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -42159,6 +44297,18 @@
     },
     "Saved totals are unavailable." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los totales guardados no están disponibles."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total tersimpan tidak tersedia."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -42191,6 +44341,18 @@
     },
     "Scan a Nostr npub or nprofile QR code." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea un código QR de npub o nprofile de Nostr."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindai kode QR npub atau nprofile Nostr."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42201,6 +44363,18 @@
     },
     "Scan from photo" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanear desde una foto"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindai dari foto"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42211,6 +44385,18 @@
     },
     "Scan profile QR code" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanear el código QR del perfil"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindai kode QR profil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42956,6 +45142,18 @@
     },
     "Send Now" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar ahora"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kirim sekarang"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -43078,6 +45276,18 @@
     },
     "Sending message" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviando mensaje"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengirim pesan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -43088,6 +45298,18 @@
     },
     "Sending post..." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviando publicación..."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengirim postingan..."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -43121,6 +45343,18 @@
     },
     "Sent" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terkirim"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -43269,6 +45503,74 @@
                     "stringUnit" : {
                       "state" : "machine_translated",
                       "value" : "%arg photos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld de %#@photos@"
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg foto enviada"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg fotos enviadas"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg fotos enviadas"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld dari %#@photos@ terkirim"
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg foto"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg foto"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg foto"
                     }
                   }
                 }
@@ -43539,6 +45841,18 @@
     },
     "Share as" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir como"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagikan sebagai"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -43838,6 +46152,18 @@
     },
     "Share profile" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir perfil"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagikan profil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -43981,6 +46307,18 @@
     },
     "Sharing formats" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatos para compartir"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format berbagi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -44191,6 +46529,18 @@
     },
     "Show %lld more" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver %lld más"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan %lld lagi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -44246,6 +46596,18 @@
     },
     "Show balance" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar saldo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan saldo"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45342,6 +47704,18 @@
     },
     "Signing post..." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmando la publicación..."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menandatangani postingan..."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45419,6 +47793,18 @@
     },
     "Smaller file" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivo más pequeño"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File lebih kecil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45694,6 +48080,18 @@
     },
     "Some relays didn’t finish. Tap an orange month for details." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos relays no terminaron. Toca un mes en naranja para ver los detalles."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beberapa relay belum selesai. Ketuk bulan berwarna oranye untuk melihat detail."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45726,6 +48124,18 @@
     },
     "Some relays require Proof of Work to accept your posts." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos relays exigen Proof of Work para aceptar tus publicaciones."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beberapa relay memerlukan Proof of Work untuk menerima postingan Anda."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -46056,6 +48466,18 @@
     },
     "Square crop" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recorte cuadrado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pangkasan persegi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -47382,6 +49804,18 @@
     },
     "The Blossom upload timed out. Check your connection or try another Blossom server." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se agotó el tiempo de espera de la subida a Blossom. Comprueba tu conexión o prueba con otro servidor Blossom."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waktu unggah ke Blossom habis. Periksa koneksi Anda atau coba server Blossom lain."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -47684,6 +50118,18 @@
     },
     "The media server did not authorize this upload. Check your server settings and try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor multimedia no autorizó esta subida. Revisa los ajustes del servidor e inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server media tidak mengizinkan unggahan ini. Periksa pengaturan server dan coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -47694,6 +50140,18 @@
     },
     "The media server did not return a usable file. Please try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor multimedia no devolvió un archivo utilizable. Inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server media tidak mengembalikan file yang dapat digunakan. Coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -47704,6 +50162,18 @@
     },
     "The media server rejected the upload (HTTP %lld). Your attachments have been kept." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor multimedia rechazó la subida (HTTP %lld). Los adjuntos se han conservado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server media menolak unggahan (HTTP %lld). Lampiran Anda tetap disimpan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -48154,6 +50624,18 @@
     },
     "The server returned an invalid response." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor devolvió una respuesta no válida."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server mengembalikan respons yang tidak valid."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -48164,6 +50646,18 @@
     },
     "The server returned an invalid upload response." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor devolvió una respuesta de subida no válida."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server mengembalikan respons unggah yang tidak valid."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -48174,6 +50668,18 @@
     },
     "The server's upload size limit was exceeded. Retry with a smaller video or choose another server." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se superó el límite de tamaño de subida del servidor. Reintenta con un vídeo más pequeño o elige otro servidor."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batas ukuran unggah server terlampaui. Coba lagi dengan video yang lebih kecil atau pilih server lain."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54008,7 +56514,20 @@
       }
     },
     "Write" : {
-
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribir"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menulis"
+          }
+        }
+      }
     },
     "write: you post to this relay, so others read from there." : {
       "localizations" : {
