@@ -51,6 +51,12 @@ final class PostProofOfWorkOutbox: ObservableObject {
         self.undoWindow = undoWindow
     }
 
+    func previews(replyingTo postID: String) -> [NRPost] {
+        previews.values
+            .filter { $0.replyToPostOrZapId == postID }
+            .sorted { $0.created_at > $1.created_at }
+    }
+
     func queue(_ event: NEvent, target: Int, account: CloudAccount, relay: RelayData?, replyToID: String?,
                draft: ComposerDraft, onPublish: @escaping () -> Void) {
         let accountID = account.objectID

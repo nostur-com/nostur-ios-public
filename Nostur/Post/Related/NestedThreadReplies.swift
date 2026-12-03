@@ -75,15 +75,17 @@ private struct BranchRailShape: Shape {
 struct NestedThreadReplies: View {
     @Environment(\.theme) private var theme
     @ObservedObject var nrPost: NRPost
+    @ObservedObject var outgoing: OutgoingThreadReplies
     @State private var showNotWoT = false
     
     private var nestedDisplayLists: (primary: [NestedReplyNode], secondary: [NestedReplyNode]) {
-        NestedReplyWoTPartition.displayLists(
+        let saved = NestedReplyWoTPartition.displayLists(
             nestedSorted: nrPost.nestedRepliesSorted,
             nestedNotWoT: nrPost.nestedRepliesNotWoT,
             groupedSorted: nrPost.groupedRepliesSorted.map { NestedReplyNode(nrPost: $0, children: [], depth: 0) },
             groupedNotWoT: nrPost.groupedRepliesNotWoT.map { NestedReplyNode(nrPost: $0, children: [], depth: 0) }
         )
+        return outgoing.nestedLists(primary: saved.primary, secondary: saved.secondary)
     }
     
     var body: some View {
@@ -96,7 +98,7 @@ struct NestedThreadReplies: View {
                 Color.clear.frame(height: 30)
             }
             
-            ForEach(Array(lists.primary.enumerated()), id: \.element.id) { index, node in
+            ForEach(Array(lists.primary.enumerated()), id: \.element.nrPost.feedRowID) { index, node in
                 NestedReplyRow(node: node, path: "\(index + 1)", visualInset: 0)
             }
             
@@ -330,7 +332,7 @@ struct NestedReplyRow: View {
                 )
                 .environment(\.nestedReplyPFPHidden, isAnimatingPFP)
             }
-            .id(node.id)
+            .id(node.nrPost.feedRowID)
             .environment(\.availableWidth, nestedAvailableWidth)
             .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .topLeading) {

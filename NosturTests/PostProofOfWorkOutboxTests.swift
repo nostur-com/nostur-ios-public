@@ -100,6 +100,42 @@ final class PostProofOfWorkOutboxTests: XCTestCase {
         XCTAssertEqual(vm.vmInner.unreadIds, [below.id: 1])
     }
 
+    func testReplyToAnOpenedReplyAppearsBeforeSendAndKeepsItsRowInBothLayouts() async {
+        let parentID = String(repeating: "a", count: 64)
+        let otherID = String(repeating: "b", count: 64)
+        let (pending, published, saved, other) = await withBgContext { _ in
+            let author = String(repeating: "1", count: 64)
+            var event = NEvent(publicKey: author, content: "Reply to the open reply", kind: .textNote)
+            event.tags = [NostrTag(["e", otherID, "", "root"]), NostrTag(["e", parentID, "", "reply"])]
+            event = event.withId()
+            let pending = PostProofOfWorkOutbox.makePreview(event, id: UUID(), replyToID: parentID)
+            let other = PostProofOfWorkOutbox.makePreview(event, id: UUID(), replyToID: otherID)
+            let saved = createPreviewEvent(event, insertIntoContext: false)
+            return (pending, NRPost(event: saved, feedRowID: pending.feedRowID), NRPost(event: saved), other)
+        }
+        let detail = OutgoingThreadReplies(parentID: parentID, previews: [])
+        sendNotification(.pendingProofPost, PendingProofPostPresentation(post: other, relay: nil))
+        XCTAssertTrue(detail.rows.isEmpty)
+
+        sendNotification(.pendingProofPost, PendingProofPostPresentation(post: pending, relay: nil))
+        XCTAssertEqual(detail.flatLists(primary: [], secondary: []).primary.first?.pendingProofPostID, pending.pendingProofPostID)
+        XCTAssertEqual(detail.nestedLists(primary: [], secondary: []).primary.first?.nrPost.pendingProofPostID, pending.pendingProofPostID)
+
+        sendNotification(.unpublishedNRPost, pending)
+        XCTAssertTrue(detail.rows.isEmpty)
+
+        sendNotification(.pendingProofPost, PendingProofPostPresentation(post: pending, relay: nil))
+        sendNotification(.publishedProofPost, PublishedProofPost(pendingID: pending.id, post: published))
+        XCTAssertEqual(detail.flatLists(primary: [], secondary: []).primary.map(\.id), [saved.id])
+        let flat = detail.flatLists(primary: [saved], secondary: [])
+        let nested = detail.nestedLists(primary: [NestedReplyNode(nrPost: saved)], secondary: [])
+        XCTAssertEqual(flat.primary.map(\.id), [saved.id])
+        XCTAssertEqual(nested.primary.map(\.id), [saved.id])
+        XCTAssertEqual(flat.primary.map(\.feedRowID), [pending.feedRowID])
+        XCTAssertEqual(nested.primary.map(\.nrPost.feedRowID), [pending.feedRowID])
+        XCTAssertNil(flat.primary.first?.pendingProofPostID)
+    }
+
     func testSendNowWaitsForAReadyEventAndPublishesOnlyOnce() {
         let outbox = PostProofOfWorkOutbox(undoWindow: 60)
         var sent: [String] = []
