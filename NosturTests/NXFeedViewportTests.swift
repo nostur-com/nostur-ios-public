@@ -98,6 +98,62 @@ final class NXFeedViewportTests: XCTestCase {
     }
 
     @MainActor
+    func testIncomingUnreadSkipsPostReadInAnotherColumnBeforePublication() async throws {
+        _ = AppState.shared
+        _ = AccountsState.shared
+        let posts = await bg().perform {
+            (0..<5).map { index in
+                var event = NEvent(content: "Cross-column incoming unread \(index)")
+                event.id = String(format: "%08x", 19_500 + index) + String(repeating: "0", count: 56)
+                let preview = createPreviewEvent(event)
+                defer { bg().delete(preview) }
+                return NRPost(event: preview, withFooter: false, withParents: false)
+            }
+        }
+        let sharedPost = posts[3]
+        let config = NXColumnConfig(id: "explore-unread-race", name: "Explore")
+        let wasEnabled = SettingsStore.shared.appWideSeenTracker
+        let seenBeforeTest = Deduplicator.shared.onScreenSeen
+        SettingsStore.shared.appWideSeenTracker = true
+        defer {
+            Deduplicator.shared.onScreenSeen = seenBeforeTest
+            SettingsStore.shared.appWideSeenTracker = wasEnabled
+        }
+
+        for readWhilePrependIsQueued in [false, true] {
+            Deduplicator.shared.onScreenSeen.remove(sharedPost.shortId)
+            let source = NXColumnViewModel()
+            let explore = NXColumnViewModel()
+            let readingPost = posts[4]
+            explore.viewState = .posts([readingPost])
+            explore.vmInner.readingPostID = readingPost.id
+            var publish: (() -> [String])?
+            explore.vmInner.performAnchoredFeedUpdate = { _, update in publish = update }
+
+            // These incoming rows represent a fetch prepared before the source column read the post.
+            if !readWhilePrependIsQueued {
+                performIDCollectionUpdates(for: sharedPost, vm: source)
+            }
+            explore.putOnScreen(Array(posts.prefix(4)), config: config)
+            if readWhilePrependIsQueued {
+                XCTAssertEqual(explore.vmInner.unreadCount, 4)
+                performIDCollectionUpdates(for: sharedPost, vm: source)
+            } else {
+                XCTAssertEqual(explore.vmInner.unreadCount, 3)
+            }
+
+            let apply = try XCTUnwrap(publish)
+            XCTAssertEqual(apply(), posts.map(\.id))
+            XCTAssertEqual(explore.vmInner.unreadCount, 3)
+            XCTAssertEqual(explore.vmInner.unreadIds[sharedPost.id], 0)
+            XCTAssertEqual(explore.vmInner.readingPostID, readingPost.id)
+            XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 4, postCount: posts.count) { index in
+                explore.vmInner.unreadIds[posts[index].id, default: 0] > 0
+            }, 2)
+        }
+    }
+
+    @MainActor
     func testSyncedReadRemovalWaitsForLayoutAndDefersIncomingPosts() async throws {
         try await assertExternalReadRemoval(useOtherColumn: false)
     }

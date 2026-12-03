@@ -1513,14 +1513,7 @@ class NXColumnViewModel: ObservableObject {
     @MainActor
     private func listenForOnScreenSeenInserted(_ config: NXColumnConfig) {
         guard onScreenSeenInsertedSub == nil else { return }
-        guard SettingsStore.shared.appWideSeenTracker else { return }
-
-        switch config.columnType {
-        case .picture, .vine, .yak, .pubkeysPreview, .relayPreview:
-            return
-        default:
-            break
-        }
+        guard Self.tracksAppWideSeenPosts(config) else { return }
 
         onScreenSeenInsertedSub = Deduplicator.shared.onScreenSeenInsertedSubject
             .sink { [weak self] seenIDs in
@@ -1531,6 +1524,15 @@ class NXColumnViewModel: ObservableObject {
             .sink { [weak self] syncedSeenIds in
                 self?.scheduleAlreadySeenReconciliation(removingVisiblePostsFor: syncedSeenIds)
             }
+    }
+
+    private static func tracksAppWideSeenPosts(_ config: NXColumnConfig) -> Bool {
+        switch config.columnType {
+        case .picture, .vine, .yak, .pubkeysPreview, .relayPreview:
+            return false
+        default:
+            return SettingsStore.shared.appWideSeenTracker
+        }
     }
 
     private var nextTickSub: AnyCancellable?
@@ -5428,6 +5430,22 @@ extension NXColumnViewModel {
     }
 
     @MainActor
+    private func updateIncomingUnreadCounts(for posts: [NRPost], config: NXColumnConfig) {
+        let seenIDs = Self.tracksAppWideSeenPosts(config) ? Deduplicator.shared.onScreenSeen : []
+        vmInner.updateUnreadIds { unreadIDs in
+            for post in posts where post.pendingProofPostID == nil {
+                guard !explicitlyRevealedUnreadIDs.contains(post.id), unreadIDs[post.id] != 0 else { continue }
+                let repostedID = post.isRepost ? post.firstQuoteId.map { String($0.prefix(8)) } : nil
+                if seenIDs.contains(post.shortId) || repostedID.map(seenIDs.contains) == true {
+                    unreadIDs[post.id] = 0
+                } else if unreadIDs[post.id] == nil {
+                    unreadIDs[post.id] = 1 + post.parentPosts.count
+                }
+            }
+        }
+    }
+
+    @MainActor
     public func putOnScreen(_ addedPosts: [NRPost], config: NXColumnConfig, insertAtEnd: Bool = false, revealAtTop: Bool = false, revealAsUnread: Bool = false, completion: (() -> Void)? = nil) {
 
         // A deferred insert can run after Undo removed the temporary post.
@@ -5540,16 +5558,14 @@ extension NXColumnViewModel {
                     addedAndExistingPosts
                 }
                 
-                // Update unread count. Held posts were counted when they arrived.
-                if !revealAsUnread {
-                    vmInner.updateUnreadIds { unreadIds in
-                        for post in postsToPrepend where post.pendingProofPostID == nil {
-                            if unreadIds[post.id] == nil {
-                                unreadIds[post.id] = 1 + post.parentPosts.count
-                            }
-                        }
-                    }
+                // Seen state can change while the background fetch is running or while
+                // the anchored insertion waits for scrolling to finish.
+                let recheckIncomingUnread: (() -> Void)? = if !revealAtTop && !revealAsUnread {
+                    { [weak self] in self?.updateIncomingUnreadCounts(for: postsToPrepend, config: config) }
+                } else {
+                    nil
                 }
+                recheckIncomingUnread?()
 
                 if revealAsUnread {
                     // Keep the reading row below the restored unread posts, even
@@ -5614,7 +5630,7 @@ extension NXColumnViewModel {
 
                     if SettingsStore.shared.autoScroll {
                         // withAnimation intentionally lets a stationary feed move to the newest post.
-                        setPosts(addedAndExistingPostsTruncated)
+                        setPosts(addedAndExistingPostsTruncated, beforePublishing: recheckIncomingUnread)
 #if DEBUG
                         recordFeedAction(
                             "inserted \(postsToPrepend.count) newer at top · \(existingPosts.count)→\(addedAndExistingPostsTruncated.count) · auto-scroll · \(feedActionDebugViewport())"
@@ -5634,7 +5650,8 @@ extension NXColumnViewModel {
                             vmInner.rememberFeedAnchor?(previousFirstPostId)
                         }
                         vmInner.holdUnreadAboveReadingPost = true
-                        setPosts(addedAndExistingPostsTruncated, animated: false, forcePin: true)
+                        setPosts(addedAndExistingPostsTruncated, animated: false, forcePin: true,
+                                 beforePublishing: recheckIncomingUnread)
                     }
                 }
                 else {
@@ -5648,7 +5665,7 @@ extension NXColumnViewModel {
                         vmInner.rememberFeedAnchor?(anchorID)
                     }
                     vmInner.holdUnreadAboveReadingPost = true
-                    setPosts(addedAndExistingPostsTruncated)
+                    setPosts(addedAndExistingPostsTruncated, beforePublishing: recheckIncomingUnread)
 #if DEBUG
                     recordFeedAction(
                         "inserted \(postsToPrepend.count) newer above the reading row · \(existingPosts.count)→\(addedAndExistingPostsTruncated.count) · \(feedActionDebugViewport())"
