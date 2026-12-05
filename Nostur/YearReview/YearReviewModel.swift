@@ -86,6 +86,7 @@ extension YearReviewPreferences {
         let storedCards = try values.decode([String].self, forKey: .cards)
         var decodedCards = Set(storedCards.compactMap(YearReviewCard.init(rawValue:)))
         if storedCards.contains("writing") { decodedCards.formUnion([.articles, .recipes]) }
+        if storedCards.contains("mostZapValue") { decodedCards.insert(.mostZapped) }
         cards = decodedCards
         hiddenPeople = try values.decode(Set<String>.self, forKey: .hiddenPeople)
         shareFormat = try values.decode(YearReviewShareFormat.self, forKey: .shareFormat)
@@ -1156,7 +1157,7 @@ final class YearReviewModel {
     }
 
     private func loadPostPreviews(report: YearReviewReport, archive: YearReviewArchive) async throws -> [String: YearReviewPostPreview] {
-        let posts = [report.conversation, report.mostReacted, report.mostZapped, report.mostZapValue, report.polls?.mostVoted, report.returningThread?.post, report.newConversations?.post]
+        let posts = [report.conversation, report.mostReacted, report.mostZapped, report.polls?.mostVoted, report.returningThread?.post, report.newConversations?.post]
         let publications = (report.articles?.highlights ?? []) + (report.recipes?.highlights ?? [])
         let ids = Set(posts.compactMap { $0?.id } + publications.map(\.id))
         var events: [YearReviewEvent] = []

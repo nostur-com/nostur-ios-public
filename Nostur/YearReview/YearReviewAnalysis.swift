@@ -302,7 +302,6 @@ struct YearReviewReport: Codable, Equatable, Sendable {
     var longestPostingBreak = 0
     var mostReacted: YearReviewPost? = nil
     var mostZapped: YearReviewPost? = nil
-    var mostZapValue: YearReviewPost? = nil
     var mostInteracted: [YearReviewPerson] = []
     var mostTalked: [YearReviewPerson] = []
     var topReplyGuy: YearReviewPerson? = nil
@@ -570,7 +569,7 @@ enum YearReviewAnalyzer {
             }
         }
         for id in posts.keys { posts[id]!.respondents = replies[id]?.count ?? 0 }
-        func rank(_ values: [YearReviewPerson], by score: (YearReviewPerson) -> Int) -> [YearReviewPerson] {
+        func rank<Score: BinaryInteger>(_ values: [YearReviewPerson], by score: (YearReviewPerson) -> Score) -> [YearReviewPerson] {
             Array(values.filter { score($0) > 0 }.sorted { score($0) == score($1) ? $0.pubkey < $1.pubkey : score($0) > score($1) }.prefix(3))
         }
         func best(_ score: (YearReviewPost) -> Int64) -> YearReviewPost? {
@@ -656,12 +655,12 @@ enum YearReviewAnalyzer {
         let publications = publicationSummaries(index: index, posts: posts, owner: owner, period: period, canonical: canonical)
         return YearReviewReport(period: period, gang: Array(gang.prefix(5)), conversation: best { Int64($0.replies) },
             mentionedBy: mentionedBy, ownPostCount: posts.count, unresolvedParents: unresolved, excludedAuthors: excluded.count,
-            mostActiveDay: mostActiveDay, longestPostingStreak: longestStreak, longestPostingBreak: longestBreak, mostReacted: best { Int64($0.reactions) }, mostZapped: best { Int64($0.zaps) }, mostZapValue: best { $0.millisats },
+            mostActiveDay: mostActiveDay, longestPostingStreak: longestStreak, longestPostingBreak: longestBreak, mostReacted: best { Int64($0.reactions) }, mostZapped: best { $0.millisats },
             mostInteracted: rank(Array(interactions.values)) { $0.interactions },
             mostTalked: rank(all) { $0.sent + $0.received }, topReplyGuy: rank(all) { $0.received }.first,
             supporters: rank(all) { $0.supportCount }, reactedBy: rank(all) { $0.reactions },
-            liked: rank(Array(liked.values)) { $0.reactions }, zappedBy: rank(all) { $0.zaps },
-            zapped: rank(Array(zapped.values)) { $0.zaps }, amplifiedBy: rank(all) { $0.reposts + $0.quotes },
+            liked: rank(Array(liked.values)) { $0.reactions }, zappedBy: rank(all) { $0.millisats },
+            zapped: rank(Array(zapped.values)) { $0.millisats }, amplifiedBy: rank(all) { $0.reposts + $0.quotes },
             unverifiedZaps: unverifiedZaps, anonymousZaps: anonymousZaps, polls: pollActivity,
             returningThread: returningThread, newConversations: newConversations, articles: publications.articles, recipes: publications.recipes)
     }

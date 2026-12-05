@@ -10436,28 +10436,6 @@
         }
       }
     },
-    "Biggest lightning moment" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gran momento Lightning"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Momen Lightning terbesar"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grootste lightningmoment"
-          }
-        }
-      }
-    },
     "Bio" : {
       "comment" : "Label for entering a bio about yourself on Edit Profile screen",
       "localizations" : {
@@ -29765,19 +29743,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Publicación con más zaps"
+            "value" : "Publicación que recibió más sats"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Postingan dengan zap terbanyak"
+            "value" : "Postingan yang menerima sats terbanyak"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bericht met de meeste zaps"
+            "value" : "Bericht met de meeste sats"
           }
         }
       }
@@ -30116,28 +30094,6 @@
         }
       }
     },
-    "My biggest lightning moment" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mi gran momento Lightning"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Momen Lightning terbesar saya"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mijn grootste lightningmoment"
-          }
-        }
-      }
-    },
     "My closest connections" : {
       "localizations" : {
         "es" : {
@@ -30187,19 +30143,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mi publicación con más zaps"
+            "value" : "Mi publicación que recibió más sats"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Postingan saya dengan zap terbanyak"
+            "value" : "Postingan saya yang menerima sats terbanyak"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mijn bericht met de meeste zaps"
+            "value" : "Mijn bericht met de meeste sats"
           }
         }
       }
@@ -52607,13 +52563,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quienes más zaps recibieron"
+            "value" : "Quienes más sats recibieron"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Penerima zap terbanyak"
+            "value" : "Penerima sats terbanyak"
           }
         },
         "nl" : {
@@ -52629,13 +52585,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quienes más zaps enviaron"
+            "value" : "Quienes más sats enviaron"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pengirim zap terbanyak"
+            "value" : "Pengirim sats terbanyak"
           }
         },
         "nl" : {
@@ -56160,63 +56116,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A quién envié más zaps"
+            "value" : "A quién envié más sats"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Penerima zap terbanyak dari saya"
+            "value" : "Penerima sats terbanyak dari saya"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie ik de meeste zaps stuurde"
-          }
-        }
-      }
-    },
-    "Who sent me the most zaps?" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Quién me envió más zaps?"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Siapa yang mengirim zap terbanyak kepada saya?"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie stuurde me de meeste zaps?"
-          }
-        }
-      }
-    },
-    "Who sent you the most zaps?" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Quién te envió más zaps?"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Siapa yang mengirim zap terbanyak kepadamu?"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie stuurde je de meeste zaps?"
+            "value" : "Wie ik de meeste sats zapte"
           }
         }
       }
@@ -56314,19 +56226,63 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A quién enviaste más zaps"
+            "value" : "A quién enviaste más sats"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Penerima zap terbanyak dari kamu"
+            "value" : "Penerima sats terbanyak dari kamu"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie je de meeste zaps stuurde"
+            "value" : "Wie je de meeste sats zapte"
+          }
+        }
+      }
+    },
+    "Who zapped me the most?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quién me envió más sats?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siapa yang mengirimiku sats paling banyak?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie zapte mij het meest?"
+          }
+        }
+      }
+    },
+    "Who zapped you the most?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quién te envió más sats?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siapa yang mengirimimu sats paling banyak?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie zapte jou het meest?"
           }
         }
       }
@@ -57270,28 +57226,6 @@
         }
       }
     },
-    "Your biggest lightning moment" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu gran momento Lightning"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Momen Lightning terbesar kamu"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je grootste lightningmoment"
-          }
-        }
-      }
-    },
     "Your choice" : {
       "localizations" : {
         "es" : {
@@ -57587,19 +57521,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu publicación con más zaps"
+            "value" : "Tu publicación que recibió más sats"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Postingan kamu dengan zap terbanyak"
+            "value" : "Postingan kamu yang menerima sats terbanyak"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je bericht met de meeste zaps"
+            "value" : "Je bericht met de meeste sats"
           }
         }
       }

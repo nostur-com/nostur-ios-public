@@ -82,7 +82,7 @@ struct YearReviewReportCoverage: Codable, Equatable, Sendable {
 
 struct YearReviewSavedReport: Codable, Sendable {
     // Increment when the analysis or saved preview format changes.
-    static let currentVersion = 4 // Rebuild snapshots that predate broader conversation coverage.
+    static let currentVersion = 5 // Rebuild snapshots that ranked zaps by count.
     let version: Int
     let owner: String
     let revision: YearReviewReportRevision

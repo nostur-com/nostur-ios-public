@@ -256,7 +256,7 @@ enum YearReviewVoice: Equatable {
 }
 
 enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
-    case gang, activeDay, polls, articles, recipes, conversation, mostReacted, mostZapped, mostZapValue, supporters, mentions
+    case gang, activeDay, polls, articles, recipes, conversation, mostReacted, mostZapped, supporters, mentions
     case mostInteracted, mostTalked, replyGuy, reactedBy, liked, zappedBy, zapped, amplifiedBy
     case returningThread, newConversations
     static let defaultSelection: Set<Self> = Set(allCases)
@@ -284,7 +284,6 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
         case .conversation: "Conversation starter"
         case .mostReacted: "Most-loved post"
         case .mostZapped: "Most-zapped post"
-        case .mostZapValue: "Biggest lightning moment"
         case .supporters: "Top supporters"
         case .mentions: "Frequent mentions"
         case .mostInteracted: "Closest connections"
@@ -322,7 +321,6 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
             case .conversation: return "You got people talking"
             case .mostReacted: return "Your most-loved post"
             case .mostZapped: return "Your most-zapped post"
-            case .mostZapValue: return "Your biggest lightning moment"
             case .supporters: return "Your supporters"
             case .mentions: return "Who can't stop talking about you?"
             case .mostInteracted: return "Your closest connections"
@@ -330,7 +328,7 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
             case .replyGuy: return "Your regular in the replies"
             case .reactedBy: return "Your biggest fans"
             case .liked: return "You couldn't help reacting"
-            case .zappedBy: return "Who sent you the most zaps?"
+            case .zappedBy: return "Who zapped you the most?"
             case .zapped: return "Who you zapped the most"
             case .amplifiedBy: return "Who spread your words?"
             case .returningThread, .newConversations: return title
@@ -345,7 +343,6 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
             case .conversation: return "I got people talking"
             case .mostReacted: return "My most-loved post"
             case .mostZapped: return "My most-zapped post"
-            case .mostZapValue: return "My biggest lightning moment"
             case .supporters: return "My supporters"
             case .mentions: return "Who can't stop talking about me?"
             case .mostInteracted: return "My closest connections"
@@ -353,7 +350,7 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
             case .replyGuy: return "My regular in the replies"
             case .reactedBy: return "My biggest fans"
             case .liked: return "I couldn't help reacting"
-            case .zappedBy: return "Who sent me the most zaps?"
+            case .zappedBy: return "Who zapped me the most?"
             case .zapped: return "Who I zapped the most"
             case .amplifiedBy: return "Who spread my words?"
             case .returningThread, .newConversations: return title
@@ -370,7 +367,7 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
         case .recipes: "fork.knife"
         case .conversation, .mostTalked, .replyGuy: "bubble.left.and.bubble.right.fill"
         case .mostReacted, .reactedBy, .liked: "heart.fill"
-        case .mostZapped, .mostZapValue, .zappedBy, .zapped: "bolt.fill"
+        case .mostZapped, .zappedBy, .zapped: "bolt.fill"
         case .supporters: "hands.clap.fill"
         case .mentions: "at"
         case .amplifiedBy: "arrow.2.squarepath"
@@ -398,7 +395,6 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
         case .conversation: report.conversation
         case .mostReacted: report.mostReacted
         case .mostZapped: report.mostZapped
-        case .mostZapValue: report.mostZapValue
         default: nil
         }
     }
@@ -1855,8 +1851,7 @@ private struct YearReviewPersonRow: View {
             ].compactMap { $0 }.joined(separator: " · "))
         case .reactedBy, .liked: Text("\(person.reactions) posts reacted to")
         case .zappedBy, .zapped:
-            if person.millisats >= 1000 { Text("\(person.zaps) zaps · \((person.millisats / 1000).formatted()) sats") }
-            else { Text("\(person.zaps) zaps") }
+            YearReviewZapTotal(millisats: person.millisats)
         case .amplifiedBy:
             Text(verbatim: [
                 person.reposts > 0 ? String(localized: "\(person.reposts) reposts", locale: locale) : nil,
@@ -2536,12 +2531,22 @@ private struct YearReviewPostMetric: View {
             switch card {
             case .conversation: Text("\(post.replies) replies · \(post.respondents) people")
             case .mostReacted: Text("\(post.reactions) reactions")
-            case .mostZapped: Text("\(post.zaps) zaps")
-            case .mostZapValue: Text("\((post.millisats / 1000).formatted()) sats · \(post.zaps) zaps")
+            case .mostZapped: YearReviewZapTotal(millisats: post.millisats)
             case .polls: Text("\(voters) voters")
             default: EmptyView()
             }
         }
+    }
+}
+
+private struct YearReviewZapTotal: View {
+    @Environment(\.locale) private var locale
+    let millisats: Int64
+
+    var body: some View {
+        let sats = Decimal(millisats) / 1000
+        let formatted = sats.formatted(.number.precision(.fractionLength(0...3)).locale(locale))
+        Text("\(formatted) sats")
     }
 }
 

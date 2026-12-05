@@ -505,6 +505,14 @@ final class YearReviewTests: XCTestCase {
         XCTAssertEqual(preferences.selectedCards, [.activeDay, .articles, .recipes])
     }
 
+    func testZapValuePreferenceMigratesToMostZappedCard() throws {
+        let data = Data("""
+        {"cardSelectionVersion":6,"cards":["mostZapValue","activeDay"],"hiddenPeople":[],"shareFormat":"report","selectedRelays":[],"relays":[]}
+        """.utf8)
+        let preferences = try JSONDecoder().decode(YearReviewPreferences.self, from: data)
+        XCTAssertEqual(preferences.selectedCards, [.activeDay, .mostZapped])
+    }
+
     func testNewPollCardDefaultsPreserveExistingHiddenCards() {
         var preferences = YearReviewPreferences(cards: [.activeDay], hiddenPeople: [], shareFormat: .report, selectedRelays: [], relays: [])
         preferences.cardSelectionVersion = 2
@@ -1399,7 +1407,7 @@ final class YearReviewTests: XCTestCase {
         let result = YearReviewAnalyzer.analyze(events: [post, receipt, duplicate], owner: recipient.publicKeyHex,
             period: period, trusted: [], blocked: [], zapperKeys: keys)
         XCTAssertEqual(result.mostZapped?.zaps, 1)
-        XCTAssertEqual(result.mostZapValue?.millisats, 21000)
+        XCTAssertEqual(result.mostZapped?.millisats, 21000)
         XCTAssertEqual(result.zappedBy.first?.pubkey, payer.publicKeyHex)
         XCTAssertEqual(result.supporters.first?.zaps, 1)
         let blocked = YearReviewAnalyzer.analyze(events: [post, receipt], owner: recipient.publicKeyHex,
@@ -1409,6 +1417,45 @@ final class YearReviewTests: XCTestCase {
         let outgoing = YearReviewAnalyzer.analyze(events: [post, receipt], owner: payer.publicKeyHex,
             period: period, trusted: [], blocked: [], zapperKeys: keys)
         XCTAssertEqual(outgoing.zapped.first?.pubkey, recipient.publicKeyHex)
+    }
+
+    func testZapHighlightsRankByTotalValueRatherThanCountOrLargestPayment() throws {
+        let account = try Keys.newKeys()
+        let provider = try Keys.newKeys()
+        let peers = try (0..<3).map { _ in try Keys.newKeys() }
+        let posts = try (0..<3).map { try signedEvent(content: "Post \($0)", keys: account) }
+        let payments: [[Int64]] = [[5_000, 5_000, 5_000], [10_000, 10_000], [18_000]]
+        var events = posts
+        var payment: UInt8 = 0
+
+        func receipt(from sender: Keys, to recipient: Keys, target: String?, millisats: Int64) throws -> YearReviewEvent {
+            payment += 1
+            let targetTags = target.map { [["e", $0]] } ?? []
+            let tags = [["p", recipient.publicKeyHex]] + targetTags
+            let request = try signedEvent(kind: 9734, keys: sender, tags: tags + [["amount", String(millisats)]])
+            let description = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+            let bolt = invoice(description: description, millisats: millisats, payment: payment)
+            return try signedEvent(kind: 9735, keys: provider,
+                tags: tags + [["description", description], ["bolt11", bolt]])
+        }
+
+        for index in peers.indices {
+            for millisats in payments[index] {
+                events.append(try receipt(from: peers[index], to: account, target: posts[index].id, millisats: millisats))
+                events.append(try receipt(from: account, to: peers[index], target: nil, millisats: millisats))
+            }
+        }
+
+        let signers = Dictionary(uniqueKeysWithValues: (peers + [account]).map { ($0.publicKeyHex, Set([provider.publicKeyHex])) })
+        let report = YearReviewAnalyzer.analyze(events: events, owner: account.publicKeyHex,
+            period: period, trusted: [], blocked: [], zapperKeys: signers)
+        let expected = [1, 2, 0].map { peers[$0].publicKeyHex }
+        XCTAssertEqual(report.zappedBy.map(\.pubkey), expected)
+        XCTAssertEqual(report.zapped.map(\.pubkey), expected)
+        XCTAssertEqual(report.zappedBy.map(\.millisats), [20_000, 18_000, 15_000])
+        XCTAssertEqual(report.zapped.map(\.millisats), [20_000, 18_000, 15_000])
+        XCTAssertEqual(report.mostZapped?.id, posts[1].id)
+        XCTAssertEqual(report.mostZapped?.millisats, 20_000)
     }
 
     func testAnonymousZapsContributeToPostsWithoutIdentifyingPayerAndRejectForgedRequest() throws {
