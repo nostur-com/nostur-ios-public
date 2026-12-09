@@ -299,11 +299,10 @@ class DMsVM: ObservableObject, Equatable, Hashable {
         self.fetchDMrelays()
         self.loadDMStates()
         self.loadConversations()
-        // do 3 month scan if we have no messages (probably first time)
-        // longer 36 month scan is in settings
+        // Keep the existing initial scan if we have no messages (probably first time).
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             if (self.conversationRows.count == 0 && self.requestRows.count == 0) {
-                self.rescanForMissingDMs(3)
+                self.rescanForMissingDMs(months: 4)
             }
         }
         ready = true
@@ -795,16 +794,18 @@ class DMsVM: ObservableObject, Equatable, Hashable {
         self.reloadConversations()
     }
 
-    @Published var scanningMonthsAgo: Int = 0
+    @Published private(set) var isRescanning = false
 
-    public func rescanForMissingDMs(_ monthsAgo: Int) {
-        guard scanningMonthsAgo == 0 else { return }
+    @MainActor
+    public func rescanForMissingDMs(months: Int) {
+        guard months > 0, !isRescanning else { return }
+        isRescanning = true
 
-        for i in 0...monthsAgo {
-            let ago = monthsAgoRange(monthsAgo - i)
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(3 * i)) { [weak self] in
+        let scanDate = Date()
+        for (index, monthsAgo) in (0..<months).reversed().enumerated() {
+            let ago = monthsAgoRange(monthsAgo, endingAt: scanDate)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(3 * index)) { [weak self] in
                 guard let self else { return }
-                self.scanningMonthsAgo = i+1 == (monthsAgo + 1) ? 0 : i+1
 
                 if let message = CM(
                     type: .REQ,
@@ -818,7 +819,7 @@ class DMsVM: ObservableObject, Equatable, Hashable {
                     req(message)
                 }
 
-                if i == monthsAgo {
+                if monthsAgo == 0 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
                         guard let self else { return }
 #if DEBUG
@@ -828,16 +829,17 @@ class DMsVM: ObservableObject, Equatable, Hashable {
                         try? viewContext().save()
 
                         self.loadConversations(fullReload: true)
+                        self.isRescanning = false
                     }
                 }
             }
         }
     }
 
-    private func monthsAgoRange(_ months:Int) -> (since: Int, until: Int) {
+    private func monthsAgoRange(_ months: Int, endingAt date: Date) -> (since: Int, until: Int) {
         return (
-            since: NTimestamp(date: Date().addingTimeInterval(Double(months + 1) * -2_592_000)).timestamp,
-            until: NTimestamp(date: Date().addingTimeInterval(Double(months) * -2_592_000)).timestamp
+            since: NTimestamp(date: date.addingTimeInterval(Double(months + 1) * -2_592_000)).timestamp,
+            until: NTimestamp(date: date.addingTimeInterval(Double(months) * -2_592_000)).timestamp
         )
     }
 

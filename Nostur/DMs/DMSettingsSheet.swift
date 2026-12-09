@@ -25,10 +25,14 @@ struct DMSettingsSheet: View {
             Section {
                 HStack {
                     Text("Missing messages?")
-                    Button("Rescan") {
-                        vm.rescanForMissingDMs(36)
-                        dismiss()
+                    Menu("Rescan") {
+                        Button("Past month") { rescan(months: 1) }
+                        Button("Past 3 months") { rescan(months: 3) }
+                        Button("Past year") { rescan(months: 12) }
+                        // Preserve the original extended scan's full set of windows.
+                        Button("Past 3 years") { rescan(months: 37) }
                     }
+                    .disabled(vm.isRescanning)
                 }
                 .hCentered()
             }
@@ -86,6 +90,11 @@ struct DMSettingsSheet: View {
                 }
             }
         }
+    }
+
+    private func rescan(months: Int) {
+        vm.rescanForMissingDMs(months: months)
+        dismiss()
     }
     
     @State private var didLoad = false

@@ -42,9 +42,8 @@ struct DMsInnerList: View {
                 
                 self.updateNotice
                 
-                if vm.scanningMonthsAgo != 0 {
-                    Text("Scanning relays for messages \(vm.scanningMonthsAgo)/36 months ago...")
-                        .italic()
+                if vm.isRescanning {
+                    ProgressView("Looking for missing messages…")
                         .hCentered()
                 }
                 
