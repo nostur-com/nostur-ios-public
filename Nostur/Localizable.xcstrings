@@ -13205,6 +13205,29 @@
         }
       }
     },
+    "Cleans links when you paste them into posts or chats." : {
+      "comment" : "Explains when the link tracking setting applies",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina el rastreo de los enlaces que pegas en publicaciones o chats."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menghapus pelacakan dari tautan yang Anda tempel di postingan atau obrolan."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwijdert tracking uit links die je in berichten of chats plakt."
+          }
+        }
+      }
+    },
     "Clear" : {
       "comment" : "Button to clear cache",
       "localizations" : {
@@ -41947,6 +41970,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deze relay verwijderen: %@?"
+          }
+        }
+      }
+    },
+    "Remove tracking from links" : {
+      "comment" : "Toggle for removing tracking parameters from pasted links",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar el rastreo de los enlaces"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hapus pelacakan dari tautan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tracking uit links verwijderen"
           }
         }
       }
