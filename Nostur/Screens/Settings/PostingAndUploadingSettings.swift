@@ -14,6 +14,7 @@ struct PostingAndUploadingSettings: View {
     
     @AppStorage("nip96_api_url") private var nip96ApiUrl = ""
     @AppStorage("media_upload_service") private var mediaUploadService = ""
+    @AppStorage(PastedLinkCleaner.settingKey) private var removeTrackingFromLinks = PastedLinkCleaner.enabledByDefault
     
     @State private var blossomConfiguratorShown = false
     @State private var proofOfWorkShown = false
@@ -50,8 +51,15 @@ struct PostingAndUploadingSettings: View {
                 }
             }
             
-            Section(header: Text("Posting", comment:"Setting heading on settings screen")) {
+            Section {
                 PostingToggle()
+                Toggle(isOn: $removeTrackingFromLinks) {
+                    Text("Remove tracking from links", comment: "Toggle for removing tracking parameters from pasted links")
+                }
+            } header: {
+                Text("Posting", comment: "Setting heading on settings screen")
+            } footer: {
+                Text("Cleans links when you paste them into posts or chats.", comment: "Explains when the link tracking setting applies")
             }
 
             Section {

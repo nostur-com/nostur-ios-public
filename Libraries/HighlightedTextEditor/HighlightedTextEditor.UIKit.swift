@@ -330,6 +330,7 @@ public struct HighlightedTextEditor: UIViewRepresentable, HighlightingTextEditor
         textView.isScrollEnabled = true
         textView.backgroundColor = UIColor.clear
         textView.delegate = context.coordinator
+        textView.pasteDelegate = PastedLinkDelegate.shared
         textView.onBeginComposition = { [weak coordinator = context.coordinator] in
             coordinator?.parent.onBeginComposition?()
         }

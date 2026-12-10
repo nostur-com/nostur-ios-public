@@ -167,6 +167,7 @@ struct MentionHighlightingTextView: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let textView = MediaPasteTextView()
         textView.delegate = context.coordinator
+        textView.pasteDelegate = PastedLinkDelegate.shared
         textView.setContentHuggingPriority(.defaultLow, for: .horizontal)
         textView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textView.onWidthChange = { [weak coordinator = context.coordinator] textView in
