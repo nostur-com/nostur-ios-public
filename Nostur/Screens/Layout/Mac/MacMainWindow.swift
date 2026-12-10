@@ -37,7 +37,7 @@ struct MacMainWindow: View {
                     ProColumnOrder {
                         // Main list (following/notifications/bookmarks)
                         TabView(selection: $vm.selectedTab) {
-                                PhoneViewIsh()
+                                PhoneViewIsh(isSelected: vm.selectedTab == "Main")
                                     .environmentObject(VideoPostPlaybackCoordinator())
                                     .environment(\.horizontalSizeClass, .compact)
                                     .environment(\.availableWidth, columnWidth)

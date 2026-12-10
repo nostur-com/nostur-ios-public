@@ -157,6 +157,12 @@ final class NXFeedLayoutStabilizer: ObservableObject {
     private var collapsedLayoutAnchor: NXFeedPark.Post?
     private var layoutCollapseRecoveryTask: Task<Void, Never>?
     private var isSuspended = false
+    private weak var suspendedScrollView: UIScrollView?
+    private var viewportRestoreGeneration: Int?
+
+    var isRestoringSuspendedViewport: Bool {
+        viewportRestoreGeneration == anchorGeneration && settleTask != nil
+    }
     private var parked: NXFeedPark.Post?
     /// Last live top-edge sample, retained for an unexpected idle layout collapse.
     private var lastLive: NXFeedPark.Post?
@@ -230,12 +236,14 @@ final class NXFeedLayoutStabilizer: ObservableObject {
             observeScrollGeometry(of: scrollView)
         }
         guard replaced, !isSuspended, let parked else { return }
+        let wasRestoring = isRestoringSuspendedViewport
 #if DEBUG
         onDebugAction?(
             "VIEW attach restore · \(shortID(parked.id)) @ \(String(format: "%.1f", parked.visibleTopOffset)) · \(viewportDebugSummary())"
         )
 #endif
         startSettling(anchor: (parked.id, parked.visibleTopOffset), extended: true, bringOnScreen: true)
+        if wasRestoring { viewportRestoreGeneration = anchorGeneration }
     }
 
     func updateItemIDs(_ itemIDs: [String], leadingNonPostRowCount: Int? = nil, trailingNonPostRowCount: Int? = nil,
@@ -290,9 +298,12 @@ final class NXFeedLayoutStabilizer: ObservableObject {
     /// Preserve reading position across tab/detail navigation. Row content can finish resolving
     /// while its List is hidden, when UIKit's visible-cell anchoring is not reliable.
     func suspendPositionTracking() {
-        if let scrollView, let live = visibleAnchor(in: scrollView) {
+        guard !isSuspended else { return }
+        if !isRestoringSuspendedViewport, let scrollView, scrollView.window != nil,
+           let live = visibleAnchor(in: scrollView) {
             parked = NXFeedPark.Post(id: live.id, visibleTopOffset: live.visibleTopOffset)
         }
+        suspendedScrollView = scrollView
         suspendedAnchor = parked ?? suspendedAnchor
         isSuspended = true
 #if DEBUG
@@ -309,8 +320,11 @@ final class NXFeedLayoutStabilizer: ObservableObject {
 
     func resumePositionTracking() {
         isSuspended = false
+        let returningFromNavigation = suspendedAnchor != nil
+        let remounted = returningFromNavigation && suspendedScrollView !== scrollView
         let anchor = suspendedAnchor ?? parked
         suspendedAnchor = nil
+        suspendedScrollView = nil
 #if DEBUG
         onDebugAction?(
             "VIEW resume pin · \(anchor.map { "\(shortID($0.id)) @ \(String(format: "%.1f", $0.visibleTopOffset))" } ?? "none") · \(viewportDebugSummary())"
@@ -318,10 +332,10 @@ final class NXFeedLayoutStabilizer: ObservableObject {
 #endif
         guard let anchor else { return }
         parked = anchor
-        // The row is still in this list. scrollToItem would first pin its top
-        // to the screen, then the saved in-row offset would scroll on from
-        // there. That is the jump after detail.
-        startSettling(anchor: (anchor.id, anchor.visibleTopOffset), extended: true, bringOnScreen: false)
+        // A retained List needs only offset correction. A new List may still
+        // be at its initial position and needs to materialize the saved row.
+        startSettling(anchor: (anchor.id, anchor.visibleTopOffset), extended: true, bringOnScreen: remounted)
+        if returningFromNavigation { viewportRestoreGeneration = anchorGeneration }
     }
 
     func beginProgrammaticScroll() {
@@ -1126,7 +1140,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                 } else {
                     result = .unavailable
                 }
-                if shouldBringOnScreen {
+                if shouldBringOnScreen && result != .unavailable {
                     didBringOnScreen = true
                 }
 
@@ -2028,13 +2042,17 @@ struct NXPostsFeed: View {
                 }
             }
             vmInner.rememberFeedAnchor = { [weak layoutStabilizer] postID in
-                layoutStabilizer?.rememberAnchor(id: postID)
+                guard let layoutStabilizer, !layoutStabilizer.isRestoringSuspendedViewport else { return }
+                layoutStabilizer.rememberAnchor(id: postID)
             }
             vmInner.isFeedViewportMovingOrRecently = { [weak layoutStabilizer] in
                 layoutStabilizer?.isViewportMovingOrRecently ?? false
             }
             vmInner.isFeedLayoutUpdating = { [weak layoutStabilizer] in
                 layoutStabilizer?.isLayoutUpdating ?? false
+            }
+            vmInner.isRestoringFeedViewport = { [weak layoutStabilizer] in
+                layoutStabilizer?.isRestoringSuspendedViewport ?? false
             }
             layoutStabilizer.shouldDeferAnchoredUpdates = { [weak vm] in
                 vm?.isApplyingReadRemoval ?? false
@@ -2196,6 +2214,7 @@ struct NXPostsFeed: View {
             vmInner.rememberFeedAnchor = nil
             vmInner.isFeedViewportMovingOrRecently = nil
             vmInner.isFeedLayoutUpdating = nil
+            vmInner.isRestoringFeedViewport = nil
             layoutStabilizer.shouldDeferAnchoredUpdates = nil
             vmInner.cancelPendingFeedSettle = nil
         }
@@ -2720,7 +2739,8 @@ struct NXPostsFeed: View {
     }
 
     private func _updateIsAtTop() {
-        guard !vmInner.isPerformingScroll, !vmInner.isPerformingScrollToFirstUnread,
+        guard vm.isVisible, !vm.isViewPaused, !layoutStabilizer.isRestoringSuspendedViewport,
+              !vmInner.isPerformingScroll, !vmInner.isPerformingScrollToFirstUnread,
               !layoutStabilizer.hasActivePrependCover else { return }
 
         // The ScrollOffset proxy reports 0 when it has no subscription, which looks like

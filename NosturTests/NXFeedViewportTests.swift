@@ -599,7 +599,7 @@ final class NXFeedViewportTests: XCTestCase {
         SettingsStore.shared.appWideSeenTracker = true
         defer { SettingsStore.shared.appWideSeenTracker = wasEnabled }
         let posts = await bg().perform {
-            (1...12).map { index in
+            (1...14).map { index in
                 var event = NEvent(content: "Detail return regression \(index)")
                 event.id = String(format: "%08x", index + 1000) + String(repeating: "0", count: 56)
                 let preview = createPreviewEvent(event)
@@ -613,7 +613,8 @@ final class NXFeedViewportTests: XCTestCase {
         let collection = UICollectionView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), collectionViewLayout: layout)
         collection.contentInsetAdjustmentBehavior = .never
         let source = NXFeedAppendTestSource()
-        source.count = posts.count
+        let displayed = Array(posts.prefix(12))
+        source.count = displayed.count
         collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
         collection.dataSource = source
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -629,33 +630,66 @@ final class NXFeedViewportTests: XCTestCase {
         let vm = NXColumnViewModel()
         vm.isVisible = true
         vm.collectionView = collection
-        vm.viewState = .posts(posts)
+        vm.viewState = .posts(displayed)
         // The visible row contains a read ancestor. Reconciliation must leave
         // that displayed context intact both now and when detail opens.
         let reading = posts[3]
         reading.postOrThreadAttributes.parentPosts = Array(posts.prefix(2))
         vm.vmInner.unreadIds = [reading.id: 3]
         vm.removeUnreadPostsAlreadyMarkedRead([posts[0].shortId])
-        let beforeIDs = posts.map(\.id)
+        let beforeIDs = displayed.map(\.id)
         let beforeParents = reading.postOrThreadAttributes.parentPosts.map(\.id)
         let beforeUnread = vm.vmInner.unreadIds
         let stabilizer = NXFeedLayoutStabilizer()
         stabilizer.attach(to: collection)
         stabilizer.updateItemIDs(beforeIDs)
-        stabilizer.suspendPositionTracking()
+        stabilizer.shouldDeferAnchoredUpdates = { true }
+        var queuedUpdates = 0
+        vm.vmInner.performAnchoredFeedUpdate = { reason, update in
+            queuedUpdates += 1
+            stabilizer.performAnchored(reason: reason) { stabilizer.updateItemIDs(update()) }
+        }
+        let config = NXColumnConfig(id: "detail-tab-return", name: "Following")
+        var completedAppend = false
+        vm.putOnScreen([posts[12]], config: config)
+        vm.putOnScreen([posts[13]], config: config, insertAtEnd: true) { completedAppend = true }
+        XCTAssertEqual(queuedUpdates, 2)
+        XCTAssertFalse(completedAppend)
+        XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), beforeIDs)
         vm.pauseViewUpdates()
+        stabilizer.suspendPositionTracking()
+        XCTAssertTrue(completedAppend)
         XCTAssertTrue(vm.isViewPaused)
         XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), beforeIDs)
         XCTAssertEqual(reading.postOrThreadAttributes.parentPosts.map(\.id), beforeParents)
         XCTAssertEqual(vm.vmInner.unreadIds, beforeUnread)
         // Even a direct seen update while away must preserve the snapshot.
         vm.removeUnreadPostsAlreadyMarkedRead([reading.shortId])
-        stabilizer.updateItemIDs(vm.currentNRPostsOnScreen.map(\.id))
-        collection.contentOffset.y = 1250 // UIKit changed its estimate while hidden.
+        vm.isVisible = false // Bookmarks / Private Notes
+        vm.putOnScreen([posts[12]], config: config)
+        vm.isVisible = true // Home, still showing detail
+
+        // Back can reveal a new UIKit List at offset zero after switching tabs.
+        let replacementLayout = UICollectionViewFlowLayout()
+        replacementLayout.itemSize = layout.itemSize
+        replacementLayout.minimumLineSpacing = layout.minimumLineSpacing
+        let replacement = UICollectionView(frame: collection.frame, collectionViewLayout: replacementLayout)
+        replacement.contentInsetAdjustmentBehavior = .never
+        replacement.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
+        replacement.dataSource = source
+        collection.removeFromSuperview()
+        window.addSubview(replacement)
+        replacement.reloadData()
+        replacement.layoutIfNeeded()
+        XCTAssertEqual(replacement.contentOffset.y, 0, accuracy: 0.5)
+        stabilizer.attach(to: replacement)
+        stabilizer.shouldDeferAnchoredUpdates = nil
         stabilizer.resumePositionTracking()
+        XCTAssertTrue(stabilizer.isRestoringSuspendedViewport)
         try? await Task.sleep(nanoseconds: 550_000_000)
         XCTAssertEqual(stabilizer.liveVisiblePostID(), reading.id)
-        XCTAssertEqual(collection.contentOffset.y, 950, accuracy: 0.5)
+        XCTAssertEqual(replacement.contentOffset.y, 950, accuracy: 0.5)
+        XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), beforeIDs)
         XCTAssertEqual(reading.postOrThreadAttributes.parentPosts.map(\.id), beforeParents)
         stabilizer.suspendPositionTracking()
     }

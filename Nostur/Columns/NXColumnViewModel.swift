@@ -370,6 +370,7 @@ class NXColumnViewModel: ObservableObject {
 
     @MainActor
     private var isFeedActuallyAtTop: Bool {
+        guard !isViewPaused, vmInner.isRestoringFeedViewport?() != true else { return false }
         let scrollView: UIScrollView? = collectionView ?? tableView
         let hasLiveScrollView = scrollView?.window != nil
         return NXFeedViewport.isActuallyAtTop(
@@ -413,6 +414,7 @@ class NXColumnViewModel: ObservableObject {
             let oldPosts = currentNRPostsOnScreen
             let requestedNewCount = posts.count { !oldIDs.contains($0.id) }
             let updateID = UUID()
+            let generation = feedSessionGeneration
             pendingPrependIDs[updateID] = Set(posts.map(\.id)).subtracting(oldIDs)
             performAnchoredFeedUpdate(anchoredUpdateReason) { [weak self] in
                 guard let self else {
@@ -420,6 +422,15 @@ class NXColumnViewModel: ObservableObject {
                     return []
                 }
                 let currentPosts = self.currentNRPostsOnScreen
+                self.pendingPrependIDs[updateID] = nil
+                guard self.feedSessionGeneration == generation, !self.isViewPaused else {
+                    if self.feedSessionGeneration == generation {
+                        self.needsCatchUpOnViewResume = true
+                        self.reconcileUnreadPostIDs()
+                    }
+                    completion?()
+                    return currentPosts.map(\.id)
+                }
                 let desiredIDs = Set(posts.map(\.id))
                 let preservedWhileWaiting = currentPosts.count {
                     !oldIDs.contains($0.id) && !desiredIDs.contains($0.id)
@@ -430,7 +441,6 @@ class NXColumnViewModel: ObservableObject {
                     current: currentPosts,
                     id: \.id
                 )
-                self.pendingPrependIDs[updateID] = nil
                 withTransaction(Transaction(animation: nil)) {
                     beforePublishing?()
                     self.viewState = .posts(rebasedPosts)
@@ -5476,6 +5486,12 @@ extension NXColumnViewModel {
     @MainActor
     public func putOnScreen(_ addedPosts: [NRPost], config: NXColumnConfig, insertAtEnd: Bool = false, revealAtTop: Bool = false, revealAsUnread: Bool = false, completion: (() -> Void)? = nil) {
 
+        if isViewPaused, case .posts = viewState {
+            needsCatchUpOnViewResume = true
+            completion?()
+            return
+        }
+
         // A deferred insert can run after Undo removed the temporary post.
         if addedPosts.count == 1, let pendingID = addedPosts.first?.pendingProofPostID,
            !PostProofOfWorkOutbox.shared.posts.contains(where: { $0.id == pendingID }) {
@@ -5727,12 +5743,17 @@ extension NXColumnViewModel {
 #endif
                 // Do not cancel a restore/prepend already holding the reading row.
                 // The anchor coordinator queues this append until that work finishes.
+                let generation = feedSessionGeneration
                 let applyAppend = { [weak self] () -> [String] in
                     guard let self else {
                         completion?()
                         return []
                     }
                     let currentPosts = self.currentNRPostsOnScreen
+                    guard self.feedSessionGeneration == generation, !self.isViewPaused else {
+                        completion?()
+                        return currentPosts.map(\.id)
+                    }
                     let currentIDs = Set(currentPosts.map(\.id))
                     let actualPostsToAppend = postsToAppend.filter { !currentIDs.contains($0.id) }
                     guard !actualPostsToAppend.isEmpty else {

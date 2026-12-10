@@ -10,6 +10,7 @@ import NavigationBackport
 
 // Copy pasta from MainFeedsScreen, removed "Explore" and other stuff, just keep "Following" feed
 struct PhoneViewIsh: View {
+    let isSelected: Bool
     @ObservedObject private var settings: SettingsStore = .shared
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.availableWidth) private var availableWidth
@@ -48,7 +49,7 @@ struct PhoneViewIsh: View {
                     // FOLLOWING
                     if let followingConfig {
                         AvailableWidthContainer {
-                            NXColumnView(config: followingConfig, isVisible: true)
+                            NXColumnView(config: followingConfig, isVisible: isSelected)
                                 .modifier {
                                     if #available(iOS 26.0, *) {
                                         $0.toolbar {

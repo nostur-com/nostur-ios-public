@@ -315,6 +315,7 @@ class NXColumnViewModelInner {
     public var isFeedViewportMovingOrRecently: (() -> Bool)?
     /// Queued inserts, layout settling, or a viewport cover still own positioning.
     public var isFeedLayoutUpdating: (() -> Bool)?
+    var isRestoringFeedViewport: (() -> Bool)?
     /// Cancels a leftover prepend settle so a bottom append cannot be pinned.
     public var cancelPendingFeedSettle: (() -> Void)?
     
