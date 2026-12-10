@@ -40,9 +40,8 @@ class Deduplicator {
     }
     public var cloudSyncedSeen: Set<String> { cloudSeen }
     public let onScreenSeenInsertedSubject = PassthroughSubject<Set<String>, Never>()
-    /// IDs learned from the CloudKit-backed read state. Columns treat these as
-    /// authoritative after waiting for their viewport to become idle.
-    public let cloudSeenInsertedSubject = PassthroughSubject<Set<String>, Never>()
+    /// Read history changed in the local CloudKit mirror.
+    public let cloudSeenInsertedSubject = PassthroughSubject<Void, Never>()
     static let shared = Deduplicator()
     
     private var _onScreenSeen: Set<String> = []
@@ -128,19 +127,11 @@ class Deduplicator {
     }
 
     @MainActor
-    private func mergeCloudSeenIds(_ seenIds: Set<String>) {
-        // Compare with the last cloud snapshot, not the local seen set. An ID may
-        // already be locally visible in another column; its later CloudKit arrival
-        // still makes it authoritative for removing restored unread rows.
-        let insertedIds = seenIds.subtracting(cloudSeen)
-        guard !insertedIds.isEmpty else { return }
-
-        cloudSeen.formUnion(insertedIds)
-        _onScreenSeen.formUnion(insertedIds)
-        cloudSeenInsertedSubject.send(insertedIds)
-#if DEBUG
-        L.og.debug("Merged \(insertedIds.count) remotely synced seen IDs -[LOG]-")
-#endif
+    private func mergeCloudSeenIds(_ snapshot: Set<String>) {
+        let added = snapshot.subtracting(cloudSeen)
+        guard !added.isEmpty else { return }
+        cloudSeen.formUnion(added)
+        cloudSeenInsertedSubject.send()
     }
 
     private static func fetchCloudSeenIds(context: NSManagedObjectContext) async -> Set<String> {
@@ -152,26 +143,16 @@ class Deduplicator {
 
             do {
                 let rows = try context.fetch(request)
-                return Set(
-                    rows.compactMap { $0["lastRead_"] as? String }
-                        .flatMap { $0.split(separator: " ").map(String.init) }
-                )
-            }
-            catch {
+                return Set(rows.compactMap { $0["lastRead_"] as? String }
+                    .flatMap { $0.split(separator: " ").map(String.init) })
+            } catch {
                 L.og.error("Could not refresh remotely synced seen IDs: \(error.localizedDescription)")
                 return []
             }
         }
     }
-    
+
     private func preloadLastReadFromCloudFeeds() {
-        // Fetch all pinned CloudFeed, union all .lastRead, store in onScreenSeen
-        let feeds = CloudFeed.fetchAll(context: viewContext())
-        let seenIds = Set(feeds.flatMap { $0.lastRead })
-        cloudSeen = seenIds
-        self.onScreenSeen = seenIds
-#if DEBUG
-        L.og.debug("Preloaded onScreenSeen with \(self.onScreenSeen.count) entries -[LOG]-")
-#endif
+        cloudSeen = Set(CloudFeed.fetchAll(context: viewContext()).flatMap(\.lastRead))
     }
 }

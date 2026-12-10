@@ -3,6 +3,7 @@
 //  NosturTests
 //
 
+import Combine
 import XCTest
 import UIKit
 @testable import Nostur
@@ -23,6 +24,62 @@ private actor NXFeedTestGate {
 }
 
 final class NXFeedViewportTests: XCTestCase {
+
+    @MainActor
+    func testUnreadBadgeOnlyPublishesCountChanges() {
+        let vm = NXColumnViewModelInner()
+        let state = vm.unreadState
+        var counts: [Int] = []
+        let observation = state.$unreadCount.sink { counts.append($0) }
+        defer { observation.cancel() }
+
+        vm.unreadIds = ["first": 1, "second": 1]
+        state.replaceSyncedReadIDs(["first"])
+        state.replaceSyncedReadIDs(["second"])
+
+        XCTAssertEqual(counts, [0, 2, 1])
+        XCTAssertTrue(state.isUnreadTarget("first"))
+        XCTAssertFalse(state.isUnreadTarget("second"))
+    }
+
+    @MainActor
+    func testSyncedReadsSkipRestoredRowsWithoutChangingTheFeed() async {
+        let posts = await bg().perform {
+            (0..<3).map { index in
+                var event = NEvent(content: "Read sync restore \(index)")
+                event.id = String(format: "%08x", 19600 + index) + String(repeating: "0", count: 56)
+                let preview = createPreviewEvent(event)
+                defer { bg().delete(preview) }
+                return NRPost(event: preview, withFooter: false, withParents: false)
+            }
+        }
+        let vm = NXColumnViewModel()
+        let state = vm.vmInner.unreadState
+        vm.viewState = .posts(posts)
+        vm.vmInner.readingPostID = posts[2].id
+        vm.vmInner.unreadIds = [posts[0].id: 1, posts[1].id: 1]
+
+        state.replaceSyncedReadPrefixes([posts[1].shortId])
+        XCTAssertEqual(state.unreadCount, 1)
+        XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 2, postCount: posts.count) {
+            state.isUnreadTarget(posts[$0].id)
+        }, 0)
+        state.replaceSyncedReadIDs([posts[0].id])
+        XCTAssertEqual(state.unreadCount, 0)
+        XCTAssertNil(NXUnreadNavigation.previousUnreadIndex(from: 2, postCount: posts.count) {
+            state.isUnreadTarget(posts[$0].id)
+        })
+        XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), posts.map(\.id))
+        XCTAssertEqual(vm.vmInner.readingPostID, posts[2].id)
+        XCTAssertEqual(vm.vmInner.unreadIds, [posts[0].id: 1, posts[1].id: 1])
+
+        // A later restore can rebuild raw unread state from the saved anchor.
+        vm.vmInner.unreadIds = [:]
+        vm.vmInner.unreadIds = [posts[1].id: 1]
+        XCTAssertFalse(state.isUnreadTarget(posts[1].id))
+        state.replaceSyncedReadPrefixes([])
+        XCTAssertTrue(state.isUnreadTarget(posts[1].id))
+    }
 
 #if DEBUG
     @MainActor
@@ -1538,7 +1595,7 @@ final class NXFeedViewportTests: XCTestCase {
                 debounceNanoseconds: 50_000_000,
                 load: {
                     loadCount += 1
-                    return ["id-\(index)"]
+                    return Set(["id-\(index)"])
                 },
                 apply: { appliedIds = $0 }
             )

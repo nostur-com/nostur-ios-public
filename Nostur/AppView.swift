@@ -38,6 +38,9 @@ struct AppView: View {
                     .onAppear {
                         ImageDecoderRegistry.shared.register(ImageDecoders.Video.init)
                         NotificationsViewModel.shared.load(loggedInAccount.pubkey)
+                        if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
+                            FeedReadHistory.shared.refresh()
+                        }
                     }
                     .onChange(of: scenePhase) { newScenePhase in
                         handleNewScenePhase(newScenePhase)
@@ -108,6 +111,9 @@ extension AppView {
     private func handleNewScenePhase(_ newScenePhase: ScenePhase) {
         switch newScenePhase {
         case .active:
+            if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
+                FeedReadHistory.shared.refresh()
+            }
             // Prevent auto-lock while playing
             UIApplication.shared.isIdleTimerDisabled = AnyPlayerModel.shared.isPlaying
             NewPostNotifier.shared.reload()
@@ -144,6 +150,9 @@ extension AppView {
             
             
         case .background:
+            if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
+                FeedReadHistory.shared.flush()
+            }
             AppState.shared.appIsInBackground = true
             AppState.shared.lastBackgroundedAt = Date()
             FeedsCoordinator.shared.saveFeedStates()

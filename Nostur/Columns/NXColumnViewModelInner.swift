@@ -8,30 +8,104 @@
 import SwiftUI
 import Combine
 
-private struct NXColumnUnreadSnapshot: Equatable {
+private struct NXColumnUnreadSnapshot {
     var ids: [String: Int] = [:]
-    var count: Int = 0
+    var countsForNavigation: [String: Int] = [:]
+    var rawCount: Int = 0
 }
 
 /// Isolated from `NXColumnViewModelInner` so unread bookkeeping does not
-/// invalidate the entire feed. A mutation publishes one coherent snapshot.
+/// invalidate the entire feed. Only a change to the badge count is published.
 final class NXColumnUnreadState: ObservableObject {
-    @Published private var snapshot = NXColumnUnreadSnapshot()
+    @Published private(set) var unreadCount = 0
+    private var snapshot = NXColumnUnreadSnapshot()
+    private var syncedReadPrefixes: Set<String> = []
+    private var syncedReadIDs: Set<String> = []
+    private var repostIDs: [String: String] = [:]
+    private var parentIDs: [String: [String]] = [:]
+#if DEBUG
+    private var debugReadIDs: Set<String> = []
+
+    func addDebugSyncedReadIDs(_ ids: Set<String>) {
+        debugReadIDs.formUnion(ids)
+        publish(snapshot.ids)
+    }
+
+    func clearDebugSyncedReadIDs() {
+        debugReadIDs.removeAll()
+        publish(snapshot.ids)
+    }
+#endif
 
     var unreadIds: [String: Int] {
         snapshot.ids
     }
 
-    var unreadCount: Int {
-        snapshot.count
+    var rawUnreadCount: Int { snapshot.rawCount }
+
+    func isUnreadTarget(_ id: String) -> Bool {
+        snapshot.countsForNavigation[id, default: 0] > 0
+    }
+
+    func replaceSyncedReadPrefixes(_ prefixes: Set<String>) {
+        replaceSyncedReadHistory(ids: syncedReadIDs, prefixes: prefixes)
+    }
+
+    func replaceSyncedReadIDs(_ ids: Set<String>) {
+        replaceSyncedReadHistory(ids: ids, prefixes: syncedReadPrefixes)
+    }
+
+    func replaceSyncedReadHistory(ids: Set<String>, prefixes: Set<String>) {
+        guard ids != syncedReadIDs || prefixes != syncedReadPrefixes else { return }
+        syncedReadIDs = ids
+        syncedReadPrefixes = prefixes
+        publish(snapshot.ids)
+    }
+
+    func replacePostReferences(for posts: [NRPost]) {
+        var reposts: [String: String] = [:]
+        var parents: [String: [String]] = [:]
+        for post in posts {
+            if post.isRepost { reposts[post.id] = post.firstQuoteId }
+            let context = post.postOrThreadAttributes.parentPosts
+            if !context.isEmpty { parents[post.id] = context.map(\.id) }
+        }
+        guard reposts != repostIDs || parents != parentIDs else { return }
+        repostIDs = reposts
+        parentIDs = parents
+        publish(snapshot.ids)
     }
 
     fileprivate func replaceUnreadIds(_ unreadIds: [String: Int]) {
         guard unreadIds != snapshot.ids else { return }
+        publish(unreadIds)
+    }
+
+    private func publish(_ unreadIds: [String: Int]) {
+        var exactIDs = syncedReadIDs
+#if DEBUG
+        exactIDs.formUnion(debugReadIDs)
+#endif
+        func isKnownRead(_ id: String) -> Bool {
+            exactIDs.contains(id) || syncedReadPrefixes.contains(String(id.prefix(8)))
+        }
+        var eligible = unreadIds
+        if !exactIDs.isEmpty || !syncedReadPrefixes.isEmpty {
+            for (id, count) in unreadIds where count > 0 {
+                if isKnownRead(id) || repostIDs[id].map(isKnownRead) == true {
+                    eligible[id] = 0
+                } else if count > 1, let parents = parentIDs[id] {
+                    eligible[id] = min(count, 1 + parents.filter { !isKnownRead($0) }.count)
+                }
+            }
+        }
+        let count = eligible.values.reduce(0, +)
         snapshot = NXColumnUnreadSnapshot(
             ids: unreadIds,
-            count: unreadIds.values.reduce(0, +)
+            countsForNavigation: eligible,
+            rawCount: unreadIds.values.reduce(0, +)
         )
+        if count != unreadCount { unreadCount = count }
     }
 }
 
@@ -47,9 +121,9 @@ class NXColumnViewModelInner {
         get { unreadState.unreadIds }
         set {
             let previousUnreadIds = unreadState.unreadIds
-            let previousUnreadCount = unreadState.unreadCount
+            let previousUnreadCount = unreadState.rawUnreadCount
             unreadState.replaceUnreadIds(newValue)
-            let newUnreadCount = unreadState.unreadCount
+            let newUnreadCount = unreadState.rawUnreadCount
 
             if #available(iOS 16.0, *),
                previousUnreadCount > 0,
@@ -71,7 +145,7 @@ class NXColumnViewModelInner {
     }
     
     public var unreadCount: Int {
-        unreadState.unreadCount
+        unreadState.rawUnreadCount
     }
 
     public func updateUnreadIds(_ update: (inout [String: Int]) -> Void) {

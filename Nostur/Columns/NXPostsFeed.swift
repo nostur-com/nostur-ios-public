@@ -2245,7 +2245,8 @@ struct NXPostsFeed: View {
         let currentPosts = vm.currentNRPostsOnScreen
         guard currentPosts.count >= 5 else { return }
 
-        if forcePreparation || (!readSyncTestPrepared && vmInner.unreadCount < 25) {
+        if forcePreparation || (!readSyncTestPrepared && vmInner.unreadState.unreadCount < 25) {
+            vmInner.unreadState.clearDebugSyncedReadIDs()
             let targetIndex = min(25, currentPosts.count - 3)
             readSyncTestStatus = "Preparing…"
             scrollToIndex(targetIndex)
@@ -2288,30 +2289,23 @@ struct NXPostsFeed: View {
             return
         }
         let candidates = currentPosts.prefix(visibleIndex).filter {
-            vmInner.unreadIds[$0.id, default: 0] > 0
+            vmInner.unreadState.isUnreadTarget($0.id)
         }
-        let removedIDs = Set(candidates.shuffled().prefix(Int.random(in: 2...5)).map(\.id))
-        guard !removedIDs.isEmpty else {
+        let readIDs = Set(candidates.shuffled().prefix(Int.random(in: 2...5)).map(\.id))
+        guard !readIDs.isEmpty else {
             readSyncTestStatus = "No unread rows above; hold to prepare again"
             return
         }
-        vm.recordFeedAction("READ SYNC TEST removing · \(removedIDs.map { String($0.prefix(8)) }.sorted().joined(separator: ",")) · before \(layoutStabilizer.debugCaptureSummary())")
-        // Exercise the production reconciliation without writing fake read state
-        // to CloudFeed or publishing it to other columns/devices.
-        let syncedIDs = Set(currentPosts.filter { removedIDs.contains($0.id) }.map(\.shortId))
-        vm.removeUnreadPostsAlreadyMarkedRead(syncedIDs, syncedOrFeedSeenShortIds: syncedIDs)
-        readSyncTestStatus = "Syncing \(removedIDs.count) read rows…"
+        vmInner.unreadState.addDebugSyncedReadIDs(readIDs)
         readSyncTestTask = Task { @MainActor in
             defer { readSyncTestTask = nil }
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
-            let remainingIDs = Set(vm.currentNRPostsOnScreen.map(\.id))
-            let removedCount = removedIDs.subtracting(remainingIDs).count
             if let after = layoutStabilizer.debugLiveAnchor(), after.id == before.id {
                 let delta = after.visibleTopOffset - before.visibleTopOffset
-                readSyncTestStatus = String(format: "Removed %d · visible post moved %+.1f pt", removedCount, Double(delta))
+                readSyncTestStatus = String(format: "Read %d · visible post moved %+.1f pt", readIDs.count, Double(delta))
             } else {
-                readSyncTestStatus = "Removed \(removedCount) · top visible post changed"
+                readSyncTestStatus = "Read \(readIDs.count) · top visible post changed"
             }
             vm.recordFeedAction("READ SYNC TEST result · \(readSyncTestStatus) · \(layoutStabilizer.debugCaptureSummary())")
         }
@@ -2326,30 +2320,7 @@ struct NXPostsFeed: View {
 #endif
             return
         }
-        // A tap after reaching the banner should use its existing reveal action.
-        let scrollView: UIScrollView? = vm.collectionView ?? vm.tableView
-        if vm.alreadySeenNewerCount > 0,
-           !vmInner.isPerformingScroll,
-           !layoutStabilizer.isProgrammaticScrollPending,
-           !layoutStabilizer.hasActivePrependCover,
-           let scrollView,
-           NXFeedViewport.shouldTreatOffsetAsUserAtTop(
-               hasWindow: scrollView.window != nil,
-               contentOffsetY: scrollView.contentOffset.y,
-               insetTop: scrollView.adjustedContentInset.top,
-               isPreparingRestore: vmInner.isPreparingForScrollRestore
-           ) {
-            vm.showAlreadySeenNewerPosts()
-            return
-        }
-
-        if vmInner.unreadCount == 0 {
-#if DEBUG
-            vm.recordFeedAction("UNREAD tap · counter 0 · scroll to top")
-#endif
-            scrollToTop()
-            return
-        }
+        guard vmInner.unreadState.unreadCount > 0 else { return }
 
         if vm.hasHeldNewerPosts {
             layoutStabilizer.coverCurrentViewport()
@@ -2391,18 +2362,18 @@ struct NXPostsFeed: View {
         if let index = NXUnreadNavigation.previousUnreadIndex(
             from: startIndex, postCount: posts.count,
             includeStart: liveVisibleIndex == startIndex && currentRowAtOrAboveTop,
-            isUnread: { vmInner.unreadIds[posts[$0].id, default: 0] > 0 }
+            isUnread: { vmInner.unreadState.isUnreadTarget(posts[$0].id) }
         ) {
 #if DEBUG
             recordUnreadJump(startIndex: startIndex, startSource: start.source, targetIndex: index)
 #endif
-            scrollToIndex(index)
+            scrollToIndex(index, requiresUnreadTarget: true)
             return
         }
 
 #if DEBUG
         vm.recordFeedAction(
-            "UNREAD tap · no target above · anchor \(start.source) \(startIndex)/\(posts.count) · counter \(vmInner.unreadCount)"
+            "UNREAD tap · no target above · anchor \(start.source) \(startIndex)/\(posts.count) · counter \(vmInner.unreadState.unreadCount)"
         )
 #endif
         vm.reconcileUnreadPostIDs()
@@ -2440,7 +2411,7 @@ struct NXPostsFeed: View {
     
     private func scrollToTop() {
 #if DEBUG
-        vm.recordFeedAction("UNREAD top requested · counter \(vmInner.unreadCount)")
+        vm.recordFeedAction("UNREAD top requested · counter \(vmInner.unreadState.unreadCount)")
 #endif
         if vm.hasHeldNewerPosts {
             layoutStabilizer.coverCurrentViewport()
@@ -2564,7 +2535,7 @@ struct NXPostsFeed: View {
         }
     }
 
-    private func scrollToIndex(_ scrollToIndex: Int) {
+    private func scrollToIndex(_ scrollToIndex: Int, requiresUnreadTarget: Bool = false) {
         syncLayoutPostIDs()
         let posts = vm.currentNRPostsOnScreen
         vmInner.isPerformingScrollToFirstUnread = true
@@ -2583,7 +2554,14 @@ struct NXPostsFeed: View {
             await Task.yield()
             syncLayoutPostIDs()
             scrollView.layoutIfNeeded()
-            if scrollToIndex == 0 {
+            guard let currentIndex = vm.currentNRPostsOnScreen.firstIndex(where: { $0.id == targetPost.id }),
+                  !requiresUnreadTarget || vmInner.unreadState.isUnreadTarget(targetPost.id) else {
+                vmInner.isPerformingScrollToFirstUnread = false
+                layoutStabilizer.cancelProgrammaticScroll()
+                layoutStabilizer.liftNavigationCover()
+                return
+            }
+            if requiresUnreadTarget ? currentIndex == 0 : scrollToIndex == 0 {
                 vmInner.isAtTop = await layoutStabilizer.scrollToContentTop(animated: !reduceMotion)
                 vmInner.readingPostID = vmInner.isAtTop ? nil
                     : (layoutStabilizer.liveVisiblePostID() ?? vmInner.readingPostID)
@@ -2600,8 +2578,7 @@ struct NXPostsFeed: View {
                 vmInner.updateIsAtTopSubject.send()
                 return
             }
-            guard let currentIndex = vm.currentNRPostsOnScreen.firstIndex(where: { $0.id == targetPost.id }),
-                  let indexPath = feedIndexPath(for: currentIndex, in: scrollView) else {
+            guard let indexPath = feedIndexPath(for: currentIndex, in: scrollView) else {
                 vmInner.isPerformingScrollToFirstUnread = false
                 layoutStabilizer.cancelProgrammaticScroll()
                 layoutStabilizer.liftNavigationCover()
@@ -2886,20 +2863,18 @@ func performUnreadMarkingUpdates(for nrPost: NRPost, vm: NXColumnViewModel) {
 #if DEBUG
         rowIdsMarkedRead.insert(nrPost.id)
 #endif
-        idsToMarkAsRead.append(nrPost.shortId)
+        idsToMarkAsRead.append(nrPost.id)
         notificationPairs.append((nrPost.id, vm.columnVMid))
 
         // Quote posts
         if (nrPost.kind == 6 || nrPost.kind == 16), let firstQuoteId = nrPost.firstQuoteId {
-            let shortQuoteId = String(firstQuoteId.prefix(8))
-            idsToMarkAsRead.append(shortQuoteId)
+            idsToMarkAsRead.append(firstQuoteId)
             notificationPairs.append((firstQuoteId, vm.columnVMid))
         }
 
         // Parent posts
         if !nrPost.parentPosts.isEmpty {
-            let parentShortIds = nrPost.parentPosts.map { $0.shortId }
-            idsToMarkAsRead.append(contentsOf: parentShortIds)
+            idsToMarkAsRead.append(contentsOf: nrPost.parentPosts.map(\.id))
             notificationPairs.append(contentsOf: nrPost.parentPosts.map { ($0.id, vm.columnVMid) })
         }
 
@@ -2911,14 +2886,14 @@ func performUnreadMarkingUpdates(for nrPost: NRPost, vm: NXColumnViewModel) {
 #if DEBUG
                     rowIdsMarkedRead.insert(vm.currentNRPostsOnScreen[i].id)
 #endif
-                    idsToMarkAsRead.append(vm.currentNRPostsOnScreen[i].shortId)
+                    idsToMarkAsRead.append(vm.currentNRPostsOnScreen[i].id)
 
                     if vm.currentNRPostsOnScreen[i].isRepost, let firstQuoteId = vm.currentNRPostsOnScreen[i].firstQuoteId {
-                        idsToMarkAsRead.append(String(firstQuoteId.prefix(8)))
+                        idsToMarkAsRead.append(firstQuoteId)
                     }
 
                     if !vm.currentNRPostsOnScreen[i].parentPosts.isEmpty {
-                        idsToMarkAsRead.append(contentsOf: vm.currentNRPostsOnScreen[i].parentPosts.map { $0.shortId })
+                        idsToMarkAsRead.append(contentsOf: vm.currentNRPostsOnScreen[i].parentPosts.map(\.id))
                     }
                 }
             }

@@ -23982,6 +23982,7 @@
     },
     "Hide posts you have already seen on multiple devices" : {
       "comment" : "Setting on settings screen",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -49038,6 +49039,9 @@
           }
         }
       }
+    },
+    "Sync unread status across devices" : {
+      "comment" : "Setting on settings screen"
     },
     "Tab" : {
       "extractionState" : "stale",

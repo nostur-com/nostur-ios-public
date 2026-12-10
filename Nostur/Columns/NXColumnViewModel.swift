@@ -499,7 +499,13 @@ class NXColumnViewModel: ObservableObject {
     private var pendingRestorePrepend: (posts: [NRPost], config: NXColumnConfig, completions: [() -> Void])?
     /// Newer posts kept out of the list while the user is reading below the top.
     /// Their unread counts are already in `vmInner.unreadIds`.
-    private var heldNewerPosts: [NRPost] = []
+    private var heldNewerPosts: [NRPost] = [] {
+        didSet {
+            if case .posts(let posts) = viewState {
+                vmInner.unreadState.replacePostReferences(for: posts + heldNewerPosts)
+            }
+        }
+    }
     // Counts for queued prepends remain valid before their rows reach viewState.
     private var pendingPrependIDs: [UUID: Set<String>] = [:]
 
@@ -594,6 +600,7 @@ class NXColumnViewModel: ObservableObject {
         didSet {
             lastFeedRowsChangedAt = Date()
             if case .posts(let nrPosts) = viewState {
+                vmInner.unreadState.replacePostReferences(for: nrPosts + heldNewerPosts)
                 reconcileUnreadPostIDs()
                 refreshAlreadySeenNewerPosts(for: nrPosts)
                 if nrPosts.isEmpty, !vmInner.unreadIds.isEmpty {
@@ -813,7 +820,7 @@ class NXColumnViewModel: ObservableObject {
                 .sink(receiveValue: { [weak self] in
                     Task { @MainActor [weak self] in
                         await Task.yield()
-                        self?.scheduleAlreadySeenReconciliation()
+                        self?.refreshSyncedUnreadEligibility()
                     }
                 })
                 .store(in: &subscriptions)
@@ -823,34 +830,51 @@ class NXColumnViewModel: ObservableObject {
     private var markAsReadSyncQueue: Set<String> = []
     
     @MainActor
-    public func markAsRead(_ shortPostId: String) {
+    func markAsRead(_ eventIDs: [String]) {
+        guard SettingsStore.shared.appWideSeenTracker, SettingsStore.shared.appWideSeenTrackeriCloud else { return }
+        if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
+            FeedReadHistory.shared.record(eventIDs)
+        }
         guard feed != nil else { return }
-        guard SettingsStore.shared.appWideSeenTracker && SettingsStore.shared.appWideSeenTrackeriCloud else { return }
-        markAsReadSyncQueue.insert(shortPostId)
+        markAsReadSyncQueue.formUnion(eventIDs.map { String($0.prefix(8)) })
         syncFeedSubject.send()
     }
-    
+
+    private var legacyUnreadPrefixes: Set<String> = []
+
     @MainActor
-    public func markAsRead(_ shortPostIds: [String]) {
-        guard feed != nil else { return }
-        guard SettingsStore.shared.appWideSeenTracker && SettingsStore.shared.appWideSeenTrackeriCloud else { return }
-        markAsReadSyncQueue.formUnion(Set(shortPostIds))
-        syncFeedSubject.send()
+    private func refreshSyncedUnreadEligibility() {
+        let settings = SettingsStore.shared
+        if settings.appWideSeenTracker, settings.appWideSeenTrackeriCloud {
+            legacyUnreadPrefixes = Deduplicator.shared.cloudSyncedSeen.union(feed?.lastRead ?? [])
+            if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
+                FeedReadHistory.shared.observeLegacy(legacyUnreadPrefixes)
+            }
+        } else {
+            legacyUnreadPrefixes = []
+        }
+        applySyncedUnreadEligibility()
     }
-    
+
     @MainActor
-    private func allShortIdsSeenMergingFeedLastRead(_ feed: CloudFeed?) -> Set<String> {
-        guard let feed else { return allShortIdsSeen }
-        return allShortIdsSeen.union(Set(feed.lastRead))
+    private func applySyncedUnreadEligibility() {
+        let settings = SettingsStore.shared
+        guard settings.appWideSeenTracker, settings.appWideSeenTrackeriCloud else {
+            vmInner.unreadState.replaceSyncedReadHistory(ids: [], prefixes: [])
+            return
+        }
+        if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *),
+           FeedReadHistory.shared.isAvailable {
+            let history = FeedReadHistory.shared.readHistory()
+            vmInner.unreadState.replaceSyncedReadHistory(ids: history.ids, prefixes: history.prefixes)
+        } else {
+            vmInner.unreadState.replaceSyncedReadHistory(ids: [], prefixes: legacyUnreadPrefixes)
+        }
     }
-    
+
     @MainActor
-    private func mergeFeedLastReadIntoSeen(_ feed: CloudFeed?) {
-        allShortIdsSeen = allShortIdsSeenMergingFeedLastRead(feed)
-    }
-    
-    @MainActor
-    private func scheduleAlreadySeenReconciliation() {
+    private func resumePendingColumnReads() {
+        guard !pendingExternalReadIDs.isEmpty else { return }
         scheduleAlreadySeenReconciliation(removingVisiblePostsFor: [])
     }
 
@@ -870,18 +894,10 @@ class NXColumnViewModel: ObservableObject {
                 guard let self, self.isVisible, !self.isViewPaused else { return }
                 let syncedSeenIds = self.pendingExternalReadIDs
                 self.pendingExternalReadIDs.removeAll(keepingCapacity: true)
-                var seenShortIds = Deduplicator.shared.onScreenSeen
-                seenShortIds.formUnion(syncedSeenIds)
-                var syncedOrFeedSeenIds = syncedSeenIds
-                if let feed = self.feed,
-                   SettingsStore.shared.appWideSeenTrackeriCloud {
-                    self.mergeFeedLastReadIntoSeen(feed)
-                    seenShortIds.formUnion(feed.lastRead)
-                    syncedOrFeedSeenIds.formUnion(feed.lastRead)
-                }
+                let seenShortIds = Deduplicator.shared.onScreenSeen.union(syncedSeenIds)
                 self.removeUnreadPostsAlreadyMarkedRead(
                     seenShortIds,
-                    syncedOrFeedSeenShortIds: syncedOrFeedSeenIds
+                    otherColumnSeenShortIds: syncedSeenIds
                 )
             }
         )
@@ -1411,6 +1427,7 @@ class NXColumnViewModel: ObservableObject {
         listenForLateMediaUpdates(config)
         
         self.feed = config.feed
+        refreshSyncedUnreadEligibility()
         
         // Set up gap filler, don't trigger yet here
         gapFiller = NXGapFiller(since: self.nextFetchSince, windowSize: 4, timeout: 2.0, currentGap: 0, columnVM: self)
@@ -1512,18 +1529,34 @@ class NXColumnViewModel: ObservableObject {
     
     @MainActor
     private func listenForOnScreenSeenInserted(_ config: NXColumnConfig) {
-        guard onScreenSeenInsertedSub == nil else { return }
-        guard Self.tracksAppWideSeenPosts(config) else { return }
+        guard cloudSeenInsertedSub == nil else { return }
 
-        onScreenSeenInsertedSub = Deduplicator.shared.onScreenSeenInsertedSubject
-            .sink { [weak self] seenIDs in
-                self?.scheduleAlreadySeenReconciliation(removingVisiblePostsFor: seenIDs)
+        SettingsStore.shared.objectWillChange
+            .receive(on: RunLoop.main)
+            .map { _ in SettingsStore.shared.appWideSeenTracker && SettingsStore.shared.appWideSeenTrackeriCloud }
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in self?.refreshSyncedUnreadEligibility() }
             }
+            .store(in: &subscriptions)
+
+        if Self.tracksAppWideSeenPosts(config) {
+            onScreenSeenInsertedSub = Deduplicator.shared.onScreenSeenInsertedSubject
+                .sink { [weak self] seenIDs in
+                    self?.scheduleAlreadySeenReconciliation(removingVisiblePostsFor: seenIDs)
+                }
+        }
 
         cloudSeenInsertedSub = Deduplicator.shared.cloudSeenInsertedSubject
-            .sink { [weak self] syncedSeenIds in
-                self?.scheduleAlreadySeenReconciliation(removingVisiblePostsFor: syncedSeenIds)
+            .sink { [weak self] _ in
+                self?.refreshSyncedUnreadEligibility()
             }
+        if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
+            FeedReadHistory.shared.changed
+                .sink { [weak self] _ in self?.applySyncedUnreadEligibility() }
+                .store(in: &subscriptions)
+        }
+
     }
 
     private static func tracksAppWideSeenPosts(_ config: NXColumnConfig) -> Bool {
@@ -1999,7 +2032,9 @@ class NXColumnViewModel: ObservableObject {
             if SettingsStore.shared.appWideSeenTracker {
                 Deduplicator.shared.onScreenSeen = []
             }
-            config.feed?.lastRead = []
+            if #unavailable(iOS 17.0, macOS 14.0, macCatalyst 17.0) {
+                config.feed?.lastRead = []
+            }
             self.allShortIdsSeen = []
             paused = false
             FeedsCoordinator.shared.registerColumn(self)
@@ -2496,8 +2531,8 @@ class NXColumnViewModel: ObservableObject {
                 loadLocal(config)
             }
         }
-        scheduleAlreadySeenReconciliation(removingVisiblePostsFor:
-            SettingsStore.shared.appWideSeenTrackeriCloud ? Deduplicator.shared.cloudSyncedSeen : [])
+        refreshSyncedUnreadEligibility()
+        resumePendingColumnReads()
     }
     
     @MainActor
@@ -2626,8 +2661,8 @@ class NXColumnViewModel: ObservableObject {
         )
 #endif
         paused = false
-        scheduleAlreadySeenReconciliation(removingVisiblePostsFor:
-            SettingsStore.shared.appWideSeenTrackeriCloud ? Deduplicator.shared.cloudSyncedSeen : [])
+        refreshSyncedUnreadEligibility()
+        resumePendingColumnReads()
         FeedsCoordinator.shared.registerColumn(self)
         self.fetchFeedTimerNextTick()
         self.listenForNewPosts(config)
@@ -2695,7 +2730,9 @@ class NXColumnViewModel: ObservableObject {
                 if SettingsStore.shared.appWideSeenTracker {
                     Deduplicator.shared.onScreenSeen = []
                 }
-                config.feed?.lastRead = []
+                if #unavailable(iOS 17.0, macOS 14.0, macCatalyst 17.0) {
+                    config.feed?.lastRead = []
+                }
                 allShortIdsSeen = []
             }
             Task { [weak self] in
@@ -3036,9 +3073,6 @@ class NXColumnViewModel: ObservableObject {
     ) {
         let currentNRPostsOnScreen = self.currentNRPostsOnScreen
         
-        if !currentNRPostsOnScreen.isEmpty { // if we don't check if screen is empty we can have permanent spinner at first run
-            mergeFeedLastReadIntoSeen(config.feed)
-        }
         
         let repliesEnabled = config.repliesEnabled
         
@@ -3122,9 +3156,7 @@ class NXColumnViewModel: ObservableObject {
                                 vmInner.onRestoreCompleted = { [weak self] in
                                     guard let self else { return }
                                     self.flushPostsQueuedDuringRestore()
-                                    self.scheduleAlreadySeenReconciliation(
-                                        removingVisiblePostsFor: Deduplicator.shared.cloudSyncedSeen
-                                    )
+                                    self.refreshSyncedUnreadEligibility()
                                     self.loadLocal(config)
                                 }
                                 
@@ -3144,9 +3176,7 @@ class NXColumnViewModel: ObservableObject {
                             }
                             else {
                                 self.viewState = .posts(nrPosts)
-                                self.scheduleAlreadySeenReconciliation(
-                                    removingVisiblePostsFor: Deduplicator.shared.cloudSyncedSeen
-                                )
+                                self.refreshSyncedUnreadEligibility()
                             }
 
 #if DEBUG
@@ -3182,7 +3212,7 @@ class NXColumnViewModel: ObservableObject {
 #endif
         }
         
-        let allShortIdsSeen = self.allShortIdsSeenMergingFeedLastRead(config.feed)
+        let allShortIdsSeen = self.allShortIdsSeen
         let currentIdsOnScreen = self.currentIdsOnScreen
         let wotEnabled = config.wotEnabled
   
@@ -4861,7 +4891,6 @@ class NXColumnViewModel: ObservableObject {
                     // Need to go to main context again to get current screen state
                     Task { @MainActor [weak self] in
                         guard let self else { return }
-                        self.mergeFeedLastReadIntoSeen(config.feed)
                         // A user-requested reveal must keep bypassing the seen filter
                         // after its missing parent arrives. Otherwise the second pass
                         // silently filters the dangling post again.
@@ -4894,7 +4923,6 @@ class NXColumnViewModel: ObservableObject {
                     // Need to go to main context again to get current screen state
                     Task { @MainActor [weak self] in
                         guard let self else { return }
-                        self.mergeFeedLastReadIntoSeen(config.feed)
                         let allShortIdsSeen = revealAtTop ? [] : self.allShortIdsSeen
                         let currentIdsOnScreen = self.currentIdsOnScreen
                         let wotEnabled = config.wotEnabled
@@ -5903,7 +5931,6 @@ extension NXColumnViewModel {
                 
                 // Need to go to main context again to get current screen state
                 Task { @MainActor in
-                    self.mergeFeedLastReadIntoSeen(feed)
                     let allShortIdsSeen = self.allShortIdsSeen
                     let currentIdsOnScreen = self.currentIdsOnScreen
                     let since = (self.mostRecentCreatedAt ?? 0)
