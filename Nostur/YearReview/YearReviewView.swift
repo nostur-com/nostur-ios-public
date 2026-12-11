@@ -1640,7 +1640,10 @@ private struct YearReviewPublicationLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let thumbnail {
+            if let thumbnail, posterFont != nil {
+                YearReviewPosterThumbnail(url: thumbnail, height: 48)
+                    .frame(width: 48)
+            } else if let thumbnail {
                 MinimalMediaThumbnail(url: thumbnail, extraCount: 0, isVideo: false)
                     .accessibilityHidden(true)
             } else if featured, let recipeAccent {
@@ -1918,7 +1921,7 @@ private enum YearReviewPosterTheme: String, CaseIterable, Identifiable {
     }
 }
 
-private enum YearReviewPosterFont: String, CaseIterable, Identifiable {
+enum YearReviewPosterFont: String, CaseIterable, Identifiable {
     case didot, gillSans, condensed, rockwell, mono
 
     var id: Self { self }
@@ -2136,12 +2139,15 @@ private struct YearReviewSharePreview: View {
             poster.font = request.font
             poster.appearance = request.theme
             let palette = request.theme.palette(using: theme)
-            let avatars = await YearReviewPosterAvatars.load(poster.avatarURLs)
+            async let avatars = YearReviewPosterImages.load(poster.avatarURLs, profilePictures: true)
+            async let postImages = YearReviewPosterImages.load(poster.postImageURLs, profilePictures: false)
+            let (loadedAvatars, loadedPostImages) = await (avatars, postImages)
             guard !Task.isCancelled else { return }
             let image = await ShareCardRenderer.render(poster
                 .environment(\.theme, palette)
                 .environment(\.colorScheme, colorScheme)
-                .environment(\.yearReviewPosterAvatars, avatars)
+                .environment(\.yearReviewPosterAvatars, loadedAvatars)
+                .environment(\.yearReviewPosterPostImages, loadedPostImages)
                 .environment(\.locale, locale), maximumPixelDimension: 8192)
             guard !Task.isCancelled else { return }
             if let image {
@@ -2295,8 +2301,7 @@ private struct YearReviewShareContent: View {
     let previews: [String: YearReviewPostPreview]
 
     var avatarURLs: Set<URL> {
-        let selected = cardsToRender ?? enabledCards
-        let urls = shareableCards.filter { selected.contains($0) }.flatMap { card in
+        let urls = selectedCards.flatMap { card in
             card.people(in: report).compactMap { person in
                 hiddenPeople.contains(person.pubkey) ? nil : pictures[person.pubkey]
             }
@@ -2304,8 +2309,22 @@ private struct YearReviewShareContent: View {
         return Set(urls + [ownerPicture].compactMap { $0 })
     }
 
+    var postImageURLs: Set<URL> {
+        Set(selectedCards.flatMap { card in
+            [card.post(in: report)?.id, card.publications(in: report)?.highlights.first?.id]
+                .compactMap { id -> URL? in
+                    guard let id, let preview = previews[id], !preview.isVideo else { return nil }
+                    return preview.thumbnail
+                }
+        })
+    }
+
+    private var selectedCards: [YearReviewCard] {
+        shareableCards.filter { (cardsToRender ?? enabledCards).contains($0) }
+    }
+
     var body: some View {
-        let cards = shareableCards.filter { (cardsToRender ?? enabledCards).contains($0) }
+        let cards = selectedCards
         let lead = YearReviewCard.openingHighlight(in: cards, report: report)
         VStack(alignment: .leading, spacing: 0) {
             YearReviewPosterHeader(year: report.period.year, ownReport: voice == .author, name: ownerName, owner: owner, picture: ownerPicture, showsYearToDateLabel: report.period.showsYearToDateLabel, font: font, mark: appearance.mark)
@@ -2382,26 +2401,31 @@ private struct YearReviewShareContent: View {
     }
 }
 
-enum YearReviewPosterAvatars: EnvironmentKey {
-    static let defaultValue: [URL: UIImage]? = nil
-
+private enum YearReviewPosterImages {
     @MainActor
-    static func load(_ urls: Set<URL>) async -> [URL: UIImage] {
-        let requests = urls.filter { $0.absoluteString.hasPrefix("https://") }.map { url in
-            (url, pfpImageRequestFor(url))
+    static func load(_ urls: Set<URL>, profilePictures: Bool) async -> [URL: UIImage] {
+        let requests = urls.filter { url in
+            let scheme = url.scheme?.lowercased()
+            return scheme == "https" || (!profilePictures && (scheme == "http" || BlossomURI(url.absoluteString) != nil))
+        }.map { url in
+            let request = profilePictures ? pfpImageRequestFor(url)
+                : makeImageRequest(url, targetSize: CGSize(width: 388, height: 176))
+            return (url, request)
         }
         guard !requests.isEmpty else { return [:] }
-        let pipeline = ImageProcessing.shared.pfp
+        let pipeline = profilePictures ? ImageProcessing.shared.pfp : ImageProcessing.shared.content
+        let blossom = requests.contains { $0.0.scheme == "blossom" } ? ImageProcessing.shared.blossom : nil
         return await withTaskGroup(of: (URL?, UIImage?).self) { group in
             for (url, request) in requests {
+                let imagePipeline = (url.scheme == "blossom" ? blossom : nil) ?? pipeline
                 group.addTask {
-                    let image = try? await pipeline.image(for: request)
+                    let image = try? await imagePipeline.image(for: request)
                     return (url, image)
                 }
             }
-            // Slow or unavailable avatars fall back to the same colored circle as the app.
+            // Unavailable media should not block sharing.
             group.addTask {
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: profilePictures ? 3_000_000_000 : 5_000_000_000)
                 return (nil, nil)
             }
             defer { group.cancelAll() }
@@ -2415,10 +2439,23 @@ enum YearReviewPosterAvatars: EnvironmentKey {
     }
 }
 
+private enum YearReviewPosterAvatars: EnvironmentKey {
+    static let defaultValue: [URL: UIImage]? = nil
+}
+
+private enum YearReviewPosterPostImages: EnvironmentKey {
+    static let defaultValue: [URL: UIImage] = [:]
+}
+
 extension EnvironmentValues {
     var yearReviewPosterAvatars: [URL: UIImage]? {
         get { self[YearReviewPosterAvatars.self] }
         set { self[YearReviewPosterAvatars.self] = newValue }
+    }
+
+    var yearReviewPosterPostImages: [URL: UIImage] {
+        get { self[YearReviewPosterPostImages.self] }
+        set { self[YearReviewPosterPostImages.self] = newValue }
     }
 }
 
@@ -2551,7 +2588,7 @@ private struct YearReviewPosterHeader: View {
     }
 }
 
-private struct YearReviewPosterSection: View {
+struct YearReviewPosterSection: View {
     @Environment(\.theme) private var theme
     let card: YearReviewCard
     let voice: YearReviewVoice
@@ -2591,11 +2628,18 @@ private struct YearReviewPosterSection: View {
                             .font(font.font(size: 36, weight: .black))
                             .foregroundStyle(theme.accent)
                     }
-                    Text(previews[post.id]?.text ?? post.content)
-                        .font(font.font(size: 17, weight: .regular))
-                        .lineLimit(5).lineSpacing(3)
-                        .padding(.leading, 14)
-                        .overlay(alignment: .leading) { Rectangle().fill(theme.accent).frame(width: 3) }
+                    let preview = previews[post.id]
+                    let text = preview?.text ?? post.content
+                    if let url = preview?.thumbnail {
+                        YearReviewPosterThumbnail(url: url, height: 176, isVideo: preview?.isVideo == true)
+                    }
+                    if !text.isEmpty {
+                        Text(text)
+                            .font(font.font(size: 17, weight: .regular))
+                            .lineLimit(5).lineSpacing(3)
+                            .padding(.leading, 14)
+                            .overlay(alignment: .leading) { Rectangle().fill(theme.accent).frame(width: 3) }
+                    }
                 }
                 ForEach(people) { person in
                     YearReviewPersonRow(person: person, name: names[person.pubkey] ?? String(npub(person.pubkey).prefix(16)) + "…",
@@ -2604,6 +2648,30 @@ private struct YearReviewPosterSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct YearReviewPosterThumbnail: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.yearReviewPosterPostImages) private var images
+    let url: URL
+    let height: CGFloat
+    var isVideo = false
+
+    var body: some View {
+        if !isVideo, let image = images[url] {
+            Image(uiImage: image.images?.first ?? image)
+                .resizable()
+                .scaledToFit()
+                .frame(height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        } else {
+            Image(systemName: isVideo ? "play.rectangle" : "photo")
+                .font(.title3)
+                .foregroundStyle(theme.secondary)
+                .frame(width: 48, height: 48)
+                .background(theme.secondaryBackground, in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 }
 

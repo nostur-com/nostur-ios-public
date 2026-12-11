@@ -112,6 +112,47 @@ final class YearReviewTests: XCTestCase {
         XCTAssertEqual(pixel[3], 255)
     }
 
+    @MainActor
+    func testSharePosterRendersMediaOnlyWebPPost() async throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("Share images require iOS 16") }
+        let url = try XCTUnwrap(URL(string: "https://example.com/photo.webp"))
+        let event = try signedEvent(content: "\n\(url.absoluteString)")
+        let context = DataProvider.shared().newTaskContext()
+        let preview = try await context.perform {
+            defer { context.reset() }
+            return try YearReviewPostPreview.build(snapshot: event, context: context)
+        }
+        XCTAssertEqual(preview.thumbnail, url)
+        XCTAssertTrue(preview.text.isEmpty)
+        XCTAssertFalse(preview.isVideo)
+
+        var report = YearReviewReport(period: period, gang: [], conversation: nil, mentionedBy: nil,
+            ownPostCount: 1, unresolvedParents: 0, excludedAuthors: 0)
+        report.mostReacted = YearReviewPost(id: event.id, content: event.content, replies: 0, respondents: 0, reactions: 1)
+        let size = CGSize(width: 64, height: 110)
+        let photo = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        let section = YearReviewPosterSection(card: .mostReacted, voice: .author, report: report, names: [:],
+            pictures: [:], hiddenPeople: [], previews: [event.id: preview], font: .didot)
+            .environment(\.theme, Themes.default.theme)
+            .environment(\.yearReviewPosterPostImages, [url: photo])
+            .frame(width: 320)
+        let rendered = await ShareCardRenderer.render(section, scale: 1)
+        let image = try XCTUnwrap(rendered?.cgImage)
+        let sample = try XCTUnwrap(image.cropping(to: CGRect(x: 36, y: image.height - 48, width: 1, height: 1)))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        try pixel.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 1, height: 1,
+                bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+            context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        XCTAssertGreaterThan(pixel[0], pixel[2])
+        XCTAssertEqual(pixel[3], 255)
+    }
+
     func testYearToDateLabelEndsDecember15InReportTimeZone() {
         let zone = TimeZone(identifier: "Europe/Amsterdam")!
         var calendar = Calendar(identifier: .gregorian)
