@@ -53,6 +53,6 @@ struct AccountNotificationBadge: View {
         }
         return pubkey == activePubkey
             ? activeNotifications.unread(for: pubkey)
-            : otherNotifications.counts[pubkey, default: 0]
+            : otherNotifications.count(for: pubkey)
     }
 }

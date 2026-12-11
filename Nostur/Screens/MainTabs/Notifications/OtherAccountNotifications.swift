@@ -8,7 +8,39 @@ import NostrEssentials
 final class OtherAccountNotifications: ObservableObject {
     static let shared = OtherAccountNotifications()
 
-    @Published private(set) var counts: [String: Int] = [:]
+    enum Category: Hashable {
+        case mentions, reposts, reactions, zaps, followers
+    }
+
+    struct BadgeState: Equatable {
+        private var counts: [Category: Int] = [:]
+        private var pendingReads: Set<UUID> = []
+        private var lastRead: UUID?
+
+        var total: Int { counts.values.reduce(0, +) }
+
+        var canRecount: Bool { pendingReads.isEmpty }
+        var revision: UUID? { lastRead }
+
+        mutating func beginRead(_ category: Category) -> UUID {
+            let read = UUID()
+            lastRead = read
+            pendingReads.insert(read)
+            counts[category] = nil
+            return read
+        }
+
+        mutating func finishRead(_ read: UUID) {
+            pendingReads.remove(read)
+        }
+
+        mutating func apply(_ counts: [Category: Int], revision: UUID?) {
+            guard canRecount, revision == lastRead else { return }
+            self.counts = counts
+        }
+    }
+
+    @Published private var badges: [String: BadgeState] = [:]
     private var check: Task<Void, Never>?
     private var lastRelayAttempt: [String: Date] = [:]
     private var lastRelayCheck: [String: Date] = [:]
@@ -16,8 +48,19 @@ final class OtherAccountNotifications: ObservableObject {
     private let accounts = AccountsState.shared
     private init() {}
 
+    func count(for pubkey: String) -> Int {
+        badges[pubkey]?.total ?? 0
+    }
+
+    func beginRead(_ category: Category, for pubkey: String) -> @MainActor () -> Void {
+        guard inactiveAccounts(excluding: accounts.activeAccountPublicKey)
+            .contains(where: { $0.publicKey == pubkey }) else { return {} }
+        let read = badges[pubkey, default: BadgeState()].beginRead(category)
+        return { [weak self] in self?.badges[pubkey]?.finishRead(read) }
+    }
+
     func total(excluding activePubkey: String) -> Int {
-        inactiveAccounts(excluding: activePubkey).reduce(0) { $0 + counts[$1.publicKey, default: 0] }
+        inactiveAccounts(excluding: activePubkey).reduce(0) { $0 + count(for: $1.publicKey) }
     }
 
     private func inactiveAccounts(excluding activePubkey: String) -> [CloudAccount] {
@@ -31,8 +74,8 @@ final class OtherAccountNotifications: ObservableObject {
         guard check == nil, canCheck(activePubkey) else { return }
         let inactive = inactiveAccounts(excluding: activePubkey)
         let keys = Set(inactive.map(\.publicKey))
-        let validCounts = counts.filter { keys.contains($0.key) }
-        if validCounts != counts { counts = validCounts }
+        let validBadges = badges.filter { keys.contains($0.key) }
+        if validBadges.count != badges.count { badges = validBadges }
         lastRelayAttempt = lastRelayAttempt.filter { keys.contains($0.key) }
         lastRelayCheck = lastRelayCheck.filter { keys.contains($0.key) }
         guard !inactive.isEmpty else { return }
@@ -60,13 +103,19 @@ final class OtherAccountNotifications: ObservableObject {
     }
 
     private func updateCount(for snapshot: AccountData, activePubkey: String, context: NSManagedObjectContext) async {
-        let count = await context.perform {
-            Self.unreadCount(for: snapshot, context: context)
+        let badge = badges[snapshot.publicKey] ?? BadgeState()
+        guard badge.canRecount else { return }
+        let revision = badge.revision
+        let counts = await context.perform {
+            Self.unreadCounts(for: snapshot, context: context)
         }
         guard canCheck(activePubkey),
               let current = inactiveAccounts(excluding: activePubkey).first(where: { $0.publicKey == snapshot.publicKey }),
               current.toStruct() == snapshot else { return }
-        if counts[snapshot.publicKey] != count { counts[snapshot.publicKey] = count }
+        let currentBadge = badges[snapshot.publicKey] ?? BadgeState()
+        var updatedBadge = currentBadge
+        updatedBadge.apply(counts, revision: revision)
+        if updatedBadge != currentBadge { badges[snapshot.publicKey] = updatedBadge }
     }
 
     private func canCheck(_ activePubkey: String) -> Bool {
@@ -106,25 +155,25 @@ final class OtherAccountNotifications: ObservableObject {
         return true
     }
 
-    private nonisolated static func unreadCount(for account: AccountData, context: NSManagedObjectContext) -> Int {
+    private nonisolated static func unreadCounts(for account: AccountData, context: NSManagedObjectContext) -> [Category: Int] {
         let q = NotificationFetchRequests()
         let settings = UserDefaults.standard
-        var count = q.unreadMentions(accountData: account, context: context).count
+        var counts: [Category: Int] = [.mentions: q.unreadMentions(accountData: account, context: context).count]
         if !settings.bool(forKey: "notifications_mute_reposts") {
             let request = q.unreadRepostsQuery(resultType: .managedObjectResultType, accountData: account)
-            count += ((try? context.fetch(request)) ?? []).filter { !$0.isSpam }.count
+            counts[.reposts] = ((try? context.fetch(request)) ?? []).filter { !$0.isSpam }.count
         }
         if !settings.bool(forKey: "notifications_mute_reactions") {
-            count += q.unreadReactionCount(accountData: account, context: context)
+            counts[.reactions] = q.unreadReactionCount(accountData: account, context: context)
         }
         if !settings.bool(forKey: "notifications_mute_zaps") {
             let request = q.unreadZapsQuery(resultType: .managedObjectResultType, accountData: account)
-            count += ((try? context.fetch(request)) ?? []).filter { !$0.isSpam }.count
-            count += (try? context.count(for: q.unreadFailedZapsQuery(accountPubkey: account.publicKey))) ?? 0
+            let failed = (try? context.count(for: q.unreadFailedZapsQuery(accountPubkey: account.publicKey))) ?? 0
+            counts[.zaps] = ((try? context.fetch(request)) ?? []).filter { !$0.isSpam }.count + failed
         }
         if !settings.bool(forKey: "notifications_mute_follows") {
-            count += (try? context.count(for: q.unreadNewFollowersQuery(accountPubkey: account.publicKey))) ?? 0
+            counts[.followers] = (try? context.count(for: q.unreadNewFollowersQuery(accountPubkey: account.publicKey))) ?? 0
         }
-        return count
+        return counts
     }
 }

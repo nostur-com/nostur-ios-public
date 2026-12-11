@@ -957,21 +957,22 @@ class NotificationsViewModel: ObservableObject {
     @MainActor public func markMentionsAsRead() {
         self.unreadMentions_ = 0
         guard let account = self.account else { return }
+        let finishBadgeRead = OtherAccountNotifications.shared.beginRead(.mentions, for: account.publicKey)
         let accountData = account.toStruct()
         self.accountDataCache = accountData
         pendingReadKeys.insert(\CloudAccount.lastSeenPostCreatedAt)
         let accountID = account.objectID
         let lastSeenPostCreatedAt = account.lastSeenPostCreatedAt
         
-        bg().perform { [weak self] in
-            guard let self = self else { return }
+        bg().perform { [self] in
             let r = q.unreadMentionsQuery(resultType: .managedObjectResultType, accountData: accountData)
             r.fetchLimit = 1
             
             if let mostRecent = try? bg().fetch(r).first {
                 let mostRecentCreated_at = mostRecent.created_at
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(mostRecentCreated_at, keyPath: \CloudAccount.lastSeenPostCreatedAt, accountID: accountID)
+                DispatchQueue.main.async {
+                    defer { finishBadgeRead() }
+                    self.applyReadTimestamp(mostRecentCreated_at, keyPath: \CloudAccount.lastSeenPostCreatedAt, accountID: accountID)
                 }
             }
             else {
@@ -979,8 +980,9 @@ class NotificationsViewModel: ObservableObject {
                 L.og.info("🔴🔴 markMentionsAsRead() - Falling back to 2 days before (should not happen)")
 #endif
                 let twoDaysAgoOrNewer = max(lastSeenPostCreatedAt, (Int64(Date.now.timeIntervalSince1970) - 172_800))
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(twoDaysAgoOrNewer, keyPath: \CloudAccount.lastSeenPostCreatedAt, accountID: accountID)
+                DispatchQueue.main.async {
+                    defer { finishBadgeRead() }
+                    self.applyReadTimestamp(twoDaysAgoOrNewer, keyPath: \CloudAccount.lastSeenPostCreatedAt, accountID: accountID)
                 }
             }
             DataProvider.shared().saveToDiskNow(.bgContext)
@@ -1005,27 +1007,29 @@ class NotificationsViewModel: ObservableObject {
     @MainActor public func markRepostsAsRead() {
         self.unreadReposts_ = 0
         guard let account = self.account else { return }
+        let finishBadgeRead = OtherAccountNotifications.shared.beginRead(.reposts, for: account.publicKey)
         let accountData = account.toStruct()
         self.accountDataCache = accountData
         pendingReadKeys.insert(\CloudAccount.lastSeenRepostCreatedAt)
         let accountID = account.objectID
         let lastSeenRepostCreatedAt = account.lastSeenRepostCreatedAt
         
-        bg().perform { [weak self] in
-            guard let self = self else { return }
+        bg().perform { [self] in
             let r = q.unreadRepostsQuery(resultType: .managedObjectResultType, accountData: accountData)
             r.fetchLimit = 1
             
             if let mostRecent = try? bg().fetch(r).first {
                 let mostRecentCreated_at = mostRecent.created_at
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(mostRecentCreated_at, keyPath: \CloudAccount.lastSeenRepostCreatedAt, accountID: accountID)
+                DispatchQueue.main.async {
+                    defer { finishBadgeRead() }
+                    self.applyReadTimestamp(mostRecentCreated_at, keyPath: \CloudAccount.lastSeenRepostCreatedAt, accountID: accountID)
                 }
             }
             else {
                 let twoDaysAgoOrNewer = max(lastSeenRepostCreatedAt, (Int64(Date.now.timeIntervalSince1970) - 172_800))
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(twoDaysAgoOrNewer, keyPath: \CloudAccount.lastSeenRepostCreatedAt, accountID: accountID)
+                DispatchQueue.main.async {
+                    defer { finishBadgeRead() }
+                    self.applyReadTimestamp(twoDaysAgoOrNewer, keyPath: \CloudAccount.lastSeenRepostCreatedAt, accountID: accountID)
                 }
             }
             DataProvider.shared().saveToDiskNow(.bgContext)
@@ -1035,14 +1039,14 @@ class NotificationsViewModel: ObservableObject {
     @MainActor public func markReactionsAsRead() {
         self.unreadReactions_ = 0
         guard let account = self.account else { return }
+        let finishBadgeRead = OtherAccountNotifications.shared.beginRead(.reactions, for: account.publicKey)
         let accountData = account.toStruct()
         self.accountDataCache = accountData
         pendingReadKeys.insert(\CloudAccount.lastSeenReactionCreatedAt)
         let accountID = account.objectID
         let lastSeenReactionCreatedAt = account.lastSeenReactionCreatedAt
         
-        bg().perform { [weak self] in
-            guard let self = self else { return }
+        bg().perform { [self] in
             let r = q.unreadReactionsQuery(resultType: .managedObjectResultType, accountData: accountData)
             r.fetchLimit = NotificationFetchRequests.FETCH_LIMIT
             
@@ -1051,14 +1055,16 @@ class NotificationsViewModel: ObservableObject {
             
             if let mostRecent {
                 let mostRecentCreated_at = mostRecent.created_at
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(mostRecentCreated_at, keyPath: \CloudAccount.lastSeenReactionCreatedAt, accountID: accountID)
+                DispatchQueue.main.async {
+                    defer { finishBadgeRead() }
+                    self.applyReadTimestamp(mostRecentCreated_at, keyPath: \CloudAccount.lastSeenReactionCreatedAt, accountID: accountID)
                 }
             }
             else {
                 let twoDaysAgoOrNewer = max(lastSeenReactionCreatedAt, (Int64(Date.now.timeIntervalSince1970) - 172_800))
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(twoDaysAgoOrNewer, keyPath: \CloudAccount.lastSeenReactionCreatedAt, accountID: accountID)
+                DispatchQueue.main.async {
+                    defer { finishBadgeRead() }
+                    self.applyReadTimestamp(twoDaysAgoOrNewer, keyPath: \CloudAccount.lastSeenReactionCreatedAt, accountID: accountID)
                 }
             }
             DataProvider.shared().saveToDiskNow(.bgContext)
@@ -1069,47 +1075,42 @@ class NotificationsViewModel: ObservableObject {
         self.unreadZaps_ = 0
         self.unreadFailedZaps_ = 0
         guard let account = self.account else { return }
+        let finishBadgeRead = OtherAccountNotifications.shared.beginRead(.zaps, for: account.publicKey)
         let accountData = account.toStruct()
         self.accountDataCache = accountData
         pendingReadKeys.insert(\CloudAccount.lastSeenZapCreatedAt)
         let accountID = account.objectID
         let lastSeenZapCreatedAt = account.lastSeenZapCreatedAt
         
-        bg().perform { [weak self] in
-            guard let self = self else { return }
+        bg().perform { [self] in
             let r = q.unreadZapsQuery(resultType: .managedObjectResultType, accountData: accountData)
             
             r.fetchLimit = 1
             
-            if let mostRecent = try? bg().fetch(r).first {
-                let mostRecentCreated_at = mostRecent.created_at
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(mostRecentCreated_at, keyPath: \CloudAccount.lastSeenZapCreatedAt, accountID: accountID)
-                }
-            }
-            else {
-                let twoDaysAgoOrNewer = max(lastSeenZapCreatedAt, (Int64(Date.now.timeIntervalSince1970) - 172_800))
-                DispatchQueue.main.async { [weak self] in
-                    self?.applyReadTimestamp(twoDaysAgoOrNewer, keyPath: \CloudAccount.lastSeenZapCreatedAt, accountID: accountID)
-                }
-            }
-            
+            let timestamp = (try? bg().fetch(r).first?.created_at)
+                ?? max(lastSeenZapCreatedAt, Int64(Date.now.timeIntervalSince1970) - 172_800)
+
             // Also do failed zap notifications
             markPersistentNotificationsAsRead(
                 matching: NSPredicate(format: "readAt == nil AND pubkey == %@ AND type_ IN %@", accountData.publicKey, [PNType.failedLightningInvoice.rawValue,PNType.failedZap.rawValue,PNType.failedZaps.rawValue,PNType.failedZapsTimeout.rawValue]),
                 context: bg()
             )
 
-            DataProvider.shared().saveToDiskNow(.bgContext)
+            DataProvider.shared().saveToDiskNow(.bgContext) {
+                DispatchQueue.main.async {
+                    defer { finishBadgeRead() }
+                    self.applyReadTimestamp(timestamp, keyPath: \CloudAccount.lastSeenZapCreatedAt, accountID: accountID)
+                }
+            }
         }
     }
     
     @MainActor public func markNewFollowersAsRead() {
         guard let accountPubkey = self.pubkey else { return }
         self.unreadNewFollowers_ = 0
+        let finishBadgeRead = OtherAccountNotifications.shared.beginRead(.followers, for: accountPubkey)
         
         bg().perform { [weak self] in
-            guard let self = self else { return }
 
             markPersistentNotificationsAsRead(
                 matching: NSPredicate(
@@ -1120,9 +1121,12 @@ class NotificationsViewModel: ObservableObject {
                 context: bg()
             )
 
-            DataProvider.shared().saveToDiskNow(.bgContext)
-            DispatchQueue.main.async { [weak self] in // Maybe another query was running in parallel, so set to 0 again here.
-                self?.unreadNewFollowers_ = 0
+            DataProvider.shared().saveToDiskNow(.bgContext) {
+                DispatchQueue.main.async { [weak self] in
+                    finishBadgeRead()
+                    // A count query may have finished while the save was pending.
+                    if self?.pubkey == accountPubkey { self?.unreadNewFollowers_ = 0 }
+                }
             }
         }
     }
