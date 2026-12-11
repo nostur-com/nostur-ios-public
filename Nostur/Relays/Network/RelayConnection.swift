@@ -49,6 +49,9 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
 #endif
     private var subscriptions = Set<AnyCancellable>()
     private var outQueue: [SocketMessage] = []
+    private var pendingOK: [String: PendingEventSend] = [:]
+    private let okTimeout: TimeInterval = 10
+    private let maxSendAttempts = 5
     private var reqDrainScheduled = false
     private var reqSentAt: [Date] = []
     private let maxReqPerSecond = 6
@@ -215,7 +218,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                 }
                 guard !self.isSocketConnecting else {
                     if let andSend {
-                        let socketMessage = SocketMessage(text: andSend, subscriptionId: nil)
+                        let socketMessage = SocketMessage(text: andSend, subscriptionId: nil, eventId: Self.eventId(fromEventMessage: andSend))
                         self.outQueue.append(socketMessage)
                     }
                     return
@@ -230,11 +233,11 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     self.webSocketTask = nil
                     self.urlSession?.invalidateAndCancel()
                     self.urlSession = nil
-                    self.outQueue = []
+                    self.dropQueued()
                     return
                 }
                 if let andSend {
-                    self.outQueue.append(SocketMessage(text: andSend, subscriptionId: nil))
+                    self.outQueue.append(SocketMessage(text: andSend, subscriptionId: nil, eventId: Self.eventId(fromEventMessage: andSend)))
                 }
                 self.nreqSubscriptions = []
                 let remaining = self.retryState.remainingCooldown(now: ProcessInfo.processInfo.systemUptime)
@@ -348,21 +351,19 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     }
                 }
                 else {
-                    let socketMessage = SocketMessage(expiresAt: expiresAt, text: text, subscriptionId: subscriptionId)
+                    let socketMessage = SocketMessage(expiresAt: expiresAt, text: text, subscriptionId: subscriptionId, eventId: Self.eventId(fromEventMessage: text))
                     self.outQueue.insert(socketMessage, at: 0)
                 }
                 
                 return
             }
             
-            let socketMessage = SocketMessage(expiresAt: expiresAt, text: text, subscriptionId: subscriptionId)
+            let socketMessage = SocketMessage(expiresAt: expiresAt, text: text, subscriptionId: subscriptionId, eventId: Self.eventId(fromEventMessage: text))
             if Self.isReqMessage(text), let subscriptionId {
                 self.outQueue.removeAll { $0.subscriptionId == subscriptionId && Self.isReqMessage($0.text) }
             }
             self.outQueue.append(socketMessage)
-            if self.outQueue.count > self.maxOutQueueSize {
-                self.outQueue = Array(self.outQueue.suffix(self.maxOutQueueSize))
-            }
+            self.trimOutQueue()
 #if DEBUG
             if Self.isReqMessage(text), let subscriptionId, !self.isSocketConnected {
                 FeedFetchDebug.recordSend(
@@ -435,11 +436,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
         guard !outQueue.isEmpty else { return }
 
         if outQueue.count > maxOutQueueSize {
-            let dropped = outQueue.count - maxOutQueueSize
-            outQueue = Array(outQueue.suffix(maxOutQueueSize))
-#if DEBUG
-            L.sockets.debug("🟠🟠🏎️🔌🔌 \(self.url): outQueue overflow, dropped oldest \(dropped), keeping latest \(self.maxOutQueueSize) -[LOG]-")
-#endif
+            trimOutQueue()
         }
 
         while !outQueue.isEmpty {
@@ -491,12 +488,117 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                 }
             }
 
-            webSocketTask.send(.string(out.text)) { error in
-                if let error {
-                    self.didReceiveError(error, from: webSocketTask, retryMessage: out)
+            if let eventId = out.eventId {
+                if pendingOK[eventId] != nil {
+                    outQueue.remove(at: sendIndex)
+                    continue
                 }
+                // Keep the only copy until the relay acknowledges it.
+                var inFlight = out
+                inFlight.attempts += 1
+                pendingOK[eventId] = PendingEventSend(
+                    message: inFlight,
+                    deadline: ProcessInfo.processInfo.systemUptime + okTimeout
+                )
+                outQueue.remove(at: sendIndex)
+                webSocketTask.send(.string(out.text)) { error in
+                    if let error {
+                        self.didReceiveError(error, from: webSocketTask, retryMessage: out)
+                    }
+                }
+                scheduleOKTimeout(eventId: eventId)
+            } else {
+                webSocketTask.send(.string(out.text)) { error in
+                    if let error {
+                        self.didReceiveError(error, from: webSocketTask, retryMessage: out)
+                    }
+                }
+                outQueue.remove(at: sendIndex)
             }
-            outQueue.remove(at: sendIndex)
+        }
+    }
+
+    // A REQ can be re-issued; a gift wrap cannot.
+    private func trimOutQueue() {
+        guard outQueue.count > maxOutQueueSize else { return }
+        let overflow = outQueue.count - maxOutQueueSize
+        var dropped = 0
+        outQueue.removeAll { message in
+            guard dropped < overflow, message.eventId == nil else { return false }
+            dropped += 1
+            return true
+        }
+        if outQueue.count > maxOutQueueSize {
+            let extra = outQueue.count - maxOutQueueSize
+            outQueue = Array(outQueue.suffix(maxOutQueueSize))
+#if DEBUG
+            L.sockets.debug("\(self.url): outQueue overflow, dropped \(extra) EVENT message(s) -[LOG]-")
+#endif
+        }
+    }
+
+    static func parseOK(_ text: String) -> (eventId: String, accepted: Bool)? {
+        guard text.hasPrefix("[\"OK\""),
+              let data = text.data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: data),
+              let array = parsed as? [Any],
+              array.count >= 3,
+              let eventId = array[1] as? String,
+              let accepted = array[2] as? Bool
+        else { return nil }
+        return (eventId, accepted)
+    }
+
+    static func eventId(fromEventMessage text: String) -> String? {
+        guard text.hasPrefix("[\"EVENT\""),
+              let data = text.data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: data),
+              let array = parsed as? [Any],
+              array.count >= 2,
+              let event = array[1] as? [String: Any],
+              let eventId = event["id"] as? String
+        else { return nil }
+        return eventId
+    }
+
+    private func handleOK(eventId: String, accepted: Bool) {
+        guard pendingOK.removeValue(forKey: eventId) != nil else { return }
+#if DEBUG
+        L.sockets.debug("✅ OK \(accepted ? "accepted" : "rejected") \(self.url) event=\(eventId.prefix(12)) -[LOG]-")
+#endif
+        if !accepted {
+            // The same id would be rejected again.
+            stats.errors += 1
+            stats.addErrorMessage("Relay rejected event \(eventId.prefix(12))")
+        }
+    }
+
+    private func requeuePendingOK() {
+        guard !pendingOK.isEmpty else { return }
+        let messages = pendingOK.values
+            .sorted { $0.deadline < $1.deadline }
+            .map(\.message)
+        pendingOK.removeAll()
+        outQueue.insert(contentsOf: messages, at: 0)
+    }
+
+    private func dropQueued() {
+        outQueue.removeAll()
+        pendingOK.removeAll()
+    }
+
+    private func scheduleOKTimeout(eventId: String) {
+        queue.asyncAfter(deadline: .now() + okTimeout) { [weak self] in
+            guard let self, let pending = self.pendingOK[eventId] else { return }
+            self.pendingOK.removeValue(forKey: eventId)
+            if pending.message.attempts >= self.maxSendAttempts {
+                L.sockets.notice("Giving up on event \(eventId.prefix(12)) after \(pending.message.attempts) attempts (\(self.url))")
+                self.stats.errors += 1
+                self.stats.addErrorMessage("No OK for event \(eventId.prefix(12))")
+                return
+            }
+            self.outQueue.insert(pending.message, at: 0)
+            self.connect(reason: "retry unacknowledged event")
         }
     }
 
@@ -655,7 +757,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             self?.reqDrainScheduled = false
             self?.lastMessageReceivedAt = nil
             self?.isSocketConnected = false
-            self?.outQueue = [] // Clear any pending messages
+            self?.dropQueued()
         }
     }
     
@@ -669,7 +771,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
         urlSession?.invalidateAndCancel()
         urlSession = nil
         subscriptions.removeAll()
-        outQueue.removeAll()
+        dropQueued()
         nreqSubscriptions.removeAll()
         reqSentAt.removeAll()
     }
@@ -740,6 +842,9 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             } else { "" }
             L.sockets.debug("🟠🟠🏎️🔌 RECEIVED: \(self.url.replacingOccurrences(of: "wss://", with: "").replacingOccurrences(of: "ws://", with: "").prefix(25)): \(noLog) \(string)")
 #endif
+            if let ok = Self.parseOK(string) {
+                self.handleOK(eventId: ok.eventId, accepted: ok.accepted)
+            }
             MessageParser.shared.socketReceivedMessage(text: string, relayUrl: self.url, client: self)
             self.lastMessageReceivedAt = .now
             self.retryState.receivedResponse(now: ProcessInfo.processInfo.systemUptime)
@@ -787,8 +892,9 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     .filter { $0.hasPrefix("year-") }
                 YearReviewRelayInbox.shared.connectionFailed(ids: historyRequests, relay: self.url,
                     error: error, httpStatus: (webSocketTask.response as? HTTPURLResponse)?.statusCode)
-                if let retryMessage {
-                    self.outQueue.removeAll { $0.id == retryMessage.id }
+                self.requeuePendingOK()
+                if let retryMessage,
+                   !self.outQueue.contains(where: { $0.id == retryMessage.id }) {
                     self.outQueue.insert(retryMessage, at: 0)
                 }
                 webSocketTask.cancel()
@@ -1091,4 +1197,9 @@ func resolveAuthAccount(_ relayData: RelayData, usingAccount: CloudAccount? = ni
     
     // else don't auth
     return nil
+}
+
+private struct PendingEventSend {
+    let message: SocketMessage
+    let deadline: TimeInterval
 }

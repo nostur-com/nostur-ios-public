@@ -1455,6 +1455,8 @@ struct SocketMessage {
     let id = UUID()
     let text: String
     let subscriptionId: String?
+    var eventId: String? = nil
+    var attempts: Int = 0
 }
 
 
