@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import CoreData
 import NostrEssentials
 
@@ -94,11 +95,11 @@ struct YearReviewWork: Codable, Equatable, Sendable {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 struct YearReviewActivity: Equatable, Sendable {
     enum Step: Equatable, Sendable {
         case pacing, relayInfo, fetching, saving
-        var label: LocalizedStringResource {
+        var label: LocalizedStringKey {
             switch self {
             case .pacing: "Waiting for the relay pacing interval"
             case .relayInfo: "Checking relay limits"

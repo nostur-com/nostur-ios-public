@@ -142,7 +142,7 @@ struct SideBar: View {
                         .padding(.vertical, Self.BUTTON_VPADDING)
                         .contentShape(Rectangle())
                     }
-                    if #available(iOS 17.0, *), yearReviewEarlyAccess.isUnlocked || YearReviewFeature.isEnabled {
+                    if #available(iOS 16.0, *), yearReviewEarlyAccess.isUnlocked || YearReviewFeature.isEnabled {
                         Button {
                             if selectedTab() != "Main" { setSelectedTab("Main") }
                             navigateToOnMain(YearReviewPath(year: YearReviewPeriod.defaultYear()))

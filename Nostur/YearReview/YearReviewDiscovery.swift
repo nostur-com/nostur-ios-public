@@ -128,7 +128,7 @@ final class YearReviewDiscoveryState: ObservableObject {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 @MainActor
 struct YearReviewSeasonalPrompt: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -165,21 +165,26 @@ struct YearReviewSeasonalPrompt: View {
                     .transition(.opacity)
             }
         }
-        .onChange(of: eligibleYear, initial: true) { _, year in
-            let animation: Animation? = isVisible && !reduceMotion ? .easeInOut(duration: 0.25) : nil
-            withAnimation(animation) { displayedYear = year }
-        }
+        .onChange(of: eligibleYear, perform: updateDisplayedYear)
         .onReceive(feedState.isAtTopPublisher.removeDuplicates().receive(on: DispatchQueue.main)) { isAtTop = $0 }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .merge(with: NotificationCenter.default.publisher(for: .NSCalendarDayChanged))) { _ in now = .now }
-        .onAppear { now = .now }
-        .onChange(of: isVisible) { _, visible in
+        .onAppear {
+            now = .now
+            updateDisplayedYear(eligibleYear)
+        }
+        .onChange(of: isVisible) { visible in
             if visible { now = .now }
         }
     }
+
+    private func updateDisplayedYear(_ year: Int?) {
+        let animation: Animation? = isVisible && !reduceMotion ? .easeInOut(duration: 0.25) : nil
+        withAnimation(animation) { displayedYear = year }
+    }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 @MainActor
 private struct YearReviewSeasonalCard: View {
     @Environment(\.theme) private var theme

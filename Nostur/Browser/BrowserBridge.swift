@@ -147,8 +147,10 @@ enum BrowserBridge {
     /// Native code activates only the current committed document. The token is
     /// never exposed to page scripts or put into DOM messages.
     static func activate(_ view: WKWebView, token: String) {
-        view.callAsyncJavaScript("globalThis.__nosturDocumentToken = token; globalThis.__nosturActivate?.(token);",
-                                 arguments: ["token": token], in: nil, in: world) { _ in }
+        // Use the Objective-C entry point so older iOS versions can load the app
+        // without the Swift WebKit overlay selected by newer SDKs.
+        view.__callAsyncJavaScript("globalThis.__nosturDocumentToken = token; globalThis.__nosturActivate?.(token);",
+                                   arguments: ["token": token], inFrame: nil, in: world, completionHandler: nil)
     }
 
     static let pageScript = #"""

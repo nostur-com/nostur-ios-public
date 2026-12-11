@@ -1,7 +1,7 @@
 import SwiftUI
 import Combine
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 @MainActor
 struct YearReviewView: View {
     var initialYear: Int? = nil
@@ -10,7 +10,7 @@ struct YearReviewView: View {
     @Environment(\.containerID) private var containerID
     @EnvironmentObject private var account: LoggedInAccount
     @Environment(\.theme) private var theme
-    @State private var model = YearReviewModel.shared
+    @StateObject private var model = YearReviewModel.shared
     @State private var openedAccount: String?
     @State private var showInfo = false
     @State private var showRestrictedInfo = false
@@ -98,7 +98,7 @@ struct YearReviewView: View {
             model.loadSavedReportIfNeeded()
             YearReviewDiscovery.markOpened(owner: account.pubkey, year: model.year)
         }
-        .onChange(of: model.year) { _, _ in
+        .onChange(of: model.year) { _ in
             if model.owner == account.pubkey { YearReviewDiscovery.markOpened(owner: account.pubkey, year: model.year) }
             Task { await model.selectYear() }
         }
@@ -159,7 +159,6 @@ struct YearReviewView: View {
 
     @ViewBuilder
     private var optionsView: some View {
-        @Bindable var model = model
         NXForm {
             Section {
                 Picker("Year", selection: $model.year) {
@@ -418,7 +417,7 @@ enum YearReviewCard: String, CaseIterable, Identifiable, Codable {
 
 enum YearReviewShareFormat: String, Codable { case report, gang }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 @MainActor
 private struct YearReviewProfilePicker: View {
     @Environment(\.theme) private var theme
@@ -532,7 +531,7 @@ private struct YearReviewProfilePicker: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewProfileHeading: View {
     let year: Int
     let showsYearToDate: Bool
@@ -602,11 +601,11 @@ private struct YearReviewProfileHeading: View {
 
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewFirstVisitCover: View {
     @Environment(\.theme) private var theme
     var profile: YearReviewProfileHeading
-    let progress: LocalizedStringResource
+    let progress: LocalizedStringKey
     let isLoading: Bool
     let isDownloading: Bool
     let hasCheckedRelays: Bool
@@ -660,12 +659,12 @@ private struct YearReviewFirstVisitCover: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewRecapHeader: View {
     @Environment(\.theme) private var theme
     let profile: YearReviewProfileHeading
     let canOpenHistory: Bool
-    let progress: LocalizedStringResource?
+    let progress: LocalizedStringKey?
     let openHistory: () -> Void
     let share: () -> Void
 
@@ -717,11 +716,11 @@ private struct YearReviewRecapHeader: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
-    let model: YearReviewModel
+    @ObservedObject var model: YearReviewModel
     @State private var selectedMonth: YearReviewMonthProgress?
     @State private var showSources = false
     @State private var showHistoryInfo = false
@@ -890,9 +889,9 @@ private struct YearReviewHistoryView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewHistoryDownloadStatus: View {
-    let model: YearReviewModel
+    @ObservedObject var model: YearReviewModel
 
     private var activeMonth: YearReviewMonthProgress? {
         let work = model.calendarActivity
@@ -924,11 +923,11 @@ private struct YearReviewHistoryDownloadStatus: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewHistoryInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
-    let model: YearReviewModel
+    @ObservedObject var model: YearReviewModel
 
     var body: some View {
         NavigationStack {
@@ -1024,9 +1023,9 @@ private struct YearReviewActionsView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewArchiveOptions: View {
-    let model: YearReviewModel
+    @ObservedObject var model: YearReviewModel
     @State private var showDelete = false
 
     var body: some View {
@@ -1073,9 +1072,9 @@ private struct YearReviewPeopleSettingsView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewSourcesView: View {
-    @Bindable var model: YearReviewModel
+    @ObservedObject var model: YearReviewModel
     @Binding var extraRelay: String
     @Binding var invalidRelay: Bool
 
@@ -1133,7 +1132,7 @@ private struct YearReviewSourcesView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewRestrictedContentInfoView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -1365,7 +1364,7 @@ private struct YearReviewCoverageView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewHighlightsView: View {
     @State private var showMore = false
     let report: YearReviewReport
@@ -1959,7 +1958,7 @@ private enum YearReviewPosterFont: String, CaseIterable, Identifiable {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewSharePreview: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
@@ -2025,6 +2024,13 @@ private struct YearReviewSharePreview: View {
         }
     }
 
+    private var imageAnimation: Animation {
+        if #available(iOS 17.0, *) {
+            return .spring(duration: 0.72, bounce: reduceMotion ? 0 : 0.08)
+        }
+        return .spring(response: 0.72, dampingFraction: reduceMotion ? 1 : 0.9)
+    }
+
     private var imageArrival: AnyTransition {
         reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
     }
@@ -2050,7 +2056,7 @@ private struct YearReviewSharePreview: View {
                         .transition(.opacity)
                 }
             }
-            .animation(.spring(duration: 0.72, bounce: reduceMotion ? 0 : 0.08), value: image != nil)
+            .animation(imageAnimation, value: image != nil)
             .scrollContentBackground(.hidden)
             .background(theme.listBackground)
             .navigationTitle("Share your year")
@@ -2136,7 +2142,7 @@ private struct YearReviewSharePreview: View {
                 .environment(\.locale, locale), maximumPixelDimension: 8192)
             guard !Task.isCancelled else { return }
             if let image {
-                withAnimation(.spring(duration: 0.72, bounce: reduceMotion ? 0 : 0.08)) {
+                withAnimation(imageAnimation) {
                     rendered = (request, image)
                 }
             } else {
@@ -2146,7 +2152,7 @@ private struct YearReviewSharePreview: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewSharePreparing: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2167,6 +2173,7 @@ private struct YearReviewSharePreparing: View {
                 }
             }
         }
+        .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -2223,7 +2230,7 @@ private struct YearReviewSharePreparing: View {
             }
             .padding(26)
         }
-        .containerRelativeFrame(.horizontal) { length, _ in min(max(length - 36, 240), 420) }
+        .frame(maxWidth: 420)
         .frame(height: 540)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay {
@@ -2259,14 +2266,14 @@ private struct YearReviewSharePreparing: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewShareDraft: Identifiable {
     let id = UUID()
     let content: YearReviewShareContent
     let caption: String
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewShareContent: View {
     @Environment(\.theme) private var theme
     let report: YearReviewReport
@@ -2335,7 +2342,10 @@ private struct YearReviewShareContent: View {
             YearReviewPosterBackdrop(appearance: appearance)
         }
         .foregroundStyle(theme.primary, theme.secondary)
-        .fontDesign(font.design)
+        .modifier {
+            if #available(iOS 16.1, *) { $0.fontDesign(font.design) }
+            else { $0.font(.system(.body, design: font.design)) }
+        }
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -2572,9 +2582,9 @@ private struct YearReviewCardStyle: ViewModifier {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewCollectionProgressView: View {
-    let model: YearReviewModel
+    @ObservedObject var model: YearReviewModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -2611,7 +2621,7 @@ private struct YearReviewCollectionProgressView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewRelayProgressView: View {
     let activities: [YearReviewActivity]
 
@@ -2629,7 +2639,7 @@ private struct YearReviewRelayProgressView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewMonthCalendarView: View {
     let collection: YearReviewCollection?
     let period: YearReviewPeriod
@@ -2685,7 +2695,7 @@ private struct YearReviewMonthCalendarView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewMonthCell: View {
     let month: YearReviewMonthProgress
     let savedCount: Int?
@@ -2760,7 +2770,7 @@ private struct YearReviewMonthCell: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewSavedMonthCount: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let available: Bool
@@ -2790,10 +2800,10 @@ private struct YearReviewSavedMonthCount: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewMonthActionsView: View {
     @Environment(\.dismiss) private var dismiss
-    @Bindable var model: YearReviewModel
+    @ObservedObject var model: YearReviewModel
     let initialMonth: YearReviewMonthProgress
 
     private var month: YearReviewMonthProgress {
@@ -2910,7 +2920,7 @@ private struct YearReviewMonthRelayStatus: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewIncompleteSourcesView: View {
     @Environment(\.dismiss) private var dismiss
     let month: YearReviewMonthProgress
@@ -2946,7 +2956,7 @@ private struct YearReviewIncompleteSourcesView: View {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 private struct YearReviewSourceFailureSection: View {
     let relay: String
     let timeZoneIdentifier: String
@@ -2993,7 +3003,7 @@ private struct YearReviewSourceFailureSection: View {
         }
     }
 
-    private func requestLabel(_ category: YearReviewWork.Category) -> LocalizedStringResource {
+    private func requestLabel(_ category: YearReviewWork.Category) -> LocalizedStringKey {
         switch category {
         case .authored: "Your posts and interactions"
         case .incoming, .supportIncoming: "Incoming replies and support"

@@ -16,7 +16,7 @@ final class YearReviewTests: XCTestCase {
 
     @MainActor
     func testMonthPassStatusRowsHaveCompactHeights() async throws {
-        guard #available(iOS 17.0, *) else { throw XCTSkip("Month sheet requires iOS 17") }
+        guard #available(iOS 16.0, *) else { throw XCTSkip("Month sheet requires iOS 16") }
         let passes: [YearReviewMonthProgress.Pass] = [
             .init(failed: 1), .init(active: true), .init(completed: 1),
             .init(completed: 1, pending: 1), .init(pending: 1)

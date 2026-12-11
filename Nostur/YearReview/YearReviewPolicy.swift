@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// History kinds retained in the private archive. Report policy decides whether
 /// relay-restricted events are included; gift wraps, DMs and rumors stay excluded.
@@ -125,7 +126,7 @@ actor YearReviewRelayLimits {
 enum YearReviewRelayAdditionError: Error {
     case invalidURL, disabled, selectionLimit
     @available(iOS 16.0, *)
-    var label: LocalizedStringResource {
+    var label: LocalizedStringKey {
         switch self {
         case .invalidURL: "Enter a valid ws:// or wss:// relay URL."
         case .disabled: "This relay is disabled in your relay settings. Enable it there first."

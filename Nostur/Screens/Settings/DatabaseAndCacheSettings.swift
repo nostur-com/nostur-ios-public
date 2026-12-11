@@ -268,7 +268,7 @@ private struct HistoryArchiveStorageSection: View {
                 deletingOwner = archive.owner
                 Task {
                     do {
-                        if #available(iOS 17.0, *) { try await YearReviewModel.shared.deleteArchive(owner: archive.owner) }
+                        if #available(iOS 16.0, *) { try await YearReviewModel.shared.deleteArchive(owner: archive.owner) }
                         else { try await YearReviewArchives.shared.clear(owner: archive.owner) }
                     } catch { errorMessage = error.localizedDescription }
                     await reload()
@@ -285,7 +285,7 @@ private struct HistoryArchiveStorageSection: View {
     }
 
     private var reportArchiveIsDeleting: Bool {
-        if #available(iOS 17.0, *) { return YearReviewModel.shared.isDeleting }
+        if #available(iOS 16.0, *) { return YearReviewModel.shared.isDeleting }
         return false
     }
 

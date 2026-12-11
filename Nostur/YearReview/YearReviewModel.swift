@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import SwiftUI
 import Combine
 import NostrEssentials
 import CoreData
@@ -97,10 +97,9 @@ extension YearReviewPreferences {
     }
 }
 
-@available(iOS 17.0, *)
+@available(iOS 16.0, *)
 @MainActor
-@Observable
-final class YearReviewModel {
+final class YearReviewModel: ObservableObject {
     static let shared = YearReviewModel()
 
     enum Stage: Equatable {
@@ -108,7 +107,7 @@ final class YearReviewModel {
         enum Phase: Int, CaseIterable, Identifiable {
             case history = 1, gaps, highlights
             var id: Int { rawValue }
-            var title: LocalizedStringResource {
+            var title: LocalizedStringKey {
                 switch self {
                 case .history: "History"
                 case .gaps: "Fill gaps"
@@ -123,7 +122,7 @@ final class YearReviewModel {
             case .zaps, .analyzing, .finished: .highlights
             }
         }
-        var detail: LocalizedStringResource {
+        var detail: LocalizedStringKey {
             switch self {
             case .ready, .paused: "Your saved progress is ready to continue."
             case .local: "Starting with history already saved on this device."
@@ -136,7 +135,7 @@ final class YearReviewModel {
             case .finished: "Your highlights are ready to share."
             }
         }
-        var label: LocalizedStringResource {
+        var label: LocalizedStringKey {
             switch self {
             case .ready: "Ready to gather your year"
             case .local: "Saving your existing history…"
@@ -152,14 +151,14 @@ final class YearReviewModel {
         }
     }
 
-    var year = YearReviewPeriod.defaultYear()
-    var relays: [RelayData] = []
-    var selectedRelays: Set<String> = [] { didSet { savePreferences() } }
-    var enabledCards = YearReviewCard.defaultSelection { didSet { savePreferences() } }
-    var hiddenPeople: Set<String> = [] { didSet { savePreferences() } }
-    var selectedShareFormat = YearReviewShareFormat.report { didSet { savePreferences() } }
-    var relayAuthOverrides: [String: Bool] = [:]
-    var includeRestrictedContent = false {
+    @Published var year = YearReviewPeriod.defaultYear()
+    @Published var relays: [RelayData] = []
+    @Published var selectedRelays: Set<String> = [] { didSet { savePreferences() } }
+    @Published var enabledCards = YearReviewCard.defaultSelection { didSet { savePreferences() } }
+    @Published var hiddenPeople: Set<String> = [] { didSet { savePreferences() } }
+    @Published var selectedShareFormat = YearReviewShareFormat.report { didSet { savePreferences() } }
+    @Published var relayAuthOverrides: [String: Bool] = [:]
+    @Published var includeRestrictedContent = false {
         didSet {
             guard oldValue != includeRestrictedContent else { return }
             savePreferences()
@@ -170,7 +169,7 @@ final class YearReviewModel {
             loadSavedReportIfNeeded()
         }
     }
-    @ObservationIgnored private var restoringPreferences = false
+    private var restoringPreferences = false
 
     private func savePreferences() {
         guard !owner.isEmpty, !restoringPreferences else { return }
@@ -179,22 +178,22 @@ final class YearReviewModel {
             relays: relays.map { .init(url: $0.url, auth: $0.auth) }, relayAuthOverrides: relayAuthOverrides,
             includeRestrictedContent: includeRestrictedContent).save(owner: owner)
     }
-    var postPreviews: [String: YearReviewPostPreview] = [:]
-    var report: YearReviewReport?
-    var collection: YearReviewCollection?
-    var reportCollection: YearReviewReportCoverage?
-    var activities: [String: YearReviewActivity] = [:]
+    @Published var postPreviews: [String: YearReviewPostPreview] = [:]
+    @Published var report: YearReviewReport?
+    @Published var collection: YearReviewCollection?
+    @Published var reportCollection: YearReviewReportCoverage?
+    @Published var activities: [String: YearReviewActivity] = [:]
     var activeActivities: [YearReviewActivity] { activities.values.sorted { $0.work.relay < $1.work.relay } }
     var activity: YearReviewActivity? { activeActivities.first }
     var calendarActivity: [YearReviewWork] {
         let scanningMonths = isRunning && (stage == .posts || stage == .interactions)
         return collection?.calendarActivity(active: activeActivities.map(\.work), scanningMonths: scanningMonths) ?? []
     }
-    var lastResponse: (received: Int, added: Int)?
-    private(set) var newlySavedDuringDownload = 0
-    var stage: Stage = .ready
-    var zapStatus: LocalizedStringResource?
-    var savedReportProgressLabel: LocalizedStringResource {
+    @Published var lastResponse: (received: Int, added: Int)?
+    @Published private(set) var newlySavedDuringDownload = 0
+    @Published var stage: Stage = .ready
+    @Published var zapStatus: LocalizedStringKey?
+    var savedReportProgressLabel: LocalizedStringKey {
         switch stage {
         case .local: "Reading saved history…"
         case .parents: "Piecing together conversations…"
@@ -203,21 +202,21 @@ final class YearReviewModel {
         default: "Preparing saved report…"
         }
     }
-    var progressLabel: LocalizedStringResource { stage.label }
-    var isRunning = false
-    private(set) var isConfiguring = false
-    var isDownloading = false
-    var queuedMonth: Int?
-    var lastFetchedDate: Date?
-    var archivedCounts = YearReviewArchivedCounts()
-    var relayAdditionError: YearReviewRelayAdditionError?
-    var errorMessage: String?
-    var names: [String: String] = [:]
-    var pictures: [String: URL] = [:]
-    var ownerName = ""
-    var ownerPicture: URL?
-    var owner = ""
-    var viewer = ""
+    var progressLabel: LocalizedStringKey { stage.label }
+    @Published var isRunning = false
+    @Published private(set) var isConfiguring = false
+    @Published var isDownloading = false
+    @Published var queuedMonth: Int?
+    @Published var lastFetchedDate: Date?
+    @Published var archivedCounts = YearReviewArchivedCounts()
+    @Published var relayAdditionError: YearReviewRelayAdditionError?
+    @Published var errorMessage: String?
+    @Published var names: [String: String] = [:]
+    @Published var pictures: [String: URL] = [:]
+    @Published var ownerName = ""
+    @Published var ownerPicture: URL?
+    @Published var owner = ""
+    @Published var viewer = ""
     private func selectedPeriod(year: Int) -> YearReviewPeriod {
         YearReviewPeriod(year: year)
     }
@@ -227,14 +226,14 @@ final class YearReviewModel {
     private func checkpointKey(_ period: YearReviewPeriod) -> String {
         "collection-\(period.year)" + (period.monthLimit.map { "-\($0)-months-from-\(period.monthStart ?? 1)" } ?? "")
     }
-    var exportURL: URL?
-    var isExporting = false
-    var isDeleting = false
+    @Published var exportURL: URL?
+    @Published var isExporting = false
+    @Published var isDeleting = false
 
-    @ObservationIgnored private var profileTask: Task<Void, Never>?
-    @ObservationIgnored private var profileUpdates: AnyCancellable?
-    @ObservationIgnored private var reactionUpdates: AnyCancellable?
-    @ObservationIgnored private var reactionRefresh: Task<Void, Never>?
+    private var profileTask: Task<Void, Never>?
+    private var profileUpdates: AnyCancellable?
+    private var reactionUpdates: AnyCancellable?
+    private var reactionRefresh: Task<Void, Never>?
 
     private init() {
         profileUpdates = ViewUpdates.shared.profileUpdates.sink { [weak self] info in
@@ -256,15 +255,15 @@ final class YearReviewModel {
             .sink { [weak self] _ in self?.refreshMostLovedCount() }
     }
 
-    @ObservationIgnored private var livePacing = YearReviewRelayPacing()
-    @ObservationIgnored private var archive: YearReviewArchive?
-    @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var detailTask: Task<Void, Never>?
-    @ObservationIgnored private var ownerProvider: YearReviewZapProvider?
-    @ObservationIgnored private var trusted: Set<String> = []
-    @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private var previewRevision = 0
-    @ObservationIgnored private var savedReportNeedsRefresh = false
+    private var livePacing = YearReviewRelayPacing()
+    private var archive: YearReviewArchive?
+    private var task: Task<Void, Never>?
+    private var detailTask: Task<Void, Never>?
+    private var ownerProvider: YearReviewZapProvider?
+    private var trusted: Set<String> = []
+    private var generation = UUID()
+    private var previewRevision = 0
+    private var savedReportNeedsRefresh = false
 
     var selectedHistorySources: [RelayData] {
         Array(relays.filter { selectedRelays.contains($0.url) }.prefix(20))

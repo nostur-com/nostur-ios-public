@@ -13,7 +13,7 @@ struct YearReviewDestination: View {
     let containerID: String
 
     var body: some View {
-        if #available(iOS 17.0, *), YearReviewFeature.isEnabled {
+        if #available(iOS 16.0, *), YearReviewFeature.isEnabled {
             YearReviewView(initialYear: path.year)
                 .environment(\.containerID, containerID)
         }
