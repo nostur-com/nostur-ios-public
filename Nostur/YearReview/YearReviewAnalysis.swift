@@ -168,7 +168,11 @@ struct YearReviewPeriod: Codable, Equatable, Sendable {
         calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
         guard let first = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
               first < now, let next = calendar.date(byAdding: .month, value: 1, to: first) else { return }
-        if contains(Int64(first.timeIntervalSince1970)) { return }
+        let last = Int64(min(next, now).timeIntervalSince1970)
+        if contains(Int64(first.timeIntervalSince1970)) {
+            end = max(end, last)
+            return
+        }
         if includedMonths == nil {
             includedMonths = Set((1...12).filter {
                 let date = calendar.date(from: DateComponents(year: year, month: $0, day: 1))!
@@ -177,7 +181,16 @@ struct YearReviewPeriod: Codable, Equatable, Sendable {
         }
         includedMonths?.insert(month)
         start = min(start, Int64(first.timeIntervalSince1970))
-        end = max(end, Int64(min(next, now).timeIntervalSince1970))
+        end = max(end, last)
+    }
+
+    mutating func extendForFetch(month: Int?, now: Date) {
+        if let month {
+            includeMonth(month, now: now)
+        } else if monthLimit == nil, includedMonths == nil {
+            let zone = TimeZone(identifier: timeZoneIdentifier) ?? .current
+            end = max(end, YearReviewPeriod(year: year, now: now, timeZone: zone).end)
+        }
     }
 
     /// Presentation only: the report still counts through its actual cutoff.

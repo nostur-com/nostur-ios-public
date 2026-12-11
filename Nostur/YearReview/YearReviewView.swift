@@ -2890,13 +2890,16 @@ private struct YearReviewMonthActionsView: View {
         if model.isDownloading { return "Fetch next" }
         if model.hasNewHistorySources(in: month.month) { return "Continue month" }
         if month.own.failed + month.others.failed > 0 { return "Retry failed sources" }
-        if month.own.finished && month.others.finished { return "Check for updates" }
+        if primaryIsUpdate { return "Check for updates" }
         if month.own.completed + month.others.completed > 0 { return "Continue month" }
         return "Fetch month"
     }
+    private var primaryIsUpdate: Bool {
+        month.own.finished && month.others.finished && !model.hasNewHistorySources(in: month.month)
+    }
+
     private var showsUpdateAction: Bool {
         let hasHistory = month.own.completed + month.others.completed + month.own.failed + month.others.failed > 0
-        let primaryIsUpdate = month.own.finished && month.others.finished && !model.hasNewHistorySources(in: month.month)
         return hasHistory && !primaryIsUpdate
     }
 
@@ -2913,7 +2916,7 @@ private struct YearReviewMonthActionsView: View {
                 }
                 Section {
                     Button {
-                        model.fetchMonth(month.month)
+                        model.fetchMonth(month.month, refresh: !model.isDownloading && primaryIsUpdate)
                         dismiss()
                     } label: { Label(actionTitle, systemImage: "arrow.down.circle") }
                     .disabled(model.isRunning && (!model.isDownloading || month.own.active || month.others.active))

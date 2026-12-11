@@ -543,7 +543,8 @@ final class YearReviewModel: ObservableObject {
         if download && !resume {
             collection = nil
         }
-        var period = (resume || !download ? collection?.period : nil) ?? selectedPeriod(year: year)
+        let fetchDate = Date.now
+        let startingPeriod = (resume || !download ? collection?.period : nil) ?? selectedPeriod(year: year)
         let sources = selectedHistorySources
         task = Task { [self] in
             defer {
@@ -554,6 +555,28 @@ final class YearReviewModel: ObservableObject {
                 let trust = await reportTrust()
                 try Task.checkCancellation()
                 guard generation == token else { return }
+                var period = startingPeriod
+                var preparedCollection: YearReviewCollection?
+                if download {
+                    // Report trust is evaluated separately from the resumable relay requests.
+                    var job = previous ?? YearReviewCollection(owner: owner, period: period, relays: sources, trusted: [])
+                    let scope = month ?? job.monthScope
+                    let retryFailed = scope == nil && resume && job.pending.isEmpty
+                    job.reconcileRelays(sources, month: scope, now: fetchDate)
+                    if let month { job.prepareMonth(month, refresh: refreshMonth, now: fetchDate) }
+                    if retryFailed && !job.failed.isEmpty {
+                        let retryCategories = Set(job.failed.map(\.category))
+                        job.pending.append(contentsOf: job.failed)
+                        job.failed = []
+                        job.sourceFailures = nil
+                        // Newly recovered posts can reveal new target IDs and parents.
+                        if job.pending.contains(where: { YearReviewCollection.isPrimary($0.category) }) { job.phase = .primary }
+                        else if !retryCategories.isDisjoint(with: [.references, .quoteReferences, .addressReferences]) { job.phase = .references }
+                        else { job.phase = .parents }
+                    }
+                    period = job.period
+                    preparedCollection = job
+                }
                 var savedZapKeys: [String: Set<String>] = [:]
                 if !download {
                     let revision = previewRevision
@@ -610,23 +633,9 @@ final class YearReviewModel: ObservableObject {
                     pollCursor = last.id
                     recordArchived(try await archive.ingest(page, source: "poll-archive"))
                 }
-                if download {
-                    // Report trust is evaluated separately from the resumable relay requests.
-                    var job = previous ?? YearReviewCollection(owner: owner, period: period, relays: sources, trusted: [])
-                    job.reconcileRelays(sources, month: month)
+                if var job = preparedCollection {
                     try await recoverConnectedHistoryRelays(&job, archive: archive)
                     job.invalidEvents += invalidSeedEvents
-                    if let month { job.prepareMonth(month, refresh: refreshMonth) }
-                    if month == nil && job.monthScope == nil && resume && job.pending.isEmpty && !job.failed.isEmpty {
-                        let retryCategories = Set(job.failed.map(\.category))
-                        job.pending = job.failed
-                        job.failed = []
-                        job.sourceFailures = nil
-                        // Newly recovered posts can reveal new target IDs and parents.
-                        if !retryCategories.isDisjoint(with: [.authored, .incoming, .supportIncoming, .rootIncoming, .outgoing, .outgoingZaps]) { job.phase = .primary }
-                        else if !retryCategories.isDisjoint(with: [.references, .quoteReferences, .addressReferences]) { job.phase = .references }
-                        else { job.phase = .parents }
-                    }
                     try await collect(&job, archive: archive)
                     stage = .parents
                     collection = job
@@ -913,8 +922,9 @@ final class YearReviewModel: ObservableObject {
             if let month = queuedMonth {
                 queuedMonth = nil
                 let wasScoped = job.monthScope != nil
-                job.reconcileRelays(job.relays.map(\.relayData), month: month)
-                job.prepareMonth(month)
+                let now = Date.now
+                job.reconcileRelays(job.relays.map(\.relayData), month: month, now: now)
+                job.prepareMonth(month, now: now)
                 if !wasScoped { job.monthScope = nil }
                 priorityMonth = month
             }

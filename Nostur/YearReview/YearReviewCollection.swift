@@ -216,13 +216,14 @@ struct YearReviewCollection: Codable, Equatable, Sendable {
     }
 
     /// Apply the current source selection without redoing work for unchanged relays.
-    mutating func reconcileRelays(_ selected: [RelayData], month: Int? = nil) {
+    mutating func reconcileRelays(_ selected: [RelayData], month: Int? = nil, now: Date = .now) {
         if monthlyRelaySources == nil {
             monthlyRelaySources = Dictionary(uniqueKeysWithValues: Self.monthWindows(period: period).map {
                 (String(monthNumber(at: $0.since)), Set(relays.map(\.url)))
             })
         }
-        if let month { period.includeMonth(month) }
+        let oldEnd = period.end
+        period.extendForFetch(month: month, now: now)
         let snapshot = self
         let selectedURLs = Set(selected.map(\.url))
         let isRemovedWork: (YearReviewWork) -> Bool = { work in
@@ -235,11 +236,16 @@ struct YearReviewCollection: Codable, Equatable, Sendable {
         relays = selected.map { .init(url: $0.url, auth: $0.auth) }
 
         let fresh = Self(owner: owner, period: period, relays: selected, trusted: trusted)
-        let newWork = fresh.pending.filter { work in
+        let newWork: [YearReviewWork] = fresh.pending.compactMap { work in
             let workMonth = monthNumber(at: work.since)
-            return (month == nil || workMonth == month)
-                && !(monthlyRelaySources?[String(workMonth)] ?? []).contains(work.relay)
-                && !pending.contains(work) && !failed.contains(work)
+            guard month == nil || workMonth == month else { return nil }
+            let sourceWasScheduled = monthlyRelaySources?[String(workMonth)]?.contains(work.relay) == true
+            if sourceWasScheduled, work.until < oldEnd { return nil }
+            let request = sourceWasScheduled
+                ? YearReviewWork(relay: work.relay, category: work.category, since: max(work.since, oldEnd),
+                    until: work.until, ids: work.ids, kinds: work.kinds)
+                : work
+            return pending.contains(request) || failed.contains(request) ? nil : request
         }
         for window in Self.monthWindows(period: period) {
             let workMonth = monthNumber(at: window.since)
@@ -271,8 +277,8 @@ struct YearReviewCollection: Codable, Equatable, Sendable {
 
     /// Continue unfinished work, or recheck every selected source when refreshing.
     /// Both actions preserve the other months and previously archived events.
-    mutating func prepareMonth(_ month: Int, refresh: Bool = false) {
-        period.includeMonth(month)
+    mutating func prepareMonth(_ month: Int, refresh: Bool = false, now: Date = .now) {
+        period.includeMonth(month, now: now)
         let snapshot = self
         if refresh { pending.removeAll { snapshot.belongsToMonth($0, month: month) } }
         let retry = failed.filter { snapshot.belongsToMonth($0, month: month) }

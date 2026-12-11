@@ -408,6 +408,56 @@ final class YearReviewTests: XCTestCase {
         XCTAssertEqual(job.monthScope, 1)
     }
 
+    func testDecemberRefreshAdvancesSavedCutoffAndFetchesThroughToday() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Amsterdam"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let december6 = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 12)))
+        let december11 = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 12)))
+        let relay = RelayData.new(url: "wss://relay.example", read: true)
+        let previous = YearReviewPeriod(year: 2026, now: december6, timeZone: zone)
+        var job = YearReviewCollection(owner: owner, period: previous, relays: [relay], trusted: [])
+        let otherMonths = job.pending.filter { !job.belongsToMonth($0, month: 12) }
+
+        job.reconcileRelays([relay], month: 12, now: december11)
+        job.prepareMonth(12, refresh: true, now: december11)
+
+        let expected = YearReviewPeriod(year: 2026, now: december11, timeZone: zone)
+        XCTAssertEqual(job.period, expected)
+        XCTAssertEqual(calendar.component(.day, from: job.period.cutoffDate), 11)
+        let december = job.pending.filter { job.belongsToMonth($0, month: 12) }
+        XCTAssertEqual(december.count, 4)
+        XCTAssertTrue(december.allSatisfy { $0.until == expected.end - 1 })
+        XCTAssertEqual(job.pending.filter { !job.belongsToMonth($0, month: 12) }, otherMonths)
+    }
+
+    func testResumeQueuesOnlyNewDatesForAnExistingSource() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Europe/Amsterdam"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let november30 = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12)))
+        let december1 = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1)))
+        let december11 = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 12)))
+        let relay = RelayData.new(url: "wss://relay.example", read: true)
+        let previous = YearReviewPeriod(year: 2026, now: november30, timeZone: zone)
+        var job = YearReviewCollection(owner: owner, period: previous, relays: [relay], trusted: [])
+        job.pending = []
+        job.phase = .finished
+
+        job.reconcileRelays([relay], now: december11)
+        let requests = job.pending
+        job.reconcileRelays([relay], now: december11)
+
+        XCTAssertEqual(job.phase, .primary)
+        XCTAssertEqual(job.pending, requests)
+        XCTAssertEqual(requests.count, 8)
+        let decemberStart = Int64(december1.timeIntervalSince1970)
+        XCTAssertEqual(Set(requests.filter { job.belongsToMonth($0, month: 11) }.map(\.since)), [previous.end])
+        XCTAssertEqual(Set(requests.filter { job.belongsToMonth($0, month: 11) }.map(\.until)), [decemberStart - 1])
+        XCTAssertEqual(Set(requests.filter { job.belongsToMonth($0, month: 12) }.map(\.since)), [decemberStart])
+        XCTAssertEqual(Set(requests.filter { job.belongsToMonth($0, month: 12) }.map(\.until)), [job.period.end - 1])
+    }
+
     func testMonthRefreshFailureDoesNotFailOtherMonths() throws {
         var job = YearReviewCollection(owner: owner, period: period,
             relays: [.new(url: "wss://relay.example", read: true)], trusted: [])
