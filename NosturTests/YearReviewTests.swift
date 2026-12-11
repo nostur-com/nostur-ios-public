@@ -84,6 +84,34 @@ final class YearReviewTests: XCTestCase {
         XCTAssertEqual(bottom[3], 255)
     }
 
+    @MainActor
+    func testShareAvatarRendersFirstFrameOfAnimatedProfilePicture() async throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("Share images require iOS 16") }
+        let url = try XCTUnwrap(URL(string: "https://example.com/avatar.gif"))
+        let size = CGSize(width: 40, height: 40)
+        let frames = [UIColor.red, UIColor.blue].map { color in
+            UIGraphicsImageRenderer(size: size).image { context in
+                color.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+        }
+        let animated = try XCTUnwrap(UIImage.animatedImage(with: frames, duration: 1))
+        let avatar = YearReviewAvatar(pubkey: owner, url: url, size: size.width)
+            .environment(\.yearReviewPosterAvatars, [url: animated])
+        let rendered = await ShareCardRenderer.render(avatar, scale: 1)
+        let image = try XCTUnwrap(rendered?.cgImage)
+        let sample = try XCTUnwrap(image.cropping(to: CGRect(x: 20, y: 20, width: 1, height: 1)))
+        var pixel = [UInt8](repeating: 0, count: 4)
+        try pixel.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: 1, height: 1,
+                bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        XCTAssertGreaterThan(pixel[0], pixel[2])
+        XCTAssertEqual(pixel[3], 255)
+    }
+
     func testYearToDateLabelEndsDecember15InReportTimeZone() {
         let zone = TimeZone(identifier: "Europe/Amsterdam")!
         var calendar = Calendar(identifier: .gregorian)

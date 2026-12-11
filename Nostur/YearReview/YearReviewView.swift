@@ -1782,7 +1782,7 @@ private struct YearReviewPeopleLineup: View {
 
     private func portrait(_ person: YearReviewPerson, name: String) -> some View {
         VStack(spacing: 6) {
-            PFP(pubkey: person.pubkey, pictureUrl: pictures[person.pubkey], size: 40)
+            YearReviewAvatar(pubkey: person.pubkey, url: pictures[person.pubkey], size: 40)
             Text(name).font(.caption.weight(.semibold))
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.center)
@@ -1823,7 +1823,7 @@ private struct YearReviewPersonRow: View {
 
     private var identity: some View {
         HStack(spacing: 10) {
-            PFP(pubkey: person.pubkey, pictureUrl: picture, size: 44)
+            YearReviewAvatar(pubkey: person.pubkey, url: picture, size: 44)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.headline).lineLimit(1)
                 detail.font(.caption).foregroundStyle(.secondary)
@@ -2136,9 +2136,12 @@ private struct YearReviewSharePreview: View {
             poster.font = request.font
             poster.appearance = request.theme
             let palette = request.theme.palette(using: theme)
+            let avatars = await YearReviewPosterAvatars.load(poster.avatarURLs)
+            guard !Task.isCancelled else { return }
             let image = await ShareCardRenderer.render(poster
                 .environment(\.theme, palette)
                 .environment(\.colorScheme, colorScheme)
+                .environment(\.yearReviewPosterAvatars, avatars)
                 .environment(\.locale, locale), maximumPixelDimension: 8192)
             guard !Task.isCancelled else { return }
             if let image {
@@ -2291,6 +2294,16 @@ private struct YearReviewShareContent: View {
     let collection: YearReviewReportCoverage?
     let previews: [String: YearReviewPostPreview]
 
+    var avatarURLs: Set<URL> {
+        let selected = cardsToRender ?? enabledCards
+        let urls = shareableCards.filter { selected.contains($0) }.flatMap { card in
+            card.people(in: report).compactMap { person in
+                hiddenPeople.contains(person.pubkey) ? nil : pictures[person.pubkey]
+            }
+        }
+        return Set(urls + [ownerPicture].compactMap { $0 })
+    }
+
     var body: some View {
         let cards = shareableCards.filter { (cardsToRender ?? enabledCards).contains($0) }
         let lead = YearReviewCard.openingHighlight(in: cards, report: report)
@@ -2366,6 +2379,69 @@ private struct YearReviewShareContent: View {
             card.hasHighlight(in: report) || card.people(in: report).contains { !hiddenPeople.contains($0.pubkey) }
         }
         return YearReviewCard.ordered(cards)
+    }
+}
+
+enum YearReviewPosterAvatars: EnvironmentKey {
+    static let defaultValue: [URL: UIImage]? = nil
+
+    @MainActor
+    static func load(_ urls: Set<URL>) async -> [URL: UIImage] {
+        let requests = urls.filter { $0.absoluteString.hasPrefix("https://") }.map { url in
+            (url, pfpImageRequestFor(url))
+        }
+        guard !requests.isEmpty else { return [:] }
+        let pipeline = ImageProcessing.shared.pfp
+        return await withTaskGroup(of: (URL?, UIImage?).self) { group in
+            for (url, request) in requests {
+                group.addTask {
+                    let image = try? await pipeline.image(for: request)
+                    return (url, image)
+                }
+            }
+            // Slow or unavailable avatars fall back to the same colored circle as the app.
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                return (nil, nil)
+            }
+            defer { group.cancelAll() }
+            var images: [URL: UIImage] = [:]
+            for _ in requests {
+                guard let (url, image) = await group.next(), let url else { break }
+                images[url] = image
+            }
+            return images
+        }
+    }
+}
+
+extension EnvironmentValues {
+    var yearReviewPosterAvatars: [URL: UIImage]? {
+        get { self[YearReviewPosterAvatars.self] }
+        set { self[YearReviewPosterAvatars.self] = newValue }
+    }
+}
+
+struct YearReviewAvatar: View {
+    @Environment(\.yearReviewPosterAvatars) private var avatars
+    let pubkey: String
+    let url: URL?
+    let size: CGFloat
+
+    var body: some View {
+        if let avatars {
+            if let url, let image = avatars[url] {
+                Image(uiImage: image.images?.first ?? image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+            } else {
+                PFP(pubkey: pubkey, size: size)
+            }
+        } else {
+            PFP(pubkey: pubkey, pictureUrl: url, size: size)
+        }
     }
 }
 
@@ -2465,7 +2541,7 @@ private struct YearReviewPosterHeader: View {
                 .font(font.font(size: 108, weight: .black)).tracking(font == .mono ? -3 : -7)
                 .lineLimit(1).minimumScaleFactor(0.8)
             HStack(spacing: 12) {
-                PFP(pubkey: owner, pictureUrl: picture, size: 42)
+                YearReviewAvatar(pubkey: owner, url: picture, size: 42)
                 Text(name).font(font.font(size: 26, weight: .bold)).fixedSize(horizontal: false, vertical: true)
             }
             if showsYearToDateLabel {
