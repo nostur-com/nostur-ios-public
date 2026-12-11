@@ -583,11 +583,12 @@ extension Event {
         if !Thread.isMainThread {
             guard Importer.shared.existingIds[id]?.status == .SAVED else { return nil }
         }
-        
-        if !Thread.isMainThread {
-            if let bgEvent = EventRelationsQueue.shared.getAwaitingBgEvent(byId: id), !bgEvent.isDeleted {
-                return bgEvent
-            }
+
+        // The shared cache holds managed objects owned by the shared background context.
+        let usesSharedCache = !isWrapId && !Thread.isMainThread && context === bg()
+        if usesSharedCache,
+           let event = EventRelationsQueue.shared.getAwaitingBgEvent(byId: id, context: context) {
+            return event
         }
        
         let request = NSFetchRequest<Event>(entityName: "Event")
@@ -598,16 +599,11 @@ extension Event {
         }
         request.fetchLimit = 1
         request.fetchBatchSize = 1
-        if !Thread.isMainThread {
-            if let event = try? context.fetch(request).first {
-                EventCache.shared.setObject(for: id, value: event)
-                return event
-            }
-            return nil
+        let event = try? context.fetch(request).first
+        if usesSharedCache, let event {
+            EventCache.shared.setObject(for: id, value: event)
         }
-        else {
-            return try? context.fetch(request).first
-        }
+        return event
     }
     
     static func fetchEventsBy(pubkey: String, andKind kind: Int, context: NSManagedObjectContext) -> [Event] {
@@ -1083,8 +1079,8 @@ extension Event {
         #endif
         
         // Try getting event from queue first
-        if let event = EventRelationsQueue.shared.getAwaitingBgEvent(byId: id),
-           event.managedObjectContext != nil {
+        if !isWrapId,
+           let event = EventRelationsQueue.shared.getAwaitingBgEvent(byId: id, context: context) {
             safeUpdateRelays(for: event, relays: relays)
         }
         // Fallback to fetching from context
@@ -1123,7 +1119,8 @@ extension Event {
         }
         updateEventCache(wrapId ?? event.fallbackId(), status: .SAVED, relays: relays)
         
-        if (event.kind == .shortVoiceMessage || event.kind == .textNote || NIP22_COMMENT_KINDS.contains(event.kind.id)) {
+        if context === bg(),
+           event.kind == .shortVoiceMessage || event.kind == .textNote || NIP22_COMMENT_KINDS.contains(event.kind.id) {
             EventCache.shared.setObject(for: event.id, value: savedEvent)
 #if DEBUG
             L.og.debug("Saved \(event.id) in cache \(relays ?? "") -[LOG]-")

@@ -81,6 +81,52 @@ struct ParentLookupTests {
         }
     }
 
+    @Test func taskContextFetchUsesItsOwnEventWhileSharedContextIsBusy() async {
+        let sharedContext = bg()
+        let taskContext = DataProvider.shared().newTaskContext()
+        let key = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() + String(repeating: "a", count: 32)
+        await sharedContext.perform {
+            let event = Event(context: sharedContext)
+            event.id = key
+            EventCache.shared.setObject(for: key, value: event)
+            Importer.shared.existingIds[key] = EventState(status: .SAVED)
+        }
+
+        let releaseSharedContext = DispatchSemaphore(value: 0)
+        let sharedContextTimedOut = DispatchSemaphore(value: 0)
+        await withCheckedContinuation { (started: CheckedContinuation<Void, Never>) in
+            sharedContext.perform {
+                started.resume()
+                if releaseSharedContext.wait(timeout: .now() + 10) == .timedOut {
+                    sharedContextTimedOut.signal()
+                }
+            }
+        }
+
+        await taskContext.perform {
+            let localEvent = Event(context: taskContext)
+            localEvent.id = key
+            defer { taskContext.delete(localEvent) }
+            #expect(Event.fetchEvent(id: key, context: taskContext) === localEvent)
+        }
+        #expect(sharedContextTimedOut.wait(timeout: .now()) == .timedOut)
+        releaseSharedContext.signal()
+
+        await sharedContext.perform {
+            guard let cachedEvent = EventCache.shared.retrieveObject(at: key) else {
+                Issue.record("Expected the shared cache entry to survive the task context fetch")
+                Importer.shared.existingIds[key] = nil
+                return
+            }
+            #expect(cachedEvent.managedObjectContext === sharedContext)
+            EventCache.shared.removeValue(forKey: key)
+            Importer.shared.existingIds[key] = nil
+            if cachedEvent.managedObjectContext === sharedContext {
+                sharedContext.delete(cachedEvent)
+            }
+        }
+    }
+
     @Test func missingCachedParentCanBeImportedAgain() async {
         let context = bg()
         await context.perform {

@@ -114,7 +114,7 @@ class EventRelationsQueue {
     }
     
     // Call inside context.perform. Cache keys can outlive the managed object's row.
-    public func getAwaitingBgEvent(byId id: EventId, context: NSManagedObjectContext = bg()) -> Event? {
+    public func getAwaitingBgEvent(byId id: EventId, context: NSManagedObjectContext) -> Event? {
         guard context === bg() else { return nil }
         if let event = self.waitingEvents[id]?.event {
             if event.managedObjectContext === context, !event.isDeleted, event.id == id {

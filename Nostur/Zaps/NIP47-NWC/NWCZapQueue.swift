@@ -205,11 +205,12 @@ class Zap {
 #endif
             break
         case .ERROR:
-            bg().perform { [weak self] in
+            let context = bg()
+            context.perform { [weak self] in
                 guard let self = self else { return }
                 if let eventId = self.eventId {
                     let message = String(localized: "[Zap](nostur:e:\(eventId)) failed.\n\(self.error ?? "")", comment: "Error message. don't translate the (nostur:e:...) part")
-                    let notification = PersistentNotification.createFailedNWCZap(pubkey: AccountsState.shared.activeAccountPublicKey, message: message, context: bg())
+                    let notification = PersistentNotification.createFailedNWCZap(pubkey: AccountsState.shared.activeAccountPublicKey, message: message, context: context)
                     FeedsCoordinator.shared.notificationNeedsUpdateSubject.send(
                         NeedsUpdateInfo(persistentNotification: notification)
                     )
@@ -218,13 +219,13 @@ class Zap {
 #endif
                     
                     // Revert zap state
-                    if let event = EventRelationsQueue.shared.getAwaitingBgEvent(byId: eventId) {
+                    if let event = EventRelationsQueue.shared.getAwaitingBgEvent(byId: eventId, context: context) {
 #if DEBUG
                         L.og.info("⚡️⚡️ Revert from queue")
 #endif
                         event.zapState = nil
                     }
-                    else if let event = Event.fetchEvent(id: eventId, context: bg()) {
+                    else if let event = Event.fetchEvent(id: eventId, context: context) {
 #if DEBUG
                         L.og.info("⚡️⚡️ Revert from DB")
 #endif
@@ -233,7 +234,7 @@ class Zap {
                 }
                 else {
                     let message = String(localized:"Zap failed for [contact](nostur:p:\(self.contactPubkey)).\n\(self.error ?? "")", comment: "Error message. Only translate the 'Zap failed for' part, don't change between brackets")
-                    let notification = PersistentNotification.createFailedNWCZap(pubkey: AccountsState.shared.activeAccountPublicKey, message: message, context: bg())
+                    let notification = PersistentNotification.createFailedNWCZap(pubkey: AccountsState.shared.activeAccountPublicKey, message: message, context: context)
                     FeedsCoordinator.shared.notificationNeedsUpdateSubject.send(
                         NeedsUpdateInfo(persistentNotification: notification)
                     )
