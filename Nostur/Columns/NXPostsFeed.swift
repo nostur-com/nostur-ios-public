@@ -2265,7 +2265,6 @@ struct NXPostsFeed: View {
         guard currentPosts.count >= 5 else { return }
 
         if forcePreparation || (!readSyncTestPrepared && vmInner.unreadState.unreadCount < 25) {
-            vmInner.unreadState.clearDebugSyncedReadIDs()
             let targetIndex = min(25, currentPosts.count - 3)
             readSyncTestStatus = "Preparing…"
             scrollToIndex(targetIndex)
@@ -2292,7 +2291,7 @@ struct NXPostsFeed: View {
                     readSyncTestStatus = "Could not prepare; try again"
                     return
                 }
-                restoreUnreadIdsAbove(postID: anchor.id)
+                vm.prepareDebugUnreadRows(above: anchor.id)
                 vmInner.updateIsAtTopSubject.send()
                 readSyncTestPrepared = true
                 readSyncTestStatus = "Ready: \(index) unread rows above"
@@ -2312,6 +2311,7 @@ struct NXPostsFeed: View {
         }
         let readIDs = Set(candidates.shuffled().prefix(Int.random(in: 2...5)).map(\.id))
         guard !readIDs.isEmpty else {
+            readSyncTestPrepared = false
             readSyncTestStatus = "No unread rows above; hold to prepare again"
             return
         }
@@ -2606,7 +2606,7 @@ struct NXPostsFeed: View {
 #endif
                 return
             }
-            guard layoutStabilizer.isItemAtOrAboveVisibleTop(id: targetPost.id) else {
+            guard !requiresUnreadTarget || layoutStabilizer.isItemAtOrAboveVisibleTop(id: targetPost.id) else {
 #if DEBUG
                 vm.recordFeedAction("UNREAD aborted · target \(targetPost.shortId) below visible top or unmeasured · kept unread")
 #endif

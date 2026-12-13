@@ -2637,6 +2637,21 @@ class NXColumnViewModel: ObservableObject {
     
 #if DEBUG
     @MainActor
+    func prepareDebugUnreadRows(above anchorID: String) {
+        let posts = currentNRPostsOnScreen
+        guard let index = posts.firstIndex(where: { $0.id == anchorID }) else { return }
+        let rows = posts.prefix(index)
+        let ids = Set(rows.map(\.id))
+        explicitlyRevealedUnreadIDs.formUnion(ids)
+        vmInner.updateUnreadIds { unread in
+            for post in rows {
+                unread[post.id] = 1 + post.parentPosts.count
+            }
+        }
+        vmInner.unreadState.prepareDebugUnreadIDs(ids)
+    }
+
+    @MainActor
     func debugFetchNow() {
         lastResumeStartedAt = nil
         lastBecameInactiveAt = Date().addingTimeInterval(-(LATEST_FEED_RESUME_REFRESH_AFTER + 1))

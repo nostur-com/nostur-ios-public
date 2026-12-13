@@ -73,6 +73,18 @@ final class NXFeedViewportTests: XCTestCase {
         XCTAssertEqual(vm.vmInner.readingPostID, posts[2].id)
         XCTAssertEqual(vm.vmInner.unreadIds, [posts[0].id: 1, posts[1].id: 1])
 
+#if DEBUG
+        // Preparation must work even when every row above the viewport was already read.
+        vm.prepareDebugUnreadRows(above: posts[2].id)
+        XCTAssertEqual(state.unreadCount, 2)
+        state.addDebugSyncedReadIDs([posts[1].id])
+        XCTAssertEqual(state.unreadCount, 1)
+        XCTAssertTrue(state.isUnreadTarget(posts[0].id))
+        XCTAssertFalse(state.isUnreadTarget(posts[1].id))
+        vm.prepareDebugUnreadRows(above: posts[2].id)
+        XCTAssertEqual(state.unreadCount, 2)
+#endif
+
         // A later restore can rebuild raw unread state from the saved anchor.
         vm.vmInner.unreadIds = [:]
         vm.vmInner.unreadIds = [posts[1].id: 1]

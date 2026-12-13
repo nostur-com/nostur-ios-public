@@ -25,13 +25,15 @@ final class NXColumnUnreadState: ObservableObject {
     private var parentIDs: [String: [String]] = [:]
 #if DEBUG
     private var debugReadIDs: Set<String> = []
+    private var debugUnreadIDs: Set<String> = []
 
     func addDebugSyncedReadIDs(_ ids: Set<String>) {
         debugReadIDs.formUnion(ids)
         publish(snapshot.ids)
     }
 
-    func clearDebugSyncedReadIDs() {
+    func prepareDebugUnreadIDs(_ ids: Set<String>) {
+        debugUnreadIDs = ids
         debugReadIDs.removeAll()
         publish(snapshot.ids)
     }
@@ -84,6 +86,8 @@ final class NXColumnUnreadState: ObservableObject {
     private func publish(_ unreadIds: [String: Int]) {
         var exactIDs = syncedReadIDs
 #if DEBUG
+        debugUnreadIDs = debugUnreadIDs.filter { unreadIds[$0, default: 0] > 0 }
+        debugReadIDs = debugReadIDs.filter { unreadIds[$0, default: 0] > 0 }
         exactIDs.formUnion(debugReadIDs)
 #endif
         func isKnownRead(_ id: String) -> Bool {
@@ -92,6 +96,10 @@ final class NXColumnUnreadState: ObservableObject {
         var eligible = unreadIds
         if !exactIDs.isEmpty || !syncedReadPrefixes.isEmpty {
             for (id, count) in unreadIds where count > 0 {
+#if DEBUG
+                // Prepared rows can already be in real history, including via a repost.
+                if debugUnreadIDs.contains(id), !debugReadIDs.contains(id) { continue }
+#endif
                 if isKnownRead(id) || repostIDs[id].map(isKnownRead) == true {
                     eligible[id] = 0
                 } else if count > 1, let parents = parentIDs[id] {
