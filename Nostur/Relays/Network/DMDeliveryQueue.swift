@@ -11,6 +11,7 @@ struct DMDeliveryQueue {
         var awaitingOK = false
     }
 
+    static let lifetime: TimeInterval = 60
     private static let limit = 5
     private var entries: [Entry] = []
     var isEmpty: Bool { entries.isEmpty }
@@ -18,7 +19,7 @@ struct DMDeliveryQueue {
     mutating func enqueue(id: String, text: String, now: TimeInterval) -> Bool {
         guard !entries.contains(where: { $0.id == id }) else { return true }
         guard entries.count < 40 else { return false }
-        entries.append(Entry(id: id, text: text, expires: now + 60, due: now))
+        entries.append(Entry(id: id, text: text, expires: now + Self.lifetime, due: now))
         return true
     }
 

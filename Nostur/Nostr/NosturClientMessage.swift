@@ -28,7 +28,7 @@ public struct NosturClientMessage {
     private let isDM: Bool
     var dmID: String? {
         guard type == .EVENT, let event = nEvent,
-              isDM || event.kind == .legacyDirectMessage else { return nil }
+              !event.id.isEmpty, event.kind == .legacyDirectMessage || (isDM && event.kind == .giftWrap) else { return nil }
         return event.id
     }
 

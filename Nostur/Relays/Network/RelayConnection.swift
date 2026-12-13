@@ -48,6 +48,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     private var diagnosticSocketGeneration = 0
 #endif
     private var subscriptions = Set<AnyCancellable>()
+    private let isEphemeral: Bool
     private var dmQueue = DMDeliveryQueue()
     private var dmAuthGraceUntil: TimeInterval = 0
     private var dmTickScheduled = false
@@ -138,12 +139,13 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
         }
     }
     
-    init(_ relayData: RelayData, isNWC: Bool = false, isNC: Bool = false, isOutbox: Bool = false, queue: DispatchQueue) {
+    init(_ relayData: RelayData, isNWC: Bool = false, isNC: Bool = false, isOutbox: Bool = false, isEphemeral: Bool = false, queue: DispatchQueue) {
         self.relayData = relayData
         self.queue = queue
         self.isNC = isNC
         self.isNWC = isNWC
         self.isOutbox = isOutbox
+        self.isEphemeral = isEphemeral
         self.isDeviceConnected = NetworkMonitor.shared.isConnected
         super.init()
         
@@ -163,8 +165,8 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                         }
                     }
                     else if fromConnectedToDisconnected { // Disconnected
-                        if self.relayData.shouldConnect || self.isConnected {
-                            self.disconnect()
+                        if self.relayData.shouldConnect || self.isConnected || !self.dmQueue.isEmpty {
+                            self.disconnect(preservingDMs: true)
                         }
                     }
                 }
@@ -198,10 +200,11 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             L.sockets.debug("connect(\(andSend != nil ? "andSend" : "")) forceConnectionAttempt: \(forceConnectionAttempt) (\(self.relayData.url)) -[LOG]-")
         }
 #endif
-        if isOutbox && !vpnGuardOK() { // TODO: Maybe need a small delay so VPN has time to connect first?
+        if (isOutbox || isEphemeral) && !vpnGuardOK() {
 #if DEBUG
-            L.sockets.debug("📡📡 No VPN: Connection cancelled (\(self.relayData.url)) -[LOG]-"); return
+            L.sockets.debug("📡📡 No VPN: Connection cancelled (\(self.relayData.url)) -[LOG]-")
 #endif
+            return
         }
         DispatchQueue.main.async { [weak self] in
             self?.queue.async(flags: .barrier) { [weak self] in
@@ -305,8 +308,13 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     
     public var eventsThatMayNeedAuth: [String: String] = [:] // [ post id : event message text string ]
     
-    public func sendMessage(_ text: String, subscriptionId: String? = nil, bypassQueue: Bool = false, dmID: String? = nil) {
-        enqueueMessage(text, subscriptionId: subscriptionId, bypassQueue: bypassQueue, dmID: dmID)
+    public func sendMessage(_ text: String, subscriptionId: String? = nil, bypassQueue: Bool = false) {
+        enqueueMessage(text, subscriptionId: subscriptionId, bypassQueue: bypassQueue)
+    }
+
+    func sendMessage(_ text: String, dmID: String?) {
+        guard let dmID else { return sendMessage(text) }
+        enqueueMessage(text, dmID: dmID)
     }
 
     func sendViewingMessage(_ text: String, subscriptionId: String, expiresAt: TimeInterval) {
@@ -318,13 +326,6 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
         queue.async(flags: .barrier) { [weak self] in
             guard let self = self else { return }
             if let expiresAt, ProcessInfo.processInfo.systemUptime >= expiresAt { return }
-            if !self.isDeviceConnected {
-#if DEBUG
-                L.sockets.debug("🔴🔴 No internet. Did not sendMessage \(self.url) -[LOG]-")
-#endif
-                return
-            }
-
             if let dmID {
                 guard self.dmQueue.enqueue(id: dmID, text: text, now: ProcessInfo.processInfo.systemUptime) else {
                     self.stats.errors += 1
@@ -332,6 +333,13 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     return
                 }
                 self.serviceDMQueue()
+                return
+            }
+
+            if !self.isDeviceConnected {
+#if DEBUG
+                L.sockets.debug("🔴🔴 No internet. Did not sendMessage \(self.url) -[LOG]-")
+#endif
                 return
             }
 
@@ -465,8 +473,9 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             }
         }
         guard isDeviceConnected, !DisabledRelaysStore.isDisabled(url),
-              !ConnectionPool.shared.penaltybox.contains(url),
-              !isOutbox || (SettingsStore.shared.enableOutboxRelays && vpnGuardOK()) else { return }
+              !(isEphemeral || isOutbox) || vpnGuardOK(),
+              !isOutbox || (SettingsStore.shared.enableOutboxRelays &&
+                            !ConnectionPool.shared.penaltybox.contains(url)) else { return }
         guard isSocketConnected, let task = webSocketTask else {
             if !isSocketConnecting && retryState.remainingCooldown(now: now) == 0 {
                 connect(reason: "pending DM")
@@ -688,6 +697,10 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     
     // Planned disconnect invalidates callbacks and resets the retry cooldown.
     public func disconnect() {
+        disconnect(preservingDMs: false)
+    }
+
+    private func disconnect(preservingDMs: Bool) {
 #if DEBUG
         L.og.debug("🔴 Disconnecting: \(self.url) conn=\(self.diagnosticID) -[LOG]-")
 #endif
@@ -705,7 +718,11 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             self?.reqDrainScheduled = false
             self?.lastMessageReceivedAt = nil
             self?.isSocketConnected = false
-            self?.dmQueue = DMDeliveryQueue()
+            if preservingDMs {
+                self?.dmQueue.socketFailed(now: ProcessInfo.processInfo.systemUptime)
+            } else {
+                self?.dmQueue = DMDeliveryQueue()
+            }
             self?.outQueue = [] // Clear any pending messages
         }
     }

@@ -1,3 +1,5 @@
+import Foundation
+import NostrEssentials
 import Testing
 @testable import Nostur
 
@@ -66,5 +68,41 @@ struct DMDeliveryQueueTests {
         q.socketFailed(now: 3)
         #expect(q.takeDue(now: 60).isEmpty)
         #expect(q.discardExpired(now: 60) == 40)
+    }
+
+    @Test func onlyDirectMessagesOptIn() {
+        func id(_ kind: NEventKind, marked: Bool = false) -> String? {
+            var event = NEvent(content: "")
+            event.id = "id"
+            event.kind = kind
+            return NosturClientMessage(clientMessage: ClientMessage(type: .EVENT),
+                                       relayType: .WRITE, nEvent: event, isDM: marked).dmID
+        }
+        #expect(id(.legacyDirectMessage) == "id")
+        #expect(id(.giftWrap, marked: true) == "id")
+        #expect(id(.giftWrap) == nil)
+        #expect(id(.textNote, marked: true) == nil)
+    }
+
+    @Test func rateLimitBackoffSurvivesDisconnect() {
+        var q = queued()
+        for time in [0.0, 2, 6, 14, 30] {
+            #expect(q.takeDue(now: time).first?.text == "original")
+            let retry = q.shouldRetry(id: "a", accepted: false, reason: "rate-limited: slow down",
+                                      authEnabled: false, now: time)
+            #expect(retry == (time < 30))
+            q.socketFailed(now: time)
+            #expect(q.takeDue(now: time + 1).isEmpty)
+        }
+        #expect(q.isEmpty)
+    }
+
+    @Test func authDisabledAndUnrelatedOK() {
+        var q = queued()
+        _ = q.takeDue(now: 0)
+        #expect(q.shouldRetry(id: "b", accepted: true, reason: "", authEnabled: false, now: 1) == false)
+        #expect(!q.isEmpty)
+        #expect(q.shouldRetry(id: "a", accepted: false, reason: "auth-required:", authEnabled: false, now: 2) == false)
+        #expect(q.isEmpty)
     }
 }

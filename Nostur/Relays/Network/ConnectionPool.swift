@@ -532,7 +532,7 @@ public class ConnectionPool: ObservableObject {
             return existingConnection
         }
         else {
-            let newConnection = RelayConnection(relayData, queue: queue)
+            let newConnection = RelayConnection(relayData, isEphemeral: true, queue: queue)
             ephemeralConnections[relayData.id] = newConnection
             removeAfterDelay(relayData.id)
 #if DEBUG
@@ -1155,7 +1155,17 @@ public class ConnectionPool: ObservableObject {
 #endif
             return
         }
-        let connection = addEphemeralConnection(RelayData.new(url: relay, read: true, write: write, search: true, auth: false, excludedPubkeys: []))
+        let data = RelayData.new(url: relay, read: true, write: write, search: true)
+        let connection: RelayConnection
+        if dmID != nil {
+            // The ordinary 35-second cleanup may be imminent on a reused socket.
+            connection = retainEphemeralConnection(data)
+            DispatchQueue.main.asyncAfter(deadline: .now() + DMDeliveryQueue.lifetime) { [weak self] in
+                self?.releaseEphemeralConnection(data)
+            }
+        } else {
+            connection = addEphemeralConnection(data)
+        }
         if !connection.isConnected {
             connection.connect()
         }
