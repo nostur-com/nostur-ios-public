@@ -48,6 +48,9 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     private var diagnosticSocketGeneration = 0
 #endif
     private var subscriptions = Set<AnyCancellable>()
+    private var dmQueue = DMDeliveryQueue()
+    private var dmAuthGraceUntil: TimeInterval = 0
+    private var dmTickScheduled = false
     private var outQueue: [SocketMessage] = []
     private var reqDrainScheduled = false
     private var reqSentAt: [Date] = []
@@ -130,6 +133,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             L.sockets.debug("🔑 AUTH state reset conn=\(self.diagnosticID) socket=\(self.diagnosticSocketGeneration) relay=\(self.url) connected=\(wasConnected)->\(isSocketConnected) attempts=\(self.recentAuthAttempts) submitted=\(self.didAuth) -[LOG]-")
 #endif
             recentAuthAttempts = 0
+            dmAuthGraceUntil = ProcessInfo.processInfo.systemUptime + 1.5
             didAuth = false
         }
     }
@@ -230,6 +234,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     self.webSocketTask = nil
                     self.urlSession?.invalidateAndCancel()
                     self.urlSession = nil
+                    self.dmQueue = DMDeliveryQueue()
                     self.outQueue = []
                     return
                 }
@@ -300,8 +305,8 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     
     public var eventsThatMayNeedAuth: [String: String] = [:] // [ post id : event message text string ]
     
-    public func sendMessage(_ text: String, subscriptionId: String? = nil, bypassQueue: Bool = false) {
-        enqueueMessage(text, subscriptionId: subscriptionId, bypassQueue: bypassQueue)
+    public func sendMessage(_ text: String, subscriptionId: String? = nil, bypassQueue: Bool = false, dmID: String? = nil) {
+        enqueueMessage(text, subscriptionId: subscriptionId, bypassQueue: bypassQueue, dmID: dmID)
     }
 
     func sendViewingMessage(_ text: String, subscriptionId: String, expiresAt: TimeInterval) {
@@ -309,7 +314,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     }
 
     private func enqueueMessage(_ text: String, subscriptionId: String? = nil,
-                                bypassQueue: Bool = false, expiresAt: TimeInterval? = nil) {
+                                bypassQueue: Bool = false, expiresAt: TimeInterval? = nil, dmID: String? = nil) {
         queue.async(flags: .barrier) { [weak self] in
             guard let self = self else { return }
             if let expiresAt, ProcessInfo.processInfo.systemUptime >= expiresAt { return }
@@ -317,6 +322,16 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
 #if DEBUG
                 L.sockets.debug("🔴🔴 No internet. Did not sendMessage \(self.url) -[LOG]-")
 #endif
+                return
+            }
+
+            if let dmID {
+                guard self.dmQueue.enqueue(id: dmID, text: text, now: ProcessInfo.processInfo.systemUptime) else {
+                    self.stats.errors += 1
+                    self.stats.addErrorMessage("DM queue full")
+                    return
+                }
+                self.serviceDMQueue()
                 return
             }
 
@@ -431,6 +446,41 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
         }
     }
     
+    // A single wakeup per active relay checks current deadlines. An old wakeup
+    // cannot time out a later send, even after reconnecting with the same ID.
+    private func serviceDMQueue() {
+        guard !dmQueue.isEmpty else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let expired = dmQueue.discardExpired(now: now)
+        if expired > 0 {
+            stats.errors += expired
+            stats.addErrorMessage("DM delivery timed out")
+        }
+        guard !dmQueue.isEmpty else { return }
+        if !dmTickScheduled {
+            dmTickScheduled = true
+            queue.asyncAfter(deadline: .now() + 1, flags: .barrier) { [weak self] in
+                self?.dmTickScheduled = false
+                self?.serviceDMQueue()
+            }
+        }
+        guard isDeviceConnected, !DisabledRelaysStore.isDisabled(url),
+              !ConnectionPool.shared.penaltybox.contains(url),
+              !isOutbox || (SettingsStore.shared.enableOutboxRelays && vpnGuardOK()) else { return }
+        guard isSocketConnected, let task = webSocketTask else {
+            if !isSocketConnecting && retryState.remainingCooldown(now: now) == 0 {
+                connect(reason: "pending DM")
+            }
+            return
+        }
+        if relayData.auth && !didAuth && now < dmAuthGraceUntil { return }
+        for entry in dmQueue.takeDue(now: now) {
+            task.send(.string(entry.text)) { [weak self] error in
+                if let error { self?.didReceiveError(error, from: task) }
+            }
+        }
+    }
+
     private func flushOutQueue(using webSocketTask: URLSessionWebSocketTask) {
         guard !outQueue.isEmpty else { return }
 
@@ -655,6 +705,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             self?.reqDrainScheduled = false
             self?.lastMessageReceivedAt = nil
             self?.isSocketConnected = false
+            self?.dmQueue = DMDeliveryQueue()
             self?.outQueue = [] // Clear any pending messages
         }
     }
@@ -740,7 +791,16 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             } else { "" }
             L.sockets.debug("🟠🟠🏎️🔌 RECEIVED: \(self.url.replacingOccurrences(of: "wss://", with: "").replacingOccurrences(of: "ws://", with: "").prefix(25)): \(noLog) \(string)")
 #endif
-            MessageParser.shared.socketReceivedMessage(text: string, relayUrl: self.url, client: self)
+            var retryingDM = false
+            if !self.dmQueue.isEmpty, string.hasPrefix("[\"OK\""),
+               let result = try? JSONDecoder().decode(CommandResult.self, from: Data(string.utf8)) {
+                retryingDM = self.dmQueue.shouldRetry(id: result.id, accepted: result.success,
+                    reason: result.message ?? "", authEnabled: self.relayData.auth,
+                    now: ProcessInfo.processInfo.systemUptime)
+            }
+            if !retryingDM {
+                MessageParser.shared.socketReceivedMessage(text: string, relayUrl: self.url, client: self)
+            }
             self.lastMessageReceivedAt = .now
             self.retryState.receivedResponse(now: ProcessInfo.processInfo.systemUptime)
             if Self.isEventMessage(string) {
@@ -787,6 +847,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     .filter { $0.hasPrefix("year-") }
                 YearReviewRelayInbox.shared.connectionFailed(ids: historyRequests, relay: self.url,
                     error: error, httpStatus: (webSocketTask.response as? HTTPURLResponse)?.statusCode)
+                self.dmQueue.socketFailed(now: ProcessInfo.processInfo.systemUptime)
                 self.outQueue = retryMessage.map { [$0] } ?? []
                 webSocketTask.cancel()
                 self.reqDrainScheduled = false
@@ -905,6 +966,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                 }
             }
             self.firstConnection = false
+            self.serviceDMQueue()
 
             guard let webSocketTask = self.webSocketTask, !outQueue.isEmpty else { return }
             

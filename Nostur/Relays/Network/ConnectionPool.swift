@@ -1031,7 +1031,7 @@ public class ConnectionPool: ObservableObject {
 #if DEBUG
                     L.sockets.debug("🚀🚀🚀 PUBLISHING TO \(connection.url): \(message.message)")
 #endif
-                    connection.sendMessage(message.message)
+                    connection.sendMessage(message.message, dmID: message.dmID)
                 }
             }
             
@@ -1098,7 +1098,7 @@ public class ConnectionPool: ObservableObject {
                         connection.connect()
                     }
                     
-                    if let nEvent = message.nEvent, connection.relayData.auth {
+                    if let nEvent = message.nEvent, message.dmID == nil, connection.relayData.auth {
                         if connection.eventsThatMayNeedAuth.count > 10 {
                             connection.eventsThatMayNeedAuth = [:]
                         }
@@ -1108,7 +1108,7 @@ public class ConnectionPool: ObservableObject {
 #if DEBUG
                     L.sockets.info("🚀🚀🚀 PUBLISHING TO \(connection.url): \(message.message)")
 #endif
-                    connection.sendMessage(message.message)
+                    connection.sendMessage(message.message, dmID: message.dmID)
                 }
             }
         }
@@ -1137,12 +1137,12 @@ public class ConnectionPool: ObservableObject {
             // don't use outbox if its not our message (maybe rebroadcast of existing reply/quote)
             guard AccountsState.shared.bgFullAccountPubkeys.contains(pubkey) else { return }
             
-            self.sendToOthersPreferredReadRelays(message.clientMessage, pubkeys: pTags)
+            self.sendToOthersPreferredReadRelays(message.clientMessage, pubkeys: pTags, dmID: message.dmID)
         }
     }
     
     @MainActor
-    func sendEphemeralMessage(_ message: String, relay: String, write: Bool = false) {
+    func sendEphemeralMessage(_ message: String, relay: String, write: Bool = false, dmID: String? = nil) {
         guard !isDisabledRelay(relay) else {
 #if DEBUG
             L.sockets.debug("🔴 sendEphemeralMessage: CANCELLED connecting to disabled relay \(relay)")
@@ -1159,7 +1159,7 @@ public class ConnectionPool: ObservableObject {
         if !connection.isConnected {
             connection.connect()
         }
-        connection.sendMessage(message)
+        connection.sendMessage(message, dmID: dmID)
     }
     
     // -- MARK: Outbox code taken from nostr-essentials, because to generic there, need more Nostur specific wiring
@@ -1298,7 +1298,7 @@ public class ConnectionPool: ObservableObject {
     }
     
     // SEND EVENT TO WHERE OTHERS READ (TO SEND REPLIES ETC SO THEY CAN READ IT)
-    private func sendToOthersPreferredReadRelays(_ message: NostrEssentials.ClientMessage, pubkeys: Set<String>) {
+    private func sendToOthersPreferredReadRelays(_ message: NostrEssentials.ClientMessage, pubkeys: Set<String>, dmID: String?) {
         guard let preferredRelays = self.preferredRelays else { return }
         
         let ourWriteRelays: Set<String> = Set(connections.filter { $0.value.relayData.write }.map { $0.key })
@@ -1327,7 +1327,7 @@ public class ConnectionPool: ObservableObject {
                     conn.connect()
                 }
                 guard let messageString = message.json() else { return }
-                conn.sendMessage(messageString)
+                conn.sendMessage(messageString, dmID: dmID)
             }
             else {
                 ConnectionPool.shared.addOutboxConnection(RelayData(read: false, write: true, search: false, auth: false, url: relay, excludedPubkeys: [])) { connection in
@@ -1335,7 +1335,7 @@ public class ConnectionPool: ObservableObject {
                         connection.connect()
                     }
                     guard let messageString = message.json() else { return }
-                    connection.sendMessage(messageString)
+                    connection.sendMessage(messageString, dmID: dmID)
                 }
             }
         }

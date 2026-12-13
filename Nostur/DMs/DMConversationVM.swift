@@ -1191,7 +1191,7 @@ class ConversionVM: ObservableObject {
                         NosturClientMessage(
                             clientMessage: NostrEssentials.ClientMessage(type: .EVENT, event: wrappedEvent),
                             relayType: .WRITE,
-                            nEvent: NEvent.fromNostrEssentialsEvent(wrappedEvent)
+                            nEvent: NEvent.fromNostrEssentialsEvent(wrappedEvent), isDM: true
                         ),
                         relays: [RelayData(read: false, write: true, search: false, auth: false, url: relay, excludedPubkeys: [])]
                     )
@@ -1205,7 +1205,7 @@ class ConversionVM: ObservableObject {
                             ConnectionPool.shared.sendEphemeralMessage(
                                 msg,
                                 relay: relay,
-                                write: true
+                                write: true, dmID: wrappedEvent.id
                             )
                         }
                     }
@@ -1294,7 +1294,7 @@ class ConversionVM: ObservableObject {
                     NosturClientMessage(
                         clientMessage: NostrEssentials.ClientMessage(type: .EVENT, event: wrappedEvent),
                         relayType: .WRITE,
-                        nEvent: NEvent.fromNostrEssentialsEvent(wrappedEvent)
+                        nEvent: NEvent.fromNostrEssentialsEvent(wrappedEvent), isDM: true
                     ),
                     relays: [RelayData(read: false, write: true, search: false, auth: false, url: relay, excludedPubkeys: [])]
                 )
@@ -1304,7 +1304,7 @@ class ConversionVM: ObservableObject {
                     ConnectionPool.shared.sendEphemeralMessage(
                         msg,
                         relay: relay,
-                        write: true
+                        write: true, dmID: wrappedEvent.id
                     )
                 }
             }

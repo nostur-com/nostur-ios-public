@@ -14,8 +14,9 @@ import NostrEssentials
 
 public struct NosturClientMessage {
     
-    public init(clientMessage: NostrEssentials.ClientMessage, onlyForNWCRelay: Bool = false, onlyForNCRelay: Bool = false, relayType: RelayType, message: String? = nil, nEvent: NEvent? = nil) {
+    public init(clientMessage: NostrEssentials.ClientMessage, onlyForNWCRelay: Bool = false, onlyForNCRelay: Bool = false, relayType: RelayType, message: String? = nil, nEvent: NEvent? = nil, isDM: Bool = false) {
         self.clientMessage = clientMessage
+        self.isDM = isDM
         self.onlyForNWCRelay = onlyForNWCRelay
         self.onlyForNCRelay = onlyForNCRelay
         self.relayType = relayType
@@ -23,6 +24,14 @@ public struct NosturClientMessage {
         self.nEvent = nEvent // Need this cause we can't use NostrEssentials.Event in .clientMessage (yet)
     }
     
+    // A gift wrap can contain something other than a DM. Only DM callers opt in.
+    private let isDM: Bool
+    var dmID: String? {
+        guard type == .EVENT, let event = nEvent,
+              isDM || event.kind == .legacyDirectMessage else { return nil }
+        return event.id
+    }
+
     // Generic NostrEssentials ClientMessage
     public let clientMessage: NostrEssentials.ClientMessage // This one has [Filters] needed for Outbox stuff. Can't use ._message for that
     
