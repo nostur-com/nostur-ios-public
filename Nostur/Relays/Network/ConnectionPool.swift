@@ -1141,6 +1141,30 @@ public class ConnectionPool: ObservableObject {
         }
     }
     
+    // Resolve the explicit DM destinations on the pool queue. An empty set must
+    // never fall through to ordinary publishing on every configured write relay.
+    func sendDirectMessage(_ message: NosturClientMessage, to relays: Set<String>) {
+        guard let id = message.dmID, !relays.isEmpty else { return }
+        queue.async(flags: .barrier) { [weak self] in
+            guard let self else { return }
+            var configured = Set<RelayData>()
+            for relay in Set(relays.map({ normalizeRelayUrl($0) })) {
+                guard !self.isDisabledRelay(relay) else { continue }
+                if let connection = self.connections[relay] {
+                    configured.insert(connection.relayData)
+                } else {
+                    let text = message.message
+                    Task { @MainActor [weak self] in
+                        self?.sendEphemeralMessage(text, relay: relay, write: true, dmID: id)
+                    }
+                }
+            }
+            if !configured.isEmpty {
+                self.sendMessageAlreadyInQueue(message, relays: configured)
+            }
+        }
+    }
+
     @MainActor
     func sendEphemeralMessage(_ message: String, relay: String, write: Bool = false, dmID: String? = nil) {
         guard !isDisabledRelay(relay) else {

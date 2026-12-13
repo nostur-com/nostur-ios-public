@@ -64,7 +64,8 @@ class DMSendJob: Equatable {
 
 
 enum DMSendResult: Equatable {
-    static let timeoutInterval: TimeInterval = 10.0
+    // A missing first OK starts another attempt. Keep the UI pending until retries end.
+    static let timeoutInterval = DMDeliveryQueue.lifetime
     static let lateResponseRetentionInterval: TimeInterval = 60.0
 
     case sending

@@ -1118,13 +1118,16 @@ class ConversionVM: ObservableObject {
     private var nxJobs: [DMSendJob] = []
     
     private func sendToDMRelays(receiverPubkey: String, wrappedEvent: NostrEssentials.Event, relays: Set<String>, rumorId: String, addedChatMessage: NRChatMessage) {
+        guard !relays.isEmpty else { return }
+        let targets = Set(relays.map { normalizeRelayUrl($0) })
         let nxJob = DMSendJob(
             timeout: DMSendResult.timeoutInterval,
             setup: { job in
                 MessageParser.shared.commandResultSub
-                    .filter { $0.id == wrappedEvent.id }
+                    .filter { $0.id == wrappedEvent.id && targets.contains($0.relay) }
                     .receive(on: DispatchQueue.main)
-                    .sink { message in
+                    .sink { [weak job] message in
+                        guard let job else { return }
 #if DEBUG
                         L.og.debug("\(message.success ? "✅✅" : "🔴🔴") 💌💌 3.A message.id: \(message.id) message.relayId: \(message.relay) success: \(message.success) response: \(message.message) - receiverPubkey: \(nameOrPubkey(receiverPubkey))")
 #endif
@@ -1139,7 +1142,7 @@ class ConversionVM: ObservableObject {
                             }
                             addedChatMessage.objectWillChange.send()
 
-                            if !recipientResult.relayResults.values.contains(.sending) {
+                            if !targets.contains(where: { recipientResult.relayResults[$0] == .sending }) {
                                 job.onDidSucceed()
                             }
                         }
@@ -1149,8 +1152,8 @@ class ConversionVM: ObservableObject {
             onTimeout: { job in
                 var didActuallyTimeout = false
                 if let recipientResult: RecipientResult = addedChatMessage.dmSendResult[receiverPubkey] {
-                    for (relay, result) in recipientResult.relayResults {
-                        if result == .sending {
+                    for relay in targets {
+                        if recipientResult.relayResults[relay] == .sending {
                             recipientResult.relayResults[relay] = .timeout
                             didActuallyTimeout = true
 #if DEBUG
@@ -1165,8 +1168,9 @@ class ConversionVM: ObservableObject {
                     addedChatMessage.objectWillChange.send()
                 }
             },
-            onFinally: { job in
-                Task { @MainActor in
+            onFinally: { [weak self] job in
+                Task { @MainActor [weak self, weak job] in
+                    guard let self, let job else { return }
                     if job.didSucceed {
                         self.nxJobs.removeAll(where: { $0 == job })
                     }
@@ -1181,39 +1185,10 @@ class ConversionVM: ObservableObject {
         
         Task { @MainActor in
             self.nxJobs.append(nxJob)
-            
-            for relay in relays {
-                if ConnectionPool.shared.connections[relay] != nil {
-    #if DEBUG
-                    L.og.debug("💌💌 2.A Sending to \(relay) for pubkey: \(nameOrPubkey(receiverPubkey)) - wrapped.id: \(wrappedEvent.id)")
-    #endif
-                    ConnectionPool.shared.sendMessage(
-                        NosturClientMessage(
-                            clientMessage: NostrEssentials.ClientMessage(type: .EVENT, event: wrappedEvent),
-                            relayType: .WRITE,
-                            nEvent: NEvent.fromNostrEssentialsEvent(wrappedEvent), isDM: true
-                        ),
-                        relays: [RelayData(read: false, write: true, search: false, auth: false, url: relay, excludedPubkeys: [])]
-                    )
-                }
-                else {
-                    if let msg = NostrEssentials.ClientMessage(type: .EVENT, event: wrappedEvent).json() {
-    #if DEBUG
-                    L.og.debug("💌💌 2.B Sending to ephemeral \(relay) for pubkey: \(nameOrPubkey(receiverPubkey)) - wrapped.id: \(wrappedEvent.id)")
-    #endif
-                        Task { @MainActor in
-                            ConnectionPool.shared.sendEphemeralMessage(
-                                msg,
-                                relay: relay,
-                                write: true, dmID: wrappedEvent.id
-                            )
-                        }
-                    }
-                }
-            }
+            self.sendWrappedEventToDMRelays(wrappedEvent, relays: targets)
         }
     }
-    
+
     @MainActor
     public func fetchNip04DMs() {
         guard participants.count == 2, let receiver = participants.subtracting([ourAccountPubkey]).first, !receiver.isEmpty else { return }
@@ -1288,29 +1263,15 @@ class ConversionVM: ObservableObject {
     }
 
     private func sendWrappedEventToDMRelays(_ wrappedEvent: NostrEssentials.Event, relays: Set<String>) {
-        for relay in relays {
-            if ConnectionPool.shared.connections[relay] != nil {
-                ConnectionPool.shared.sendMessage(
-                    NosturClientMessage(
-                        clientMessage: NostrEssentials.ClientMessage(type: .EVENT, event: wrappedEvent),
-                        relayType: .WRITE,
-                        nEvent: NEvent.fromNostrEssentialsEvent(wrappedEvent), isDM: true
-                    ),
-                    relays: [RelayData(read: false, write: true, search: false, auth: false, url: relay, excludedPubkeys: [])]
-                )
-            }
-            else if let msg = NostrEssentials.ClientMessage(type: .EVENT, event: wrappedEvent).json() {
-                Task { @MainActor in
-                    ConnectionPool.shared.sendEphemeralMessage(
-                        msg,
-                        relay: relay,
-                        write: true, dmID: wrappedEvent.id
-                    )
-                }
-            }
-        }
+        let message = NosturClientMessage(
+            clientMessage: NostrEssentials.ClientMessage(type: .EVENT, event: wrappedEvent),
+            relayType: .WRITE,
+            nEvent: NEvent.fromNostrEssentialsEvent(wrappedEvent),
+            isDM: true
+        )
+        ConnectionPool.shared.sendDirectMessage(message, to: relays)
     }
-    
+
     deinit {
         foregroundRestoreCompletionSubscription?.cancel()
         foregroundRestoreRefreshTask?.cancel()
