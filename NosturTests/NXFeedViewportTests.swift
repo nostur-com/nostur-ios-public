@@ -1006,6 +1006,79 @@ final class NXFeedViewportTests: XCTestCase {
     }
 
     @MainActor
+    func testRowResizePreservesPartialReadingPosition() async throws {
+        let layout = UICollectionViewFlowLayout()
+        layout.minimumLineSpacing = 0
+        let collection = NXFeedUnreadLayoutTestCollection(
+            frame: CGRect(x: 0, y: 0, width: 300, height: 500), collectionViewLayout: layout)
+        collection.contentInsetAdjustmentBehavior = .never
+        collection.contentInset.top = 60
+        let source = NXFeedAppendTestSource()
+        source.count = 12
+        source.rowHeights = Array(repeating: 200, count: source.count)
+        collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
+        collection.dataSource = source
+        collection.delegate = source
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.addSubview(collection)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        collection.reloadData()
+        collection.layoutIfNeeded()
+        collection.contentOffset.y = 810 // 70 points into post 4
+        collection.layoutIfNeeded()
+        let stabilizer = NXFeedLayoutStabilizer()
+        stabilizer.attach(to: collection)
+        stabilizer.updateItemIDs((0..<source.count).map { "post-\($0)" })
+        defer { stabilizer.suspendPositionTracking() }
+        XCTAssertEqual(stabilizer.liveVisiblePostID(), "post-4")
+
+        var actions: [String] = []
+#if DEBUG
+        stabilizer.onDebugAction = { actions.append($0) }
+#endif
+        stabilizer.performAnchored(reason: "media row resized") {
+            source.rowHeights[3] += 120
+            layout.invalidateLayout()
+        }
+        collection.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 180_000_000)
+        XCTAssertEqual(collection.contentOffset.y, 930, accuracy: 0.5, actions.joined(separator: " | "))
+        XCTAssertEqual(stabilizer.liveVisiblePostID(), "post-4")
+
+        // UIKit already compensated for a shrink above the reading post.
+        stabilizer.performAnchored(reason: "repost row resolved") {
+            source.rowHeights[3] -= 50
+            layout.invalidateLayout()
+        }
+        collection.layoutIfNeeded()
+        collection.contentOffset.y = 880
+        try await Task.sleep(nanoseconds: 180_000_000)
+        XCTAssertEqual(collection.contentOffset.y, 880, accuracy: 0.5)
+
+        // A resize below the reader must leave the current offset alone.
+        stabilizer.performAnchored(reason: "repost row resolved") {
+            source.rowHeights[5] += 160
+            layout.invalidateLayout()
+        }
+        collection.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 180_000_000)
+        XCTAssertEqual(collection.contentOffset.y, 880, accuracy: 0.5)
+
+        stabilizer.performAnchored(reason: "media row resized") {
+            source.rowHeights[3] += 100
+            layout.invalidateLayout()
+        }
+        collection.layoutIfNeeded()
+        collection.userIsDragging = true
+        collection.contentOffset.y = 1200
+        collection.userIsDragging = false
+        try await Task.sleep(nanoseconds: 180_000_000)
+        XCTAssertEqual(collection.contentOffset.y, 1200, accuracy: 0.5)
+    }
+
+    @MainActor
     func testIdleEstimatedLayoutCollapseRestoresReadingPost() async throws {
         try await assertIdleEstimatedCollapse(userScrolled: false)
     }

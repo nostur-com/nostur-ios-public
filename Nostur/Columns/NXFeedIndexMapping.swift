@@ -28,10 +28,10 @@ enum NXFeedIndexMapping {
         guard itemCount > 0, sectionCounts.indices.contains(indexPath.section) else { return nil }
         guard indexPath.item >= 0, indexPath.item < sectionCounts[indexPath.section] else { return nil }
 
-        let cells = flattenedCells(sectionCounts)
-        guard let flatIndex = cells.firstIndex(where: {
-            $0.section == indexPath.section && $0.item == indexPath.item
-        }), flatIndex < cells.count - trailingNonPostRows else { return nil }
+        // This runs for each visible cell on every scroll sample. Count rows
+        // by section without allocating an index path for every post.
+        let flatIndex = sectionCounts.prefix(indexPath.section).reduce(0, +) + indexPath.item
+        guard flatIndex < sectionCounts.reduce(0, +) - trailingNonPostRows else { return nil }
         let postIndex = flatIndex - postStart(
             sectionCounts: sectionCounts,
             itemCount: itemCount,
@@ -50,30 +50,23 @@ enum NXFeedIndexMapping {
         trailingNonPostRows: Int = 0
     ) -> IndexPath? {
         guard (0..<itemCount).contains(itemIndex), !sectionCounts.isEmpty else { return nil }
-        let cells = flattenedCells(sectionCounts)
         let flatIndex = postStart(
             sectionCounts: sectionCounts,
             itemCount: itemCount,
             leadingNonPostRows: leadingNonPostRows,
             trailingNonPostRows: trailingNonPostRows
         ) + itemIndex
-        guard cells.indices.contains(flatIndex), flatIndex < cells.count - trailingNonPostRows else { return nil }
-        let cell = cells[flatIndex]
-        return IndexPath(item: cell.item, section: cell.section)
+        guard flatIndex >= 0, flatIndex < sectionCounts.reduce(0, +) - trailingNonPostRows else { return nil }
+        var remaining = flatIndex
+        for (section, count) in sectionCounts.enumerated() {
+            if remaining < count { return IndexPath(item: remaining, section: section) }
+            remaining -= count
+        }
+        return nil
     }
 
     static func leadingNonPostRowCount(alreadySeenNewerBannerVisible: Bool) -> Int {
         alreadySeenNewerBannerVisible ? 1 : 0
-    }
-
-    private static func flattenedCells(_ sectionCounts: [Int]) -> [(section: Int, item: Int)] {
-        var cells: [(section: Int, item: Int)] = []
-        for section in sectionCounts.indices where sectionCounts[section] > 0 {
-            for item in 0..<sectionCounts[section] {
-                cells.append((section, item))
-            }
-        }
-        return cells
     }
 
     /// Cells before the first post: an inferred Mac header section (not used
@@ -88,7 +81,7 @@ enum NXFeedIndexMapping {
         if !isOneItemPerSection(sectionCounts),
            let first = sectionCounts.firstIndex(where: { $0 > 0 }),
            sectionCounts[first] == 1 {
-            let remainingAfterHeader = flattenedCells(sectionCounts).count - 1
+            let remainingAfterHeader = sectionCounts.reduce(0, +) - 1
             if remainingAfterHeader - leadingNonPostRows - trailingNonPostRows >= itemCount {
                 headerCells = 1
             }
@@ -97,8 +90,8 @@ enum NXFeedIndexMapping {
     }
 
     private static func isOneItemPerSection(_ sectionCounts: [Int]) -> Bool {
-        let nonEmpty = sectionCounts.filter { $0 > 0 }
-        return nonEmpty.count > 1 && nonEmpty.allSatisfy { $0 == 1 }
+        let nonEmpty = sectionCounts.lazy.filter { $0 > 0 }
+        return nonEmpty.allSatisfy { $0 == 1 } && nonEmpty.dropFirst().first != nil
     }
 
     static func itemsInsertedAbove(oldIDs: [String], newIDs: [String], anchorID: String) -> Bool {

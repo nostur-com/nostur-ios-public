@@ -854,6 +854,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         let liveBefore = scrollView.flatMap { visibleAnchor(in: $0) }.map {
             NXFeedPark.Post(id: $0.id, visibleTopOffset: $0.visibleTopOffset)
         }
+        let originalRowY = liveBefore.map { lastContentOffsetY + lastInsetTop + $0.visibleTopOffset }
         let recentUnread: NXFeedPark.Post?
         if let protection = unreadLandingProtection,
            CACurrentMediaTime() <= protection.expiresAt,
@@ -895,8 +896,17 @@ final class NXFeedLayoutStabilizer: ObservableObject {
 
         updates.forEach { $0.apply() }
 
-        let addedCount = itemIDs.count { !oldIDs.contains($0) }
-        let removedCount = oldIDs.count { !itemIDs.contains($0) }
+        let addedCount: Int
+        let removedCount: Int
+        if oldIDs == itemIDs {
+            addedCount = 0
+            removedCount = 0
+        } else {
+            let previous = Set(oldIDs)
+            let current = Set(itemIDs)
+            addedCount = itemIDs.count { !previous.contains($0) }
+            removedCount = oldIDs.count { !current.contains($0) }
+        }
         // The pre-insert list is already aligned. Wait until UIKit has a cell
         // for every added post before that alignment is allowed to lift the cover.
         // Count removals as well: at-top truncation deletes more rows than this
@@ -948,7 +958,13 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                 pinByIdentity: pinByIdentity,
                 anchorIndexShifted: shifted
             )
-            guard needsSettling else {
+            // Self-sizing rows can move the live reading row without changing
+            // any IDs. Use only its pre-update geometry, never a fallback pin.
+            let isRowResize = !needsSettling && !wasParkedAtContentTop
+                && liveBefore?.id == post.id && post.visibleTopOffset <= 0
+                && oldIDs == itemIDs && leadingRowsBefore == leadingNonPostRowCount
+                && updateReasons.allSatisfy { $0 == "media row resized" || $0 == "repost row resolved" }
+            guard needsSettling || isRowResize else {
                 removePrependSnapshot()
 #if DEBUG
                 let reasons = updates.map(\.reason).uniqued().joined(separator: ", ")
@@ -969,6 +985,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                 anchor: (post.id, post.visibleTopOffset),
                 extended: needsSettling,
                 bringOnScreen: pinByIdentity,
+                resizeOrigin: isRowResize ? originalRowY : nil,
                 prependMinimumCellCount: prependMinimumCellCount,
                 // An explicit unread reveal can replace a taller banner with a
                 // shorter post. Net content growth cannot bound that requested pin.
@@ -1012,6 +1029,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         anchor: (id: String, visibleTopOffset: CGFloat),
         extended: Bool,
         bringOnScreen: Bool,
+        resizeOrigin: CGFloat? = nil,
         prependMinimumCellCount: Int? = nil,
         limitsPrependTravel: Bool = true,
         tracksTrimmedPrepend: Bool = false,
@@ -1030,6 +1048,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         // Prepends need a few frames for estimated rows to self-size. Ordinary
         // image/repost height changes only need one or two offset corrections.
         // Never run this loop during a user drag: it would fight the scroller.
+        let lastScrollAtStart = lastUserScrollAt
         let maxSteps = extended ? 30 : 8
         didLogPrependHold = false
         let startingOffset = scrollView?.contentOffset.y
@@ -1045,6 +1064,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         settleTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var didBringOnScreen = false
+            var previousRowY = resizeOrigin
             var progress = NXFeedSettleProgress()
             var committedPrependProgress = NXFeedSettleProgress()
 #if DEBUG
@@ -1091,7 +1111,8 @@ final class NXFeedLayoutStabilizer: ObservableObject {
 #endif
                     continue
                 }
-                guard !scrollView.isDragging,
+                guard self.lastUserScrollAt == lastScrollAtStart,
+                      !scrollView.isDragging,
                       !scrollView.isDecelerating,
                       !scrollView.isTracking else {
                     self.lastUserScrollAt = CACurrentMediaTime()
@@ -1131,6 +1152,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                         anchor: anchor,
                         in: scrollView,
                         bringOnScreen: shouldBringOnScreen,
+                        resizeOrigin: previousRowY,
                         prependTravel: prependContentHeightAtStart.map {
                             (offsetAtStart: startingOffset ?? scrollView.contentOffset.y, contentHeightAtStart: $0)
                         },
@@ -1145,6 +1167,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                 }
 
                 let geometry = result == .unavailable ? nil : self.settleGeometry(anchorID: anchor.id, in: scrollView)
+                if resizeOrigin != nil, let geometry { previousRowY = geometry.anchorFrame.minY }
                 progress.observe(geometry: geometry, corrected: result == .corrected)
                 let renderedCellCount = self.renderedCellCount(in: scrollView)
 #if DEBUG
@@ -1299,6 +1322,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         anchor: (id: String, visibleTopOffset: CGFloat),
         in scrollView: UIScrollView,
         bringOnScreen: Bool = false,
+        resizeOrigin: CGFloat? = nil,
         prependTravel: (offsetAtStart: CGFloat, contentHeightAtStart: CGFloat)? = nil,
         hasStableTrimmedPrependGeometry: Bool = false,
         hasStableRetainedPrependGeometry: Bool = false
@@ -1314,12 +1338,14 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         ) else { return .unavailable }
 
         // Never ask UIKit to position a row whose estimated frame is non-finite.
-        guard itemMinY(at: indexPath, in: scrollView) != nil else { return .unavailable }
         if bringOnScreen {
+            guard itemMinY(at: indexPath, in: scrollView) != nil else { return .unavailable }
             scrollToItem(at: indexPath, in: scrollView)
         }
 
         guard let frame = itemFrame(at: indexPath, in: scrollView) else { return .unavailable }
+        // A resize within or below the reading row needs no compensation.
+        if let resizeOrigin, abs(frame.minY - resizeOrigin) <= 0.5 { return .aligned }
         let savedOffset = NXFeedViewport.visibleTopOffsetInsideRow(
             saved: anchor.visibleTopOffset,
             rowHeight: frame.height
