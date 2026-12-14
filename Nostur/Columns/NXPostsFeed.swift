@@ -32,6 +32,13 @@ enum NXUnreadAtTop {
 }
 
 enum NXUnreadNavigation {
+    enum HomeDestination { case nextUnread, top }
+
+    static func homeDestination(for state: NXColumnUnreadState) -> HomeDestination {
+        // Restored rows can still be present after read sync hides the badge.
+        state.unreadCount > 0 ? .nextUnread : .top
+    }
+
     struct Start: Equatable {
         let index: Int
         let source: String
@@ -2158,7 +2165,10 @@ struct NXPostsFeed: View {
 #endif
         .onReceive(receiveNotification(.shouldScrollToFirstUnread)) { _ in
             guard vm.isVisible else { return }
-            scrollToFirstUnread()
+            switch NXUnreadNavigation.homeDestination(for: vmInner.unreadState) {
+            case .nextUnread: scrollToFirstUnread()
+            case .top: scrollToTop()
+            }
         }
         .onReceive(receiveNotification(.shouldScrollToTop)) { _ in
             guard vm.isVisible else { return }

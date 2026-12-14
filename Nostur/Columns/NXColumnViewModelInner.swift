@@ -49,6 +49,10 @@ final class NXColumnUnreadState: ObservableObject {
         snapshot.countsForNavigation[id, default: 0] > 0
     }
 
+    func isKnownRead(_ id: String) -> Bool {
+        syncedReadIDs.contains(id) || syncedReadPrefixes.contains(String(id.prefix(8)))
+    }
+
     func replaceSyncedReadPrefixes(_ prefixes: Set<String>) {
         replaceSyncedReadHistory(ids: syncedReadIDs, prefixes: prefixes)
     }
@@ -84,26 +88,27 @@ final class NXColumnUnreadState: ObservableObject {
     }
 
     private func publish(_ unreadIds: [String: Int]) {
-        var exactIDs = syncedReadIDs
 #if DEBUG
         debugUnreadIDs = debugUnreadIDs.filter { unreadIds[$0, default: 0] > 0 }
         debugReadIDs = debugReadIDs.filter { unreadIds[$0, default: 0] > 0 }
-        exactIDs.formUnion(debugReadIDs)
 #endif
-        func isKnownRead(_ id: String) -> Bool {
-            exactIDs.contains(id) || syncedReadPrefixes.contains(String(id.prefix(8)))
+        func isRead(_ id: String) -> Bool {
+#if DEBUG
+            if debugReadIDs.contains(id) { return true }
+#endif
+            return isKnownRead(id)
         }
         var eligible = unreadIds
-        if !exactIDs.isEmpty || !syncedReadPrefixes.isEmpty {
+        if !unreadIds.isEmpty {
             for (id, count) in unreadIds where count > 0 {
 #if DEBUG
                 // Prepared rows can already be in real history, including via a repost.
                 if debugUnreadIDs.contains(id), !debugReadIDs.contains(id) { continue }
 #endif
-                if isKnownRead(id) || repostIDs[id].map(isKnownRead) == true {
+                if isRead(id) || repostIDs[id].map(isRead) == true {
                     eligible[id] = 0
                 } else if count > 1, let parents = parentIDs[id] {
-                    eligible[id] = min(count, 1 + parents.filter { !isKnownRead($0) }.count)
+                    eligible[id] = min(count, 1 + parents.filter { !isRead($0) }.count)
                 }
             }
         }

@@ -43,7 +43,86 @@ final class NXFeedViewportTests: XCTestCase {
     }
 
     @MainActor
-    func testSyncedReadsSkipRestoredRowsWithoutChangingTheFeed() async {
+    func testHomeRetapReachesTopWhenRestoredRowsAreAlreadyRead() async throws {
+        let layout = UICollectionViewFlowLayout()
+        layout.itemSize = CGSize(width: 300, height: 200)
+        layout.minimumLineSpacing = 0
+        let collection = UICollectionView(frame: CGRect(x: 0, y: 0, width: 300, height: 600), collectionViewLayout: layout)
+        collection.contentInsetAdjustmentBehavior = .never
+        collection.contentInset.top = 118
+        let source = NXFeedAppendTestSource()
+        source.count = 12
+        collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "post")
+        collection.dataSource = source
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.addSubview(collection)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        collection.reloadData()
+        collection.layoutIfNeeded()
+        let ids = (0..<source.count).map { "post-\($0)" }
+        for count in [1, 5] {
+            collection.contentOffset.y = CGFloat(count * 200) - 118
+            collection.layoutIfNeeded()
+            let stabilizer = NXFeedLayoutStabilizer()
+            stabilizer.attach(to: collection)
+            stabilizer.updateItemIDs(ids)
+            defer { stabilizer.suspendPositionTracking() }
+            XCTAssertEqual(stabilizer.liveVisiblePostID(), ids[count])
+            let inner = NXColumnViewModelInner()
+            let state = inner.unreadState
+            inner.unreadIds = Dictionary(uniqueKeysWithValues: ids.prefix(count).map { ($0, 1) })
+            XCTAssertEqual(state.unreadCount, count)
+            XCTAssertEqual(NXUnreadNavigation.homeDestination(for: state), .nextUnread)
+            state.replaceSyncedReadIDs(Set(ids.prefix(count)))
+            XCTAssertEqual(state.rawUnreadCount, count)
+            XCTAssertEqual(state.unreadCount, 0)
+            XCTAssertEqual(NXUnreadNavigation.homeDestination(for: state), .top)
+            let reached = await stabilizer.scrollToContentTop()
+            XCTAssertTrue(reached)
+            XCTAssertEqual(collection.contentOffset.y, -118, accuracy: 0.5)
+            XCTAssertEqual(stabilizer.liveVisiblePostID(), ids.first)
+        }
+    }
+
+    @MainActor
+    func testRestoreFiltersOnlyReadPostsAboveSavedPosition() async {
+        let posts = await bg().perform {
+            (0..<7).map { index in
+                var event = NEvent(content: "Restore filtered row \(index)")
+                event.id = String(format: "%08x", 37500 + index) + String(repeating: "0", count: 56)
+                let preview = createPreviewEvent(event)
+                defer { bg().delete(preview) }
+                return NRPost(event: preview, withFooter: false, withParents: false)
+            }
+        }
+        let config = NXColumnConfig(id: "filtered-restore", name: "Following")
+        let vm = NXColumnViewModel()
+        let ids = posts.map(\.id)
+        let state = vm.vmInner.unreadState
+        state.replaceSyncedReadHistory(ids: [ids[0], ids[3], ids[5], ids[6]], prefixes: [posts[2].shortId])
+        XCTAssertEqual(vm.postsForRestore(posts, readingID: ids[5], config: config).map(\.id),
+                       [ids[1], ids[4], ids[5], ids[6]])
+        state.replaceSyncedReadIDs(Set(ids))
+        for index in [1, 5] {
+            XCTAssertEqual(vm.postsForRestore(posts, readingID: ids[index], config: config).map(\.id),
+                           Array(ids[index...]))
+        }
+        XCTAssertEqual(vm.postsForRestore(posts, readingID: nil, config: config).map(\.id), ids)
+    }
+
+    func testAppearanceWithoutReadableGeometryDoesNotConsumeUnread() {
+        XCTAssertFalse(NXUnreadAppearance.shouldConsumeAppearance(
+            appearedID: "newest", postIDs: ["newest", "saved"],
+            topEdgeID: nil, readingID: nil, holdUnreadAboveReadingPost: false,
+            visibleIDs: [], isPreparingRestore: false, isPerformingScroll: false,
+            isPerformingUnreadScroll: false
+        ))
+    }
+
+    @MainActor
+    func testUnreadStateExcludesSyncedRowsWhileWaitingForRemoval() async {
         let posts = await bg().perform {
             (0..<3).map { index in
                 var event = NEvent(content: "Read sync restore \(index)")
@@ -212,9 +291,9 @@ final class NXFeedViewportTests: XCTestCase {
             }
 
             let apply = try XCTUnwrap(publish)
-            XCTAssertEqual(apply(), posts.map(\.id))
+            XCTAssertEqual(apply(), posts.filter { $0.id != sharedPost.id }.map(\.id))
             XCTAssertEqual(explore.vmInner.unreadCount, 3)
-            XCTAssertEqual(explore.vmInner.unreadIds[sharedPost.id], 0)
+            XCTAssertNil(explore.vmInner.unreadIds[sharedPost.id])
             XCTAssertEqual(explore.vmInner.readingPostID, readingPost.id)
             XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 4, postCount: posts.count) { index in
                 explore.vmInner.unreadIds[posts[index].id, default: 0] > 0
@@ -300,7 +379,8 @@ final class NXFeedViewportTests: XCTestCase {
             // No resend: returning must reconcile the reads received while away.
             vm.resumeViewUpdates()
         } else {
-            vm.removeUnreadPostsAlreadyMarkedRead(seen, syncedOrFeedSeenShortIds: seen)
+            vm.vmInner.unreadState.replaceSyncedReadPrefixes(seen)
+            vm.reconcileSyncedUnreadRows()
         }
         try? await Task.sleep(nanoseconds: 700_000_000)
         XCTAssertEqual(vm.currentNRPostsOnScreen.count, 12)
