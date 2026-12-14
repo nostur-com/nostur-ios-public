@@ -1,47 +1,71 @@
 #!/bin/bash
+set -euo pipefail
 
-# Helper script to create a new release of Nostur
-# Requires create-dmg, xcrun, and notarytool to be installed
-# Also requires a valid Apple Developer account and a notarytool profile named "Nostur"
+# Reuse an existing good DMG as a template and replace the app
 
-# To make a new release: 
-# 1. Set the new version number in Config.xcconfig and run Product -> Archive in Xcode
-# 2. Open Xcode Organizer, select the archive and click Distribute App
-# 3. Choose Custom, Direct Distribution, Export, Automatically manage signing
-# 4. Then run this script: ./make_new_release.sh
+strip_quotes() {
+    local s="$1"
+    s="${s%\"}"; s="${s#\"}"
+    s="${s%\'}"; s="${s#\'}"
+    printf '%s' "$s"
+}
 
-# Ask for the path to cd into
 read -p "Enter the path to the exported Nostur.app: " target_path
-
-# Check if the path exists
+target_path=$(strip_quotes "$target_path")
 if [ ! -d "$target_path" ]; then
     echo "Error: Directory '$target_path' does not exist"
     exit 1
 fi
 
-# Ask for version number
 read -p "Enter the version number (e.g., 1.18.1): " version
 
-# Change to the specified directory
-cd "$target_path" || {
-    echo "Error: Failed to change to directory '$target_path'"
+read -p "Enter the path to an existing good Nostur DMG (template): " template_dmg
+template_dmg=$(strip_quotes "$template_dmg")
+if [ ! -f "$template_dmg" ]; then
+    echo "Error: Template DMG '$template_dmg' does not exist"
     exit 1
-}
+fi
 
-# Execute the release steps
-echo "Creating DMG..."
-create-dmg 'Nostur.app'
+cd "$target_path" || exit 1
 
-echo "Renaming DMG..."
-mv "Nostur ${version}.dmg" "Nostur-${version}.dmg"
+echo "Creating DMG from template..."
+
+dmg_final="Nostur-${version}.dmg"
+work_dir=$(mktemp -d)
+mount_point="$work_dir/mount"
+
+mkdir -p "$mount_point"
+
+# Mount the template DMG read-only
+hdiutil attach "$template_dmg" -mountpoint "$mount_point" -readonly
+
+# Copy everything except the old app
+mkdir -p "$work_dir/src"
+cp -R "$mount_point"/. "$work_dir/src/" 2>/dev/null || true
+rm -rf "$work_dir/src/Nostur.app"
+
+# Unmount template
+hdiutil detach "$mount_point"
+
+# Put the new app in place
+cp -R "Nostur.app" "$work_dir/src/"
+
+# Create the new DMG from the prepared folder
+hdiutil create -volname "Nostur" \
+  -srcfolder "$work_dir/src" \
+  -ov -format UDZO \
+  "$dmg_final"
+
+# Cleanup
+rm -rf "$work_dir"
 
 echo "Submitting to notarytool..."
-xcrun notarytool submit "Nostur-${version}.dmg" --keychain-profile "Nostur" --wait
+xcrun notarytool submit "$dmg_final" --keychain-profile "Nostur" --wait
 
 echo "Stapling DMG..."
-xcrun stapler staple "Nostur-${version}.dmg"
+xcrun stapler staple "$dmg_final"
 
 echo "Validating DMG..."
-xcrun stapler validate "Nostur-${version}.dmg"
+xcrun stapler validate "$dmg_final"
 
-echo "Process completed for version ${version}"
+echo "Done: $dmg_final"
