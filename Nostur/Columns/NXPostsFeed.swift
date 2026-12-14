@@ -379,71 +379,32 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         onPrependCoverEnded?()
     }
 
-    func finishProgrammaticScroll(finalPosition: () -> Void) async {
-        flushTask?.cancel()
-        flushTask = nil
-
-        guard let scrollView else {
-            let updates = pendingUpdates
-            pendingUpdates.removeAll()
-            pendingPinByIdentity = false
-            updates.forEach { $0.apply() }
-            finalPosition()
-            isProgrammaticScrollInProgress = false
-            return
-        }
-
-        let updates = pendingUpdates
-        pendingUpdates.removeAll()
-        pendingPinByIdentity = false
-
-        // Keep programmatic-scroll blocking until after the final pin so a row-height
-        // change applied here cannot start a competing settle (visible as a jump).
-
-        // Most unread jumps do not have a pending row-height change. In that common case a
-        // snapshot only causes a visible one-frame flash, so settle the final position directly.
-        guard !updates.isEmpty else {
-            scrollView.layoutIfNeeded()
-            finalPosition()
-            scrollView.layoutIfNeeded()
-            isProgrammaticScrollInProgress = false
-            return
-        }
-
-        // SwiftUI reconciles the resolved repost and UIKit corrects the self-sized row on
-        // separate layout passes. Cover those passes with the already-rendered viewport so the
-        // user never sees the temporary wrong offset between resize and final positioning.
-        let snapshot = scrollView.snapshotView(afterScreenUpdates: false)
-        if let snapshot, let superview = scrollView.superview {
-            snapshot.frame = scrollView.frame
-            snapshot.isUserInteractionEnabled = false
-            superview.addSubview(snapshot)
-        }
-
-        updates.forEach { $0.apply() }
-
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        scrollView.layoutIfNeeded()
-        finalPosition()
-        scrollView.layoutIfNeeded()
-
-        snapshot?.removeFromSuperview()
-        isProgrammaticScrollInProgress = false
-    }
-
     /// Home means the beginning of the list, including any rows before the first
     /// post. Pinning the first post instead skips the already-seen banner and
     /// makes the next viewport sample contradict the optimistic at-top flag.
     func scrollToContentTop(animated: Bool = false) async -> Bool {
-        guard let scrollView else { return false }
+        guard let scrollView, !isProgrammaticScrollInProgress else { return false }
         beginProgrammaticScroll()
+        let generation = anchorGeneration
+        let lastScrollAtStart = lastUserScrollAt
+        func stillOwnsScroll() -> Bool {
+            !Task.isCancelled && generation == anchorGeneration && !isSuspended
+                && self.scrollView === scrollView && lastUserScrollAt == lastScrollAtStart
+                && !scrollView.isDragging && !scrollView.isTracking
+        }
         parked = nil
         var restoreSelfSizing: (() -> Void)?
-        var startedNativeAnimation = false
-        defer { restoreSelfSizing?() }
+        defer {
+            restoreSelfSizing?()
+            if generation == anchorGeneration { liftNavigationCover() }
+            isProgrammaticScrollInProgress = false
+            if !pendingUpdates.isEmpty { scheduleFlush() }
+        }
+        guard stillOwnsScroll() else { return false }
         if animated, prependSnapshot == nil, scrollView.window != nil {
-            startedNativeAnimation = true
+            let initialOffset = scrollView.contentOffset.y
+            let initialHeight = scrollView.contentSize.height
+            let initialInset = scrollView.adjustedContentInset.top
             if #available(iOS 16.0, *), let collectionView = scrollView as? UICollectionView {
                 let previous = collectionView.selfSizingInvalidation
                 collectionView.selfSizingInvalidation = .disabled
@@ -453,64 +414,67 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                 CGPoint(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top),
                 animated: true
             )
-            // Self-sized rows can expand while a long animation passes them.
-            // UIKit can then finish short of the requested content edge. Continue
-            // with another native animation once motion stops and geometry changed;
-            // never replace an interrupted or stalled animation with a forced snap.
-            var targetContentHeight = scrollView.contentSize.height
-            var targetInsetTop = scrollView.adjustedContentInset.top
-            var previousOffset = scrollView.contentOffset.y
+            // Run one native animation. If self-sizing stops it short after
+            // real progress, finish at the edge under the same cover as inserts.
+            var previousOffset = initialOffset
             var stationarySamples = 0
-            var retargets = 0
+            var landed = false
             for _ in 0..<40 {
-                if Task.isCancelled || scrollView.isDragging || scrollView.isTracking { break }
-                let currentOffset = scrollView.contentOffset.y
-                let insetTop = scrollView.adjustedContentInset.top
-                if abs(currentOffset + insetTop) <= 0.5 { break }
-                stationarySamples = abs(currentOffset - previousOffset) <= 0.5 ? stationarySamples + 1 : 0
-                let geometryChanged = abs(scrollView.contentSize.height - targetContentHeight) > 0.5
-                    || abs(insetTop - targetInsetTop) > 0.5
-                if geometryChanged, stationarySamples >= 4, retargets < 3 {
-                    targetContentHeight = scrollView.contentSize.height
-                    targetInsetTop = insetTop
-                    stationarySamples = 0
-                    retargets += 1
-#if DEBUG
-                    onDebugAction?("UNREAD top retarget · \(retargets) · \(viewportDebugSummary())")
-#endif
-                    scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: -insetTop), animated: true)
+                guard stillOwnsScroll() else { break }
+                let y = scrollView.contentOffset.y
+                let inset = scrollView.adjustedContentInset.top
+                if abs(y + inset) <= 0.5 {
+                    landed = true
+                    break
                 }
-                previousOffset = currentOffset
+                stationarySamples = abs(y - previousOffset) <= 0.5 ? stationarySamples + 1 : 0
+                let resized = abs(scrollView.contentSize.height - initialHeight) > 0.5
+                    || abs(inset - initialInset) > 0.5
+                if resized, y < initialOffset - 0.5, stationarySamples >= 4 {
+                    coverCurrentViewport()
+                    landed = true
+                    break
+                }
+                previousOffset = y
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
-        }
-        let reachedNativeTarget = abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top) <= 5
-        guard !Task.isCancelled, !scrollView.isDragging, !scrollView.isTracking,
-              !startedNativeAnimation || reachedNativeTarget else {
-#if DEBUG
-            if startedNativeAnimation, !reachedNativeTarget, !Task.isCancelled,
-               !scrollView.isDragging, !scrollView.isTracking {
-                onDebugAction?("UNREAD top timeout · kept current position · \(viewportDebugSummary())")
+            guard stillOwnsScroll(), landed || abs(scrollView.contentOffset.y + scrollView.adjustedContentInset.top) <= 5 else {
+                if generation == anchorGeneration, !scrollView.isDragging, !scrollView.isTracking,
+                   lastUserScrollAt == lastScrollAtStart {
+                    scrollView.setContentOffset(scrollView.contentOffset, animated: false)
+                    if let live = visibleAnchor(in: scrollView) {
+                        rememberAnchor(id: live.id, visibleTopOffset: live.visibleTopOffset)
+                    }
+                }
+                return false
             }
-#endif
-            scrollView.setContentOffset(scrollView.contentOffset, animated: false)
-            if let live = visibleAnchor(in: scrollView) {
-                rememberAnchor(id: live.id, visibleTopOffset: live.visibleTopOffset)
-            }
-            liftNavigationCover()
-            cancelProgrammaticScroll()
-            return false
         }
         restoreSelfSizing?()
         restoreSelfSizing = nil
-        await finishProgrammaticScroll {
-            scrollView.setContentOffset(
-                CGPoint(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top),
-                animated: false
-            )
+
+        // Applying a queued prepend can itself enqueue another batch during
+        // SwiftUI reconciliation. Drain those together before revealing the top.
+        // Bound the wait so a busy relay cannot keep navigation open indefinitely.
+        for _ in 0..<4 {
+            guard stillOwnsScroll() else { return false }
+            scrollView.layoutIfNeeded()
+            guard !pendingUpdates.isEmpty else { break }
+            coverCurrentViewport()
+            let updates = pendingUpdates
+            pendingUpdates.removeAll()
+            pendingPinByIdentity = false
+            updates.forEach { $0.apply() }
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
+        guard stillOwnsScroll() else { return false }
+        scrollView.layoutIfNeeded()
+        scrollView.setContentOffset(
+            CGPoint(x: scrollView.contentOffset.x, y: -scrollView.adjustedContentInset.top),
+            animated: false
+        )
+        scrollView.layoutIfNeeded()
+        guard stillOwnsScroll(), pendingUpdates.isEmpty else { return false }
         rememberContentTop()
-        liftNavigationCover()
         return isParkedAtContentTop
     }
 
@@ -2455,6 +2419,7 @@ struct NXPostsFeed: View {
 #endif
     
     private func scrollToTop() {
+        guard !vmInner.isPerformingScroll, !vmInner.isPerformingScrollToFirstUnread else { return }
 #if DEBUG
         vm.recordFeedAction("UNREAD top requested · counter \(vmInner.unreadState.unreadCount)")
 #endif
@@ -2599,7 +2564,10 @@ struct NXPostsFeed: View {
             await Task.yield()
             syncLayoutPostIDs()
             scrollView.layoutIfNeeded()
-            guard let currentIndex = vm.currentNRPostsOnScreen.firstIndex(where: { $0.id == targetPost.id }),
+            // An explicit top request follows the edge even if the old first
+            // post has been replaced. A single tap still follows its unread ID.
+            let wantsTop = !requiresUnreadTarget && scrollToIndex == 0
+            guard let currentIndex = wantsTop ? 0 : vm.currentNRPostsOnScreen.firstIndex(where: { $0.id == targetPost.id }),
                   !requiresUnreadTarget || vmInner.unreadState.isUnreadTarget(targetPost.id) else {
                 vmInner.isPerformingScrollToFirstUnread = false
                 layoutStabilizer.cancelProgrammaticScroll()
@@ -2610,14 +2578,14 @@ struct NXPostsFeed: View {
                 vmInner.isAtTop = await layoutStabilizer.scrollToContentTop(animated: !reduceMotion)
                 vmInner.readingPostID = vmInner.isAtTop ? nil
                     : (layoutStabilizer.liveVisiblePostID() ?? vmInner.readingPostID)
-                if vmInner.isAtTop {
+                if vmInner.isAtTop, let newest = vm.currentNRPostsOnScreen.first {
                     // A long press requests the top; it does not prove arrival.
                     // Keep unread and the reading anchor if UIKit stops short.
                     vmInner.holdUnreadAboveReadingPost = false
                     markAllAsRead(reason: "reached content top")
-                    Task { @MainActor in vm.prefetch(targetPost) }
-                    performIDCollectionUpdates(for: targetPost, vm: vm)
-                    performUnreadMarkingUpdates(for: targetPost, vm: vm)
+                    Task { @MainActor in vm.prefetch(newest) }
+                    performIDCollectionUpdates(for: newest, vm: vm)
+                    performUnreadMarkingUpdates(for: newest, vm: vm)
                 }
                 vmInner.isPerformingScrollToFirstUnread = false
                 vmInner.updateIsAtTopSubject.send()

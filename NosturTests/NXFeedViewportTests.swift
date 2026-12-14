@@ -751,7 +751,7 @@ final class NXFeedViewportTests: XCTestCase {
     }
 
     @MainActor
-    func testTopAnimationRetargetsAfterSelfSizingLeavesItShort() async throws {
+    func testTopAnimationFinishesOnceAfterSelfSizingAndQueuedPrepends() async throws {
         let scrollView = NXFeedAnimatedTopTestScrollView(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.contentInset.top = 118
@@ -772,17 +772,48 @@ final class NXFeedViewportTests: XCTestCase {
         // animation and UIKit stops several posts before the requested edge.
         scrollView.contentSize.height = 15538
         scrollView.contentOffset.y = 663
-        for _ in 0..<40 {
-            if scrollView.animationRequestCount > 1 { break }
-            try await Task.sleep(nanoseconds: 25_000_000)
+        var applied: [Int] = []
+        stabilizer.performAnchored(reason: NXFeedViewport.prependCoverReason) {
+            applied.append(1)
+            scrollView.contentOffset.y = 900
+            // A second insert arrives while List is reconciling the first.
+            stabilizer.performAnchored(reason: NXFeedViewport.prependCoverReason) {
+                applied.append(2)
+                scrollView.contentOffset.y = 1200
+            }
         }
-        XCTAssertEqual(scrollView.animationRequestCount, 2, "Continue the native animation after the layout change")
-        XCTAssertEqual(scrollView.contentOffset.y, 663, accuracy: 0.5, "Retargeting must not force an unanimated snap")
-        scrollView.completeNativeAnimation()
         let reachedTop = await jump.value
         XCTAssertTrue(reachedTop)
+        XCTAssertEqual(applied, [1, 2])
+        XCTAssertEqual(scrollView.animationRequestCount, 1)
+        XCTAssertFalse(stabilizer.isProgrammaticScrollPending)
         XCTAssertEqual(scrollView.contentOffset.y, -118, accuracy: 0.5)
         stabilizer.suspendPositionTracking()
+    }
+
+    @MainActor
+    func testDragDuringTopInsertCancelsFinalCorrection() async throws {
+        let scrollView = NXFeedAnimatedTopTestScrollView(frame: CGRect(x: 0, y: 0, width: 320, height: 600))
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.contentSize = CGSize(width: 320, height: 3000)
+        let window = UIWindow(frame: scrollView.bounds)
+        window.addSubview(scrollView)
+        scrollView.contentOffset.y = 1400
+        let stabilizer = NXFeedLayoutStabilizer()
+        stabilizer.attach(to: scrollView)
+        defer { stabilizer.suspendPositionTracking() }
+        let jump = Task { @MainActor in await stabilizer.scrollToContentTop(animated: true) }
+        await Task.yield()
+        stabilizer.performAnchored(reason: NXFeedViewport.prependCoverReason) {
+            scrollView.userIsDragging = true
+            scrollView.contentOffset.y = 340
+            scrollView.userIsDragging = false
+        }
+        scrollView.completeNativeAnimation()
+        let reachedTop = await jump.value
+        XCTAssertFalse(reachedTop)
+        XCTAssertEqual(scrollView.contentOffset.y, 340, accuracy: 0.5)
+        XCTAssertFalse(stabilizer.isProgrammaticScrollPending)
     }
 
     @MainActor
@@ -2884,6 +2915,8 @@ private final class NXFeedMissingGeometryCollection: UICollectionView {
 /// states without relying on display-frame timing.
 @MainActor
 private final class NXFeedAnimatedTopTestScrollView: UIScrollView {
+    var userIsDragging = false
+    override var isDragging: Bool { userIsDragging || super.isDragging }
     private(set) var lastAnimatedTarget: CGPoint?
     private(set) var animationRequestCount = 0
 
