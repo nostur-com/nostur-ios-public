@@ -153,19 +153,14 @@ final class YearReviewTests: XCTestCase {
         XCTAssertEqual(pixel[3], 255)
     }
 
-    func testYearToDateLabelEndsDecember15InReportTimeZone() {
-        let zone = TimeZone(identifier: "Europe/Amsterdam")!
+    func testDecemberReportKeepsActualCutoff() {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let boundary = calendar.date(from: DateComponents(year: 2026, month: 12, day: 15))!
-        let before = YearReviewPeriod(year: 2026, now: boundary.addingTimeInterval(-1), timeZone: zone)
-        let after = YearReviewPeriod(year: 2026, now: boundary, timeZone: zone)
-        XCTAssertTrue(before.showsYearToDateLabel)
-        XCTAssertFalse(after.showsYearToDateLabel)
-        XCTAssertTrue(after.isYearToDate)
-        XCTAssertFalse(after.contains(Int64(boundary.timeIntervalSince1970)))
-        let testPeriod = YearReviewPeriod(year: 2026, now: boundary, timeZone: zone, monthLimit: 2, monthStart: 11)
-        XCTAssertTrue(testPeriod.showsYearToDateLabel)
+        calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 12))!
+        let period = YearReviewPeriod(year: 2026, now: now, timeZone: calendar.timeZone)
+        XCTAssertTrue(period.isYearToDate)
+        XCTAssertEqual(period.cutoffDate, now.addingTimeInterval(-1))
+        XCTAssertFalse(period.contains(Int64(now.timeIntervalSince1970)))
     }
 
     private func note(_ id: String, by pubkey: String, parent: String? = nil, content: String = "",

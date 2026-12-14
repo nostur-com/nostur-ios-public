@@ -24,7 +24,6 @@ struct YearReviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 let profile = YearReviewProfileHeading(year: model.year,
-                    showsYearToDate: model.report?.period.showsYearToDateLabel ?? (model.year == YearReviewPeriod.currentYear),
                     pubkey: model.owner.isEmpty ? account.pubkey : model.owner,
                     name: model.ownerName.isEmpty && model.owner.isEmpty ? account.account.anyName : model.ownerName,
                     picture: model.owner.isEmpty ? account.account.pictureUrl : model.ownerPicture,
@@ -534,7 +533,6 @@ private struct YearReviewProfilePicker: View {
 @available(iOS 16.0, *)
 private struct YearReviewProfileHeading: View {
     let year: Int
-    let showsYearToDate: Bool
     let pubkey: String
     let name: String
     let picture: URL?
@@ -545,12 +543,9 @@ private struct YearReviewProfileHeading: View {
         if isCover {
             VStack(spacing: 12) {
                 PFP(pubkey: pubkey, pictureUrl: picture, size: 64)
-                Group {
-                    if showsYearToDate { Text("\(String(year)) so far") }
-                    else { Text(verbatim: String(year)) }
-                }
-                .font(.largeTitle.bold())
-                .accessibilityAddTraits(.isHeader)
+                Text(verbatim: String(year))
+                    .font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
                 profilePicker
             }
         } else {
@@ -571,12 +566,9 @@ private struct YearReviewProfileHeading: View {
     }
 
     private var yearLabel: some View {
-        Group {
-            if showsYearToDate { Text("\(String(year)) so far") }
-            else { Text(verbatim: String(year)) }
-        }
-        .font(.title.bold())
-        .accessibilityAddTraits(.isHeader)
+        Text(verbatim: String(year))
+            .font(.title.bold())
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var profilePicker: some View {
@@ -2327,7 +2319,7 @@ private struct YearReviewShareContent: View {
         let cards = selectedCards
         let lead = YearReviewCard.openingHighlight(in: cards, report: report)
         VStack(alignment: .leading, spacing: 0) {
-            YearReviewPosterHeader(year: report.period.year, ownReport: voice == .author, name: ownerName, owner: owner, picture: ownerPicture, showsYearToDateLabel: report.period.showsYearToDateLabel, font: font, mark: appearance.mark)
+            YearReviewPosterHeader(year: report.period.year, ownReport: voice == .author, name: ownerName, owner: owner, picture: ownerPicture, font: font, mark: appearance.mark)
                 .padding(.bottom, 24)
             if let lead {
                 YearReviewPosterSection(card: lead, voice: voice, report: report, names: names, pictures: pictures,
@@ -2549,7 +2541,6 @@ private struct YearReviewPosterHeader: View {
     let name: String
     let owner: String
     let picture: URL?
-    let showsYearToDateLabel: Bool
     let font: YearReviewPosterFont
     let mark: String?
 
@@ -2580,9 +2571,6 @@ private struct YearReviewPosterHeader: View {
             HStack(spacing: 12) {
                 YearReviewAvatar(pubkey: owner, url: picture, size: 42)
                 Text(name).font(font.font(size: 26, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-            }
-            if showsYearToDateLabel {
-                Text("The story so far").font(font.font(size: 15, weight: .regular)).foregroundStyle(theme.secondary)
             }
         }
     }

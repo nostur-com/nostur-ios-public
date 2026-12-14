@@ -193,16 +193,6 @@ struct YearReviewPeriod: Codable, Equatable, Sendable {
         }
     }
 
-    /// Presentation only: the report still counts through its actual cutoff.
-    var showsYearToDateLabel: Bool {
-        guard isYearToDate else { return false }
-        if monthLimit != nil { return true }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: timeZoneIdentifier) ?? .current
-        let sharingStart = calendar.date(from: DateComponents(year: year, month: 12, day: 15))!
-        return end < Int64(sharingStart.timeIntervalSince1970)
-    }
-
     var cutoffDate: Date { Date(timeIntervalSince1970: TimeInterval(max(start, end - 1))) }
 
     var calendarDays: Int {
