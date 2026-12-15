@@ -6853,6 +6853,28 @@
         }
       }
     },
+    "Add #%@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir #%@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan #%@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%@ toevoegen"
+          }
+        }
+      }
+    },
     "Add (%lld)" : {
       "comment" : "Button to 'Add (amount)' contacts",
       "localizations" : {
@@ -7453,6 +7475,28 @@
         }
       }
     },
+    "Add hashtags" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir hashtags"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan tagar"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hashtags toevoegen"
+          }
+        }
+      }
+    },
     "Add media server" : {
       "comment" : "Button to add a new media server",
       "localizations" : {
@@ -7517,6 +7561,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voeg relay toe..."
+          }
+        }
+      }
+    },
+    "Add one or more hashtags" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade uno o varios hashtags"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan satu atau beberapa tagar"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg een of meer hashtags toe"
           }
         }
       }
@@ -18913,6 +18979,28 @@
         }
       }
     },
+    "Discover people beyond your network." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descubre personas fuera de tu red."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temukan orang di luar jaringan Anda."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ontdek mensen buiten je netwerk."
+          }
+        }
+      }
+    },
     "Disk usage" : {
       "localizations" : {
         "es" : {
@@ -23811,6 +23899,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hashtags"
+          }
+        }
+      }
+    },
+    "Hashtags…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hashtags…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tagar…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hashtags…"
+          }
+        }
+      }
+    },
+    "Hashtags you follow" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hashtags que sigues"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tagar yang Anda ikuti"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hashtags die je volgt"
           }
         }
       }
@@ -31864,6 +31996,28 @@
         }
       }
     },
+    "No posts found for these hashtags." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron publicaciones con estos hashtags."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada postingan dengan tagar ini."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen berichten gevonden met deze hashtags."
+          }
+        }
+      }
+    },
     "No posts found for this day" : {
       "localizations" : {
         "es" : {
@@ -34941,6 +35095,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Personen in je overzicht"
+          }
+        }
+      }
+    },
+    "People you follow, people they follow, and others you trust." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personas a las que sigues, las que siguen ellas y otras en las que confías."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orang yang Anda ikuti, orang yang mereka ikuti, dan orang lain yang Anda percaya."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensen die je volgt, mensen die zij volgen en anderen die je vertrouwt."
           }
         }
       }
@@ -41806,6 +41982,28 @@
         }
       }
     },
+    "Remove #%@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar #%@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hapus #%@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%@ verwijderen"
+          }
+        }
+      }
+    },
     "Remove %@ from favorites" : {
       "localizations" : {
         "es" : {
@@ -46051,6 +46249,28 @@
         }
       }
     },
+    "Set up Web of Trust in Spam Filtering." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configura Web of Trust en el filtro de spam."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atur Web of Trust di penyaringan spam."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stel Web of Trust in bij Spamfiltering."
+          }
+        }
+      }
+    },
     "Settings" : {
       "comment" : "Side bar navigation button",
       "localizations" : {
@@ -47344,6 +47564,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toon bericht statistieken in feed"
+          }
+        }
+      }
+    },
+    "Show posts from" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar publicaciones de"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan postingan dari"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon berichten van"
+          }
+        }
+      }
+    },
+    "Show posts that match any of these hashtags." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra publicaciones con al menos uno de estos hashtags."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tampilkan postingan dengan salah satu tagar ini."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toon berichten met minstens één van deze hashtags."
           }
         }
       }

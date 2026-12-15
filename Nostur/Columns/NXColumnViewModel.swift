@@ -1612,7 +1612,7 @@ class NXColumnViewModel: ObservableObject {
 
     private static func tracksAppWideSeenPosts(_ config: NXColumnConfig) -> Bool {
         switch config.columnType {
-        case .picture, .vine, .yak, .pubkeysPreview, .relayPreview:
+        case .picture, .vine, .yak, .pubkeysPreview, .relayPreview, .hashtags:
             return false
         default:
             return SettingsStore.shared.appWideSeenTracker
@@ -3530,7 +3530,23 @@ class NXColumnViewModel: ObservableObject {
         case .pubkey:
             viewState = .error("Not supported yet")
         case .hashtags:
-            viewState = .error("Not supported yet")
+            let tags = config.hashtags
+            let context = bg()
+            context.perform { [weak self] in
+                guard let self else { return }
+                let request = Event.fetchRequest()
+                request.sortDescriptors = [NSSortDescriptor(keyPath: \Event.created_at, ascending: false)]
+                request.fetchLimit = QUERY_FETCH_LIMIT
+                let start = older || currentIdsOnScreen.isEmpty ? 0 : sinceTimestamp
+                let cutoff = older ? untilTimestamp - 1 : nowTs + 10800
+                request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+                    NSPredicate(format: "created_at > %lld AND created_at <= %lld", start, cutoff),
+                    NSPredicate(format: "kind IN %@ AND NOT pubkey IN %@ AND flags != 'is_update' AND replyToRootId == nil AND replyToId == nil", FETCH_GLOBAL_KINDS, blocks()),
+                    HashtagFeed.predicate(tags)
+                ])
+                let events = (try? context.fetch(request)) ?? []
+                self.processToScreen(events, config: config, allShortIdsSeen: [], currentIdsOnScreen: currentIdsOnScreen, currentNRPostsOnScreen: currentNRPostsOnScreen, sinceOrUntil: Int(older ? untilTimestamp : start), older: older, wotEnabled: wotEnabled, repliesEnabled: repliesEnabled, sessionGeneration: sessionGeneration, completion: completion)
+            }
         case .mentions:
             viewState = .error("Not supported yet")
         case .newPosts:
@@ -3566,7 +3582,7 @@ class NXColumnViewModel: ObservableObject {
         }
         switch config.columnType {
         case .following, .picture, .vine, .yak, .pubkeys, .followSet, .followPack,
-             .someoneElses, .pubkeysPreview, .relays, .relayPreview:
+             .someoneElses, .pubkeysPreview, .relays, .relayPreview, .hashtags:
             break
         default:
             completion?()
@@ -3774,7 +3790,8 @@ class NXColumnViewModel: ObservableObject {
             nxReq(Filters(kinds: FETCH_GLOBAL_KINDS, since: Int(Date.now.timeIntervalSince1970), limit: 100), subscriptionId: config.id, isActiveSubscription: true, relays: relaysData)
             
         case .hashtags:
-            let _: String? = nil
+            guard let filter = HashtagFeed.filter(config.hashtags, since: Int(Date.now.timeIntervalSince1970), limit: 100) else { return }
+            nxReq(filter, subscriptionId: config.id, isActiveSubscription: true)
         case .mentions:
             let _: String? = nil
         case .newPosts:
@@ -4086,7 +4103,13 @@ class NXColumnViewModel: ObservableObject {
             }
             return nil
         case .hashtags:
-            return nil
+            // Sparse tags may have no posts within the usual latest-feed window.
+            let start = currentIdsOnScreen.isEmpty ? nil : since
+            guard let filter = HashtagFeed.filter(config.hashtags, since: start, until: until, limit: filterLimit ?? 75) else { return nil }
+            let subscriptionId = "RESUME-" + config.id + "-" + (since?.description ?? "any")
+            return (cmd: {
+                nxReq(filter, subscriptionId: subscriptionId)
+            }, subId: subscriptionId, targets: nil)
         case .mentions:
             return nil
         case .newPosts:
@@ -4350,7 +4373,9 @@ class NXColumnViewModel: ObservableObject {
             didSend = true
             
         case .hashtags:
-            let _: String? = nil
+            guard let filter = HashtagFeed.filter(config.hashtags, until: Int(until), limit: 100) else { return false }
+            nxReq(filter, subscriptionId: subscriptionId)
+            didSend = true
         case .mentions:
             let _: String? = nil
         case .newPosts:
@@ -5048,16 +5073,21 @@ class NXColumnViewModel: ObservableObject {
         initialMediaTimeoutTask?.cancel()
         mediaDiscoveryImportTask?.cancel()
         lateMediaEventSub?.cancel()
-#if DEBUG
         if let config {
-            let configId = config.id
-            Task { @MainActor in
-                ConnectionPool.shared.closeSubscription(configId)
-            }
+#if DEBUG
             L.og.debug("☘️☘️ \(config.name) deinit  -[LOG]-")
-        }
+            let close = true
+#else
+            let close = if case .hashtags = config.columnType { true } else { false }
 #endif
-        
+            let configId = config.id
+            if close {
+                Task { @MainActor in
+                    ConnectionPool.shared.closeSubscription(configId)
+                }
+            }
+        }
+
         // Cancel all subscriptions
         newEventsInDatabaseSub?.cancel()
         pageEventsInDatabaseSub?.cancel()
@@ -5388,12 +5418,12 @@ extension NXColumnViewModel {
         
         guard WOT_FILTER_ENABLED() else { return events }  // Return all if globally disabled
         
-        if case .relays(_) = config.columnType {
-            // if we are here, type is .relays, only filter if the feed specific WoT filter is enabled
+        switch config.columnType {
+        case .relays, .hashtags:
             return events.filter { $0.inWoT }
+        default:
+            return events
         }
-                
-        return events
     }
 
     private func applyMediaSource(_ events: [Event], config: NXColumnConfig) -> [Event] {

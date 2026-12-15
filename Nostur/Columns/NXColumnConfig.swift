@@ -44,12 +44,18 @@ struct NXColumnConfig: Identifiable, Equatable {
             switch columnType {
             case .following(_), .vine(_), .picture(_), .yak(_):
                 return WOT_FILTER_ENABLED()
+            case .hashtags(let enabled):
+                return enabled
             default:
                 return feed?.wotEnabled ?? false
             }
             
         }
         set {
+            if case .hashtags = columnType {
+                columnType = .hashtags(wotEnabled: newValue)
+                return
+            }
             feed?.wotEnabled = newValue
             DataProvider.shared().saveToDiskNow(.viewContext)
         }
@@ -68,7 +74,7 @@ struct NXColumnConfig: Identifiable, Equatable {
     var `continue`: Bool {
         get {
             switch columnType {
-            case .pubkeysPreview(_):
+            case .pubkeysPreview(_), .hashtags:
                 return false
             case .someoneElses(_):
                 return false
@@ -96,8 +102,6 @@ struct NXColumnConfig: Identifiable, Equatable {
         case .followPack(let feed):
             return feed
         case .relays(let feed):
-            return feed
-        case .hashtags(let feed):
             return feed
         case .picture(let feed):
             return feed
@@ -166,7 +170,7 @@ enum NXColumnType {
     case pubkey // input=single pubkey - stalker
     case relayPreview(RelayData) // Preview of a relay feed
     case relays(CloudFeed)
-    case hashtags(CloudFeed)
+    case hashtags(wotEnabled: Bool)
     case someoneElses(String) // pubkey of whose feed
     case picture(CloudFeed) // kind:20 from follows
     case vine(CloudFeed) // kind:34236 from follows
@@ -197,7 +201,7 @@ private extension NXColumnType {
     var feed: CloudFeed? {
         switch self {
         case .following(let feed), .pubkeys(let feed), .followSet(let feed),
-             .followPack(let feed), .relays(let feed), .hashtags(let feed),
+             .followPack(let feed), .relays(let feed),
              .picture(let feed), .vine(let feed), .yak(let feed):
             return feed
         default:

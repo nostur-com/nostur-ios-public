@@ -72,12 +72,18 @@ struct ColumnConfigToolbarMenu: ViewModifier {
     @AppStorage("enable_article_feed") private var enableArticleFeed: Bool = true
     @AppStorage("enable_explore_feed") private var enableExploreFeed: Bool = true
     
+    @State private var editingHashtags = false
+    private var hashtagSettings: (tags: [String], wotEnabled: Bool)? {
+        guard case .hashtags(let tags, let enabled) = columnType else { return nil }
+        return (tags, enabled == true)
+    }
+
     let feeds: [CloudFeed]
     @Binding var columnType: MacColumnType
     var title: String = "Select Feed" // need title here instead of on views to build the title menu for pre iOS 16
     
     func body(content: Content) -> some View {
-        content
+        columnContent(content)
             .navigationBarTitleDisplayMode(.inline)
             .modifier {
                 if #available(iOS 16.0, *) {
@@ -106,8 +112,33 @@ struct ColumnConfigToolbarMenu: ViewModifier {
                         }
                 }
           }
+          .sheet(isPresented: $editingHashtags) {
+              HashtagColumnEditor(tags: hashtagSettings?.tags ?? [], wotEnabled: hashtagSettings?.wotEnabled ?? false) { tags, enabled in
+                  columnType = .hashtags(tags, wotEnabled: enabled)
+              }
+          }
     }
-    
+
+    @ViewBuilder
+    private func columnContent(_ content: Content) -> some View {
+        if hashtagSettings == nil {
+            content
+        } else if #available(iOS 26.0, *) {
+            content.toolbar { hashtagSettingsButton.sharedBackgroundVisibility(.hidden) }
+        } else {
+            content.toolbar { hashtagSettingsButton }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var hashtagSettingsButton: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarTrailing) {
+            Button(String(localized: "Feed Settings", comment: "Menu item for toggling feed settings"), systemImage: "gearshape") {
+                editingHashtags = true
+            }
+        }
+    }
+
     @ViewBuilder
     private var menuItems: some View {
         
@@ -172,6 +203,10 @@ struct ColumnConfigToolbarMenu: ViewModifier {
             columnType = .bookmarks(Set(BOOKMARK_COLORS))
         }
         
+        Button("Hashtags…", systemImage: "number") {
+            editingHashtags = true
+        }
+
         Button("Search", systemImage: "magnifyingglass") {
             columnType = .search
         }

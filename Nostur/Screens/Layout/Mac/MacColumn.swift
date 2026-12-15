@@ -48,6 +48,9 @@ struct MacColumn: View {
             return String(localized: "Live Streams", comment: "Feed title")
         case .explore:
             return String(localized: "Explore", comment: "Feed title")
+        case .hashtags(let tags, _):
+            let title = tags.prefix(2).map { "#" + $0 }.joined(separator: "  ")
+            return tags.count > 2 ? "\(title)  +\(tags.count - 2)" : title
         case .search:
             return String(localized: "Search", comment: "Navigation title for Search screen")
         case .notifications:
@@ -130,6 +133,11 @@ struct MacColumn: View {
                 case .explore:
                     ExploreColumn()
                     
+                case .hashtags(let tags, let wotEnabled):
+                    HashtagColumn(tags: tags, wotEnabled: wotEnabled == true)
+                        .id(tags)
+                        .id(wotEnabled == true)
+
                 case .search:
                     SearchColumn(containerID: config.id.uuidString)
                     

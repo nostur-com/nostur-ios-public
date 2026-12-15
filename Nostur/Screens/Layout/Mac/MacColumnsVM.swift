@@ -246,6 +246,8 @@ enum MacColumnType: Codable, Equatable {
     case streams // lists & follow packs
     case explore
     case search
+    // Older layouts stored just the tags. Missing WoT means unfiltered.
+    case hashtags([String], wotEnabled: Bool? = nil)
     
     case notifications(String?) // .notifications(accountPubkey)
     case following(String) // .following(accountPubkey)
@@ -283,6 +285,8 @@ enum MacColumnType: Codable, Equatable {
             return "streams"
         case .explore:
             return "explore"
+        case .hashtags(let tags, _):
+            return tags.map { "#" + $0 }.joined(separator: " ")
         case .search:
             return "search"
         case .notifications(let accountPubkey):

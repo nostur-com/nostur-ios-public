@@ -199,8 +199,17 @@ struct NXColumnView<HeaderContent: View>: View {
                 ZStack(alignment: .center) {
                     theme.listBackground
                     VStack(spacing: 20) {
-                        Text(mediaEmptyMessage ?? String(localized: "Nothing here :(") )
-                            .multilineTextAlignment(.center)
+                        if case .hashtags = config.columnType {
+                            Image(systemName: "number")
+                                .font(.largeTitle)
+                                .foregroundStyle(theme.accent)
+                            Text("No posts found for these hashtags.")
+                                .multilineTextAlignment(.center)
+                        }
+                        else {
+                            Text(mediaEmptyMessage ?? String(localized: "Nothing here :("))
+                                .multilineTextAlignment(.center)
+                        }
                         if mediaEmptyMessage != nil && viewModel.canExploreMore {
                             HStack(spacing: 8) {
                                 Button("Discover more", systemImage: "sparkles") {
