@@ -28,8 +28,16 @@ struct ThisDayColumnTests {
         #expect(fixed.window(now: leap, calendar: calendar) == fixed.window(now: next, calendar: calendar))
     }
 
+    @Test func yesterdayRollsOverAtLocalMidnight() throws {
+        let midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1)))
+        let yesterday = ThisDaySelection.yesterday
+        #expect(yesterday.window(now: midnight, calendar: calendar) == ThisDaySelection.custom(year: 2025, month: 12, day: 31).window(calendar: calendar))
+        #expect(yesterday.window(now: midnight.addingTimeInterval(-1), calendar: calendar) == ThisDaySelection.custom(year: 2025, month: 12, day: 30).window(calendar: calendar))
+    }
+
     @Test func savedColumnsKeepIndependentDates() throws {
         let columns = [MacColumnConfig(type: .hot), MacColumnConfig(type: .thisDay(.yearAgo)),
+                       MacColumnConfig(type: .thisDay(.yesterday)),
                        MacColumnConfig(type: .thisDay(.custom(year: 2023, month: 5, day: 10)))]
         let data = try JSONEncoder().encode(MacListStateSerialized(columns: columns))
         #expect(try JSONDecoder().decode(MacListStateSerialized.self, from: data).columns == columns)

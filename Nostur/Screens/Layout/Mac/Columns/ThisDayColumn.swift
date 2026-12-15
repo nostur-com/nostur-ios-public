@@ -3,6 +3,7 @@ import SwiftUI
 // Save the calendar date independently of the time zone where it was picked.
 enum ThisDaySelection: Codable, Equatable {
     case yearAgo
+    case yesterday
     case custom(year: Int, month: Int, day: Int)
 
     static var calendar: Calendar {
@@ -21,6 +22,8 @@ enum ThisDaySelection: Codable, Equatable {
         switch self {
         case .yearAgo:
             return calendar.date(byAdding: .year, value: -1, to: now) ?? now
+        case .yesterday:
+            return calendar.date(byAdding: .day, value: -1, to: now) ?? now
         case let .custom(year, month, day):
             return calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? now
         }
@@ -146,36 +149,55 @@ private struct ThisDayFeed: View {
 private struct ThisDayEditor: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @State private var relative: Bool
+    @State private var relative: ThisDaySelection?
     @State private var date: Date
     let save: (ThisDaySelection) -> Void
 
     init(selection: ThisDaySelection, save: @escaping (ThisDaySelection) -> Void) {
-        _relative = State(initialValue: selection == .yearAgo)
+        if case .custom = selection {
+            _relative = State(initialValue: nil)
+        } else {
+            _relative = State(initialValue: selection)
+        }
         _date = State(initialValue: selection.date())
         self.save = save
+    }
+
+    private func option(_ title: LocalizedStringKey, _ value: ThisDaySelection?) -> some View {
+        Button {
+            relative = value
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark")
+                    .font(.body.bold())
+                    .foregroundStyle(theme.accent)
+                    .opacity(relative == value ? 1 : 0)
+                    .accessibilityHidden(true)
+                Text(title)
+                Spacer()
+                if let value {
+                    Text(value.date(), format: .dateTime.month(.abbreviated).day().year())
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(relative == value ? .isSelected : [])
     }
 
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(spacing: 20) {
-                    Picker("Date", selection: $relative) {
-                        Text("1 year ago today").tag(true)
-                        Text("Custom date").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    if relative {
-                        VStack(spacing: 8) {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .font(.largeTitle).foregroundStyle(theme.accent)
-                            Text(ThisDaySelection.yearAgo.date(), format: .dateTime.month(.wide).day().year())
-                                .font(.title2.bold())
-                            Text("Updates every day at midnight.")
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 24)
-                    } else {
+                VStack(spacing: 0) {
+                    option("1 year ago today", .yearAgo)
+                    Divider()
+                    option("Yesterday", .yesterday)
+                    Divider()
+                    option("Custom date", nil)
+                    if relative == nil {
                         DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                     }
@@ -192,7 +214,7 @@ private struct ThisDayEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        save(relative ? .yearAgo : .fixed(date))
+                        save(relative ?? .fixed(date))
                         dismiss()
                     } label: { Image(systemName: "checkmark") }
                     .accessibilityLabel("Save")
@@ -203,7 +225,7 @@ private struct ThisDayEditor: View {
         .tint(theme.accent)
         .modifier {
             if #available(iOS 16.0, *) {
-                $0.presentationDetents([.height(relative ? 320 : 520), .large])
+                $0.presentationDetents([.height(relative == nil ? 620 : 270), .large])
             } else {
                 $0
             }

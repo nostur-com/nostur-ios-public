@@ -54558,28 +54558,6 @@
         }
       }
     },
-    "Updates every day at midnight." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se actualiza cada día a medianoche."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diperbarui setiap tengah malam."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wordt elke nacht om middernacht bijgewerkt."
-          }
-        }
-      }
-    },
     "Updates refer to people added or removed from this list, not posts or content." : {
       "localizations" : {
         "es" : {
@@ -57383,6 +57361,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "jij · anon"
+          }
+        }
+      }
+    },
+    "Yesterday" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayer"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kemarin"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gisteren"
           }
         }
       }
