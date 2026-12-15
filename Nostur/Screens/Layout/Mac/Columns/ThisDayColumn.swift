@@ -44,25 +44,44 @@ struct ThisDayColumn: View {
     var body: some View {
         let window = selection.window(now: now)
         let day = Date(timeIntervalSince1970: Double(window.lowerBound))
+        ThisDayFeed(window: window, chooseDate: { editing = true })
+            .id(window)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                dateBar(day)
+                    .background(theme.listBackground.ignoresSafeArea(.container, edges: .top))
+            }
+            .modifier {
+                if #available(iOS 16.0, *) {
+                    $0.toolbarBackground(theme.listBackground, for: .navigationBar)
+                        .toolbarBackground(.visible, for: .navigationBar)
+                } else {
+                    $0
+                }
+            }
+            .onAppear { now = .now }
+            .onChange(of: phase) { if $0 == .active { now = .now } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in now = .now }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+            .sheet(isPresented: $editing) {
+                ThisDayEditor(selection: selection, save: save)
+            }
+    }
+
+    private func dateBar(_ day: Date) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 stepButton(day, by: -1)
                 Spacer(minLength: 0)
                 Button { editing = true } label: {
-                    VStack(spacing: 3) {
-                        if selection == .yearAgo {
-                            Text("1 year ago today")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        HStack(spacing: 6) {
-                            Text(day, format: .dateTime.month(.wide).day().year())
-                                .font(.headline)
-                            Image(systemName: "chevron.down").font(.caption.bold())
-                        }
-                        .foregroundStyle(theme.accent)
+                    HStack(spacing: 6) {
+                        Image(systemName: "calendar")
+                        Text(day, format: .dateTime.month(.abbreviated).day().year())
+                            .lineLimit(1)
                     }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(theme.accent)
                     .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityHint("Choose a date")
                 Spacer(minLength: 0)
@@ -71,17 +90,7 @@ struct ThisDayColumn: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 8)
-            .padding(.vertical, 6)
             Divider()
-            ThisDayFeed(window: window, chooseDate: { editing = true })
-                .id(window)
-        }
-        .onAppear { now = .now }
-        .onChange(of: phase) { if $0 == .active { now = .now } }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in now = .now }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
-        .sheet(isPresented: $editing) {
-            ThisDayEditor(selection: selection, save: save)
         }
     }
 
@@ -114,15 +123,23 @@ private struct ThisDayFeed: View {
     var body: some View {
         Hot(chooseDate: chooseDate)
             .environmentObject(vm)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    if vm.state == .ready || vm.state == .timeout {
-                        Button(String(localized: "Refresh"), systemImage: "arrow.clockwise") {
-                            vm.reload()
-                        }
-                    }
+            .modifier {
+                if #available(iOS 26.0, *) {
+                    $0.toolbar { refreshButton.sharedBackgroundVisibility(.hidden) }
+                } else {
+                    $0.toolbar { refreshButton }
                 }
             }
+    }
+
+    private var refreshButton: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarTrailing) {
+            if vm.state == .ready || vm.state == .timeout {
+                Button(String(localized: "Refresh"), systemImage: "arrow.clockwise") {
+                    vm.reload()
+                }
+            }
+        }
     }
 }
 
