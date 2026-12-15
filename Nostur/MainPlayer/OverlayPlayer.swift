@@ -22,6 +22,7 @@ private struct ShareableVideo: Identifiable {
 }
 
 struct OverlayPlayer: View {
+    @Environment(\.columnTitlebarHeight) private var columnTitlebarHeight
     
     @Environment(\.theme) private var theme
     @ObservedObject var vm: AnyPlayerModel = .shared
@@ -475,7 +476,7 @@ struct OverlayPlayer: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.top, IS_CATALYST ? 36 : 8)
+        .padding(.top, IS_CATALYST ? max(36, columnTitlebarHeight) : 8)
         .padding(.bottom, 28)
         .background(
             LinearGradient(
@@ -827,6 +828,9 @@ struct OverlayPlayer: View {
                             }
                         }
                         
+                        // Keep the stream navigation bar clear of the Mac window buttons.
+                        .padding(.top, vm.viewMode == .detailstream ? columnTitlebarHeight : 0)
+
                         // MARK: Custom video controls
                         if !vm.isNativePictureInPictureActive {
                             if vm.viewMode == .overlay {
@@ -1147,7 +1151,10 @@ struct OverlayPlayer: View {
         }
         
         let maxOffsetY = geometry.size.height - (videoHeight * currentScale)
-        return clamp(value: currentOffset.height + dragOffset.height, min: 0, max: maxOffsetY)
+        // The floating player is offset upward by CONTROLS_HEIGHT after clamping.
+        let minimumY = columnTitlebarHeight > 0 && clampedOffsetX(geometry: geometry) < 100
+            ? columnTitlebarHeight + CONTROLS_HEIGHT : 0
+        return clamp(value: currentOffset.height + dragOffset.height, min: minimumY, max: maxOffsetY)
     }
     
     private func togglePlayPause() {

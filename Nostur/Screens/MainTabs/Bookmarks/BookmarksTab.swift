@@ -112,6 +112,9 @@ struct BookmarksTab: View {
             .tabBarSpaceCompat()
         }
         .nosturNavigationStackCompat()
+#if targetEnvironment(macCatalyst)
+        .modifier(MainColumnBackButtonInset(isAtRoot: navPath.count == 0))
+#endif
     }
 }
 

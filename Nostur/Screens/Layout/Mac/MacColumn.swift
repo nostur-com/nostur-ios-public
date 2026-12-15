@@ -8,6 +8,16 @@
 import SwiftUI
 import NavigationBackport
 
+#if targetEnvironment(macCatalyst)
+struct ColumnUsesTitlebarRow: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+#endif
+
 struct MacColumn: View {
     @ObservedObject private var vm: MacColumnsVM = .shared
     @Environment(\.theme) private var theme
@@ -15,6 +25,7 @@ struct MacColumn: View {
     
     // Doesn't get updates propagated, so only use for initial setup
     var config: MacColumnConfig
+    var onWindowChange: ((MacColumnConfig) -> Void)? = nil
     
     @State private var columnType = MacColumnType.unconfigured // use instead of config.type
     private var selectedFeed: CloudFeed? {
@@ -73,7 +84,7 @@ struct MacColumn: View {
         case .mentions:
             return String(localized: "Mentions", comment: "Feed title")
         case .bookmarks:
-            return String(localized: "Booksmarks", comment: "Feed title")
+            return String(localized: "Bookmarks", comment: "Feed title")
         case .DMs:
             return String(localized: "Messages", comment: "Feed title")
         case .DMConversation:
@@ -176,17 +187,21 @@ struct MacColumn: View {
                 }
             }
             .environment(\.macColumnScrollEdgeEffectEnabled, true)
-            .withColumnConfigToolbarMenu(feeds: vm.availableFeeds, columnType: $columnType, title: selectedTitle)
+            .withColumnConfigToolbarMenu(feeds: vm.availableFeeds, columnType: $columnType, title: selectedTitle, columnTitle: config.title)
             
             .onAppear {
                 columnType = config.type
             }
             
             .onValueChange(columnType, action: { oldColumnType, newColumnType in
-                guard oldColumnType != newColumnType else { return }
-                vm.updateColumn(
-                    MacColumnConfig(id: config.id, type: newColumnType)
-                )
+                guard oldColumnType != newColumnType, config.type != newColumnType else { return }
+                var updated = config
+                updated.type = newColumnType
+                if let onWindowChange {
+                    onWindowChange(updated)
+                } else {
+                    vm.updateColumn(updated)
+                }
             })
             
             .onChange(of: vm.availableFeeds) { newValue in
@@ -202,6 +217,10 @@ struct MacColumn: View {
                 navPath.append(destination.destination)
             }
         }
+#if targetEnvironment(macCatalyst)
+        // Pushed views need the normal inset for their leading back button.
+        .preference(key: ColumnUsesTitlebarRow.self, value: onWindowChange != nil && navPath.count == 0)
+#endif
     }
     
     @ViewBuilder

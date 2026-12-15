@@ -10,9 +10,19 @@ import NavigationBackport
 
 class AppSheetsModel: ObservableObject {
     
-    static let shared = AppSheetsModel()
-    
-    private init() {}
+    static let main = AppSheetsModel()
+#if targetEnvironment(macCatalyst)
+    // Existing actions use .shared at the point of interaction. Each window
+    // observes its own model so switching focus keeps presented sheets in place.
+    @MainActor static weak var activeWindow: AppSheetsModel?
+    static var shared: AppSheetsModel {
+        guard Thread.isMainThread else { return main }
+        return MainActor.assumeIsolated { activeWindow ?? main }
+    }
+#else
+    static let shared = main
+#endif
+    @MainActor lazy var browser = NostrBrowserSession()
     
     @Published var readOnlySheetVisible: Bool = false
     @Published var askLoginInfo: AskLoginInfo? = nil
@@ -42,12 +52,122 @@ class AppSheetsModel: ObservableObject {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var windowSheets: AppSheetsModel = .main
+}
+
+#if targetEnvironment(macCatalyst)
+struct WindowFocusReader: UIViewRepresentable {
+    @Environment(\.scenePhase) private var scenePhase
+    let sheets: AppSheetsModel
+    let columnID: UUID?
+    let usesTitlebarRow: Bool
+    @Binding var columnTitlebarHeight: CGFloat
+
+    final class Reader: UIView {
+        weak var sheets: AppSheetsModel?
+        var columnID: UUID?
+        private var isColumnWindow: Bool { columnID != nil }
+        private(set) var openingWidth: CGFloat?
+        var usesTitlebarRow = false
+        var columnTitlebarHeight: Binding<CGFloat>?
+        private var lastHeight: CGFloat = 0
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let scene = window?.windowScene else { return }
+            // Let the SwiftUI navigation bar share the top row with the Mac window controls.
+            scene.titlebar?.titleVisibility = .hidden
+            if isColumnWindow {
+                scene.titlebar?.toolbar = nil
+            }
+            // Apply the limits to this column's scene, never the main window.
+            if isColumnWindow, let limits = scene.sizeRestrictions {
+                limits.minimumSize = ColumnWindow.minimumSize
+                limits.maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude,
+                                            height: CGFloat.greatestFiniteMagnitude)
+            }
+            if let columnID, openingWidth == nil {
+                openingWidth = ColumnWindow.takeOpeningWidth(for: columnID)
+                setNeedsLayout()
+            }
+            updateTitlebarInset()
+            updateFocus()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard #available(macCatalyst 17.0, *), let openingWidth,
+                  let window, let scene = window.windowScene, scene.activationState == .foregroundActive,
+                  let frame = ColumnWindow.openingFrame(systemFrame: scene.effectiveGeometry.systemFrame,
+                                                        contentWidth: window.bounds.width,
+                                                        targetWidth: openingWidth) else { return }
+            self.openingWidth = nil
+            let preferences = UIWindowScene.GeometryPreferences.Mac()
+            preferences.systemFrame = frame
+            scene.requestGeometryUpdate(preferences) { error in
+                L.og.error("Could not match column width: \(error.localizedDescription)")
+            }
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            updateTitlebarInset()
+        }
+
+        func updateTitlebarInset() {
+            guard let window, let root = window.rootViewController else { return }
+            // Some window configurations report zero after the native title is hidden.
+            let height = usesTitlebarRow ? max(36, window.safeAreaInsets.top) : 0
+            if height != lastHeight {
+                lastHeight = height
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.lastHeight == height else { return }
+                    self.columnTitlebarHeight?.wrappedValue = height
+                }
+            }
+            // Catalyst can keep the traffic-light inset even after hiding the title.
+            // Measure the window itself so this adjustment never feeds back into the measurement.
+            let top = usesTitlebarRow ? -window.safeAreaInsets.top : 0
+            if root.additionalSafeAreaInsets.top != top {
+                root.additionalSafeAreaInsets.top = top
+            }
+        }
+
+        override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+            super.traitCollectionDidChange(previousTraitCollection)
+            updateFocus()
+        }
+
+        func updateFocus() {
+            guard window != nil, traitCollection.activeAppearance == .active else { return }
+            AppSheetsModel.activeWindow = sheets
+        }
+    }
+
+    func makeUIView(context: Context) -> Reader {
+        let reader = Reader()
+        reader.columnID = columnID
+        return reader
+    }
+    func updateUIView(_ view: Reader, context: Context) {
+        view.sheets = sheets
+        view.columnTitlebarHeight = $columnTitlebarHeight
+        view.usesTitlebarRow = usesTitlebarRow
+        // The first layout can precede activation, when Catalyst cannot yet resize the scene.
+        if scenePhase == .active, view.openingWidth != nil { view.setNeedsLayout() }
+        view.updateTitlebarInset()
+        view.updateFocus()
+    }
+}
+#endif
+
 struct WithAppSheets: ViewModifier {
     
     public var la: LoggedInAccount
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var asm = AppSheetsModel.shared
+    @ObservedObject var asm: AppSheetsModel
     
     func body(content: Content) -> some View {
         content
@@ -199,8 +319,8 @@ struct WithAppSheets: ViewModifier {
 }
 
 extension View {
-    func withAppSheets(la: LoggedInAccount) -> some View {
-        modifier(WithAppSheets(la: la))
+    func withAppSheets(la: LoggedInAccount, sheets: AppSheetsModel) -> some View {
+        modifier(WithAppSheets(la: la, asm: sheets))
     }
 }
 

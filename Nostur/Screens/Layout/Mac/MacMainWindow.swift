@@ -11,7 +11,26 @@ import NavigationBackport
 let COLUMN_SPACING = 1.0
 let SIDEBAR_WIDTH: CGFloat = 50.0
 
+extension EnvironmentValues {
+    @Entry var columnTitlebarHeight: CGFloat = 0
+}
+
+#if targetEnvironment(macCatalyst)
+// The window controls extend past the sidebar into the first column.
+struct MainColumnBackButtonInset: ViewModifier {
+    @Environment(\.columnTitlebarHeight) private var height
+    let isAtRoot: Bool
+
+    func body(content: Content) -> some View {
+        content.padding(.top, isAtRoot ? 0 : height)
+    }
+}
+#endif
+
 struct MacMainWindow: View {
+#if targetEnvironment(macCatalyst)
+    @Environment(\.columnTitlebarHeight) private var columnTitlebarHeight
+#endif
     @Environment(\.theme) private var theme
     
 
@@ -33,6 +52,9 @@ struct MacMainWindow: View {
                 ProSidebarLayout {
                     SideTabs(vm: vm, selectedTab: $vm.selectedTab)
                         .frame(width: SIDEBAR_WIDTH)
+#if targetEnvironment(macCatalyst)
+                        .padding(.top, columnTitlebarHeight)
+#endif
                 } columns: {
                     ProColumnOrder {
                         // Main list (following/notifications/bookmarks)
@@ -76,29 +98,7 @@ struct MacMainWindow: View {
                     } extraColumns: {
                         // Independent feed columns
                         ForEach(IS_IPHONE ? vm.duoColumns : vm.columns) { columnConfig in
-                            MacColumn(config: columnConfig)
-                                .environmentObject(VideoPostPlaybackCoordinator())
-                                .environment(\.availableWidth, columnSize(geo.size.width))
-                                .environment(\.containerID, columnConfig.id.uuidString)
-                                .modifier {
-                                    switch columnConfig.type {
-                                    case .DMs(_), .DMConversation(_):
-                                        $0
-                                    case .notifications(let pubkey), .vines(let pubkey), .yaks(let pubkey), .photos(let pubkey):
-                                        if pubkey == nil {
-                                            $0
-                                        }
-                                        else {
-                                            $0.simultaneousGesture(TapGesture().onEnded({ _ in
-                                                AppState.shared.containerIDTapped = columnConfig.id.uuidString
-                                            }))
-                                        }
-                                    default:
-                                        $0.simultaneousGesture(TapGesture().onEnded({ _ in
-                                            AppState.shared.containerIDTapped = columnConfig.id.uuidString
-                                        }))
-                                    }
-                                }
+                            ColumnContainer(columnConfig: columnConfig, width: columnSize(geo.size.width))
                                 .frame(width: columnWidth)
                                 .debugDimensions()
                         }
@@ -135,6 +135,9 @@ struct MacMainWindow: View {
             .withSheets()
             .withLightningEffect()
         }
+#if targetEnvironment(macCatalyst)
+        .preference(key: ColumnUsesTitlebarRow.self, value: true)
+#endif
         .modifier { content in
             if #available(iOS 27.1, *), IS_IPHONE {
                 content.modifier(DuoProNavigation(vm: vm))
@@ -233,5 +236,83 @@ struct ProColumnOrder<Primary: View, ExtraColumns: View>: View {
                 extraColumns
             }
         }
+    }
+}
+
+struct ColumnWindow: View {
+    static let minimumSize = CGSize(width: 240, height: 240)
+
+    // A one-shot opening request, separate from the restorable scene value.
+    // Reopening a saved window must preserve any subsequent manual resizing.
+    private static var openingWidths: [UUID: CGFloat] = [:]
+
+    static func newConfiguration(type: MacColumnType, title: String?, width: CGFloat) -> MacColumnConfig {
+        let config = MacColumnConfig(type: type, title: title)
+        if width.isFinite, width > 0 {
+            openingWidths[config.id] = max(minimumSize.width, width)
+        }
+        return config
+    }
+
+    static func takeOpeningWidth(for id: UUID) -> CGFloat? {
+        openingWidths.removeValue(forKey: id)
+    }
+
+    static func openingFrame(systemFrame: CGRect, contentWidth: CGFloat, targetWidth: CGFloat) -> CGRect? {
+        guard contentWidth > 0, systemFrame.width > 0, systemFrame.height > 0,
+              !systemFrame.isInfinite, !systemFrame.isNull else { return nil }
+        // Catalyst may scale UIKit points relative to the Mac desktop.
+        var frame = systemFrame
+        frame.size.width = targetWidth * systemFrame.width / contentWidth
+        return frame
+    }
+
+    let config: MacColumnConfig
+    let onChange: (MacColumnConfig) -> Void
+
+    var body: some View {
+        Zoomable {
+            GeometryReader { geo in
+                ColumnContainer(columnConfig: config, width: geo.size.width, onWindowChange: onChange)
+            }
+            .withSheets()
+            .withLightningEffect()
+        }
+        .task {
+            MacColumnsVM.shared.loadWindowFeeds()
+        }
+    }
+}
+
+private struct ColumnContainer: View {
+    let columnConfig: MacColumnConfig
+    let width: CGFloat
+    var onWindowChange: ((MacColumnConfig) -> Void)? = nil
+    @StateObject private var playback = VideoPostPlaybackCoordinator()
+
+    var body: some View {
+        MacColumn(config: columnConfig, onWindowChange: onWindowChange)
+            .environmentObject(playback)
+            .environment(\.availableWidth, width)
+            .environment(\.containerID, columnConfig.id.uuidString)
+            .modifier {
+                switch columnConfig.type {
+                case .DMs(_), .DMConversation(_):
+                    $0
+                case .notifications(let pubkey), .vines(let pubkey), .yaks(let pubkey), .photos(let pubkey):
+                    if pubkey == nil {
+                        $0
+                    }
+                    else {
+                        $0.simultaneousGesture(TapGesture().onEnded({ _ in
+                            AppState.shared.containerIDTapped = columnConfig.id.uuidString
+                        }))
+                    }
+                default:
+                    $0.simultaneousGesture(TapGesture().onEnded({ _ in
+                        AppState.shared.containerIDTapped = columnConfig.id.uuidString
+                    }))
+                }
+            }
     }
 }

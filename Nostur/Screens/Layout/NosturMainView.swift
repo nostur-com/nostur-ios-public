@@ -9,6 +9,8 @@ import SwiftUI
 import NavigationBackport
 
 struct NosturMainView: View {
+    var windowColumn: Binding<MacColumnConfig?>? = nil
+    @Environment(\.windowSheets) private var sheets
     @ObservedObject private var ss: SettingsStore = .shared
     @EnvironmentObject private var la: LoggedInAccount
     @Environment(\.scenePhase) private var scenePhase
@@ -21,27 +23,31 @@ struct NosturMainView: View {
     
     var body: some View {
         AppEnvironment(la: la) {
-            NosturProLayout(settings: ss) {
-                WithSidebar {
-                    MacMainWindow()
-                }
-            }
-            normalContent: {
-                if #available(iOS 27.1, *), !IS_IPAD && !IS_CATALYST {
+            if let windowColumn, let config = windowColumn.wrappedValue {
+                ColumnWindow(config: config) { windowColumn.wrappedValue = $0 }
+            } else {
+                NosturProLayout(settings: ss) {
                     WithSidebar {
-                        MainTabs27()
+                        MacMainWindow()
                     }
-                    .environment(\.nativeNavigationEnabled, true)
                 }
-                else {
-                    WithSidebar {
-                        NosturTabsView()
+                normalContent: {
+                    if #available(iOS 27.1, *), !IS_IPAD && !IS_CATALYST {
+                        WithSidebar {
+                            MainTabs27()
+                        }
+                        .environment(\.nativeNavigationEnabled, true)
+                    }
+                    else {
+                        WithSidebar {
+                            NosturTabsView()
+                        }
                     }
                 }
             }
         }
         .modifier(MacTextSizeEnvironmentModifier(textSize: ss.macTextSizeOption))
-        .withAppSheets(la: la)
+        .withAppSheets(la: la, sheets: sheets)
         .onAppear {
 #if DEBUG
             startFirstNotificationMeasurement()

@@ -56,6 +56,8 @@ struct ZoomableItem<Content: View, DetailContent: View>: View {
 }
 
 struct Zoomable<Content: View>: View {
+    @Environment(\.columnTitlebarHeight) private var columnTitlebarHeight
+    @Environment(\.windowSheets) private var sheets
     public let id: String
     private let content: Content
     
@@ -97,6 +99,7 @@ struct Zoomable<Content: View>: View {
                         }
                         
                         CloseButton(action: closeWithAnimation)
+                            .padding(.top, columnTitlebarHeight)
                             .foregroundColor(.white)
                             .opacity(animationProgress)
                             .zIndex(2)
@@ -123,6 +126,7 @@ struct Zoomable<Content: View>: View {
         }
 //        .edgesIgnoringSafeArea(.all)
         .onReceive(receiveNotification(.zoomRequested)) { notification in
+            guard sheets === AppSheetsModel.shared else { return }
             if let zoomRequest = notification.object as? ZoomRequested {
                 guard zoomRequest.id == self.id else { return }
                 if let typedContent = zoomRequest.content as? AnyView {
@@ -137,6 +141,7 @@ struct Zoomable<Content: View>: View {
             }
         }
         .onReceive(receiveNotification(.closeFullscreenGallery)) { _ in
+            guard sheets === AppSheetsModel.shared else { return }
             closeWithAnimation()
         }
     }

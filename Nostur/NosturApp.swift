@@ -93,6 +93,8 @@ struct iOSApp: App {
         }
     }
 
+    @Environment(\.scenePhase) private var appPhase
+
     var body: some Scene {
         WindowGroup {
             AppView()
@@ -101,7 +103,6 @@ struct iOSApp: App {
                 .environment(\.managedObjectContext, DataProvider.shared().container.viewContext)
                 .onAppear {
                     enableAudioPlayback()
-                    hideTitleBarOnCatalyst()
 #if DEBUG
                     // Log connection counts after a short delay to see startup state
                     DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
@@ -114,6 +115,28 @@ struct iOSApp: App {
 #endif
                 }
         }
+#if targetEnvironment(macCatalyst)
+        .onChange(of: appPhase) { phase in
+            guard accountsState.loggedInAccount != nil else { return }
+            AppView.handleNewScenePhase(phase)
+        }
+#endif
+
+#if targetEnvironment(macCatalyst)
+        if #available(macCatalyst 17.0, *) {
+            WindowGroup(for: MacColumnConfig.self) { $column in
+                AppView(windowColumn: $column)
+                    .frame(minWidth: ColumnWindow.minimumSize.width, maxWidth: .infinity,
+                           minHeight: ColumnWindow.minimumSize.height, maxHeight: .infinity)
+                    .environmentObject(themes)
+                    .environmentObject(accountsState)
+                    .environment(\.managedObjectContext, DataProvider.shared().container.viewContext)
+            }
+            .defaultSize(width: 480, height: 840)
+            .windowResizability(.contentMinSize)
+            .commandsRemoved()
+        }
+#endif
     }
 }
 
@@ -127,12 +150,6 @@ func enableAudioPlayback() {
             L.og.error("Failed to prepare audio playback: \(error.localizedDescription)")
         }
     }
-}
-
-func hideTitleBarOnCatalyst() {
-#if targetEnvironment(macCatalyst)
-    (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.titlebar?.titleVisibility = .hidden
-#endif
 }
 
 @MainActor

@@ -19,6 +19,12 @@ extension View {
 }
 
 struct WithSheets: ViewModifier {
+    @Environment(\.windowSheets) private var sheets
+
+    private func windowNotification(_ name: Notification.Name) -> some Publisher<Notification, Never> {
+        receiveNotification(name).filter { [sheets] _ in sheets === AppSheetsModel.shared }
+    }
+
     @EnvironmentObject private var la: LoggedInAccount
     @Environment(\.theme) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -70,7 +76,7 @@ struct WithSheets: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .onReceive(receiveNotification(.editingPrivateNote)) { notification in
+            .onReceive(windowNotification(.editingPrivateNote)) { notification in
                 let note = notification.object as! CloudPrivateNote
                 self.privateNote = note
             }
@@ -84,7 +90,7 @@ struct WithSheets: ViewModifier {
                 .presentationBackgroundCompat(theme.listBackground)
             }
         
-            .onReceive(receiveNotification(.newPrivateNoteOnPost)) { notification in
+            .onReceive(windowNotification(.newPrivateNoteOnPost)) { notification in
                 let id = notification.object as! String
                 post = Event.fetchEvent(id: id, context: viewContext())
             }
@@ -98,7 +104,7 @@ struct WithSheets: ViewModifier {
                 .presentationBackgroundCompat(theme.listBackground)
             }
         
-            .onReceive(receiveNotification(.newPrivateNoteOnContact)) { notification in
+            .onReceive(windowNotification(.newPrivateNoteOnContact)) { notification in
                 let pubkey = notification.object as! String
                 contact = Contact.fetchByPubkey(pubkey, context: viewContext())
             }
@@ -112,7 +118,7 @@ struct WithSheets: ViewModifier {
                 .presentationBackgroundCompat(theme.listBackground)
             }
         
-            .onReceive(receiveNotification(.reportPost), perform: { notification in
+            .onReceive(windowNotification(.reportPost), perform: { notification in
                 let post = notification.object as! NRPost
                 reportPost = ReportPost(nrPost: post)
             })
@@ -127,7 +133,7 @@ struct WithSheets: ViewModifier {
                 .nbUseNavigationStack(.never)
             })
         
-            .onReceive(receiveNotification(.showImposterDetails), perform: { notification in
+            .onReceive(windowNotification(.showImposterDetails), perform: { notification in
                 let imposterDetails = notification.object as! ImposterDetails
                 self.imposterDetails = imposterDetails
             })
@@ -141,7 +147,7 @@ struct WithSheets: ViewModifier {
                 .nbUseNavigationStack(.never)
             })
         
-            .onReceive(receiveNotification(.reportContact), perform: { notification in
+            .onReceive(windowNotification(.reportContact), perform: { notification in
                 reportContact = notification.object as! ReportContact
             })
             .sheet(item: $reportContact, content: { reportContact in
@@ -154,7 +160,7 @@ struct WithSheets: ViewModifier {
                 .nbUseNavigationStack(.never)
             })
         
-            .onReceive(receiveNotification(.requestConfirmationChangedFollows)) { notification in
+            .onReceive(windowNotification(.requestConfirmationChangedFollows)) { notification in
                 let removed = notification.object as! RemovedPubkeys
                 self.removed = removed
                 self.restoreContactSheet = true
@@ -173,7 +179,7 @@ struct WithSheets: ViewModifier {
                 .keyboardShortcut(.defaultAction)
             })
         
-            .onReceive(receiveNotification(.requestDeletePost)) { notification in
+            .onReceive(windowNotification(.requestDeletePost)) { notification in
                 let eventId = notification.object as! String
                 self.deletePost = DeletePost(eventId: eventId)
                 self.deletePostSheet = true
@@ -201,12 +207,12 @@ struct WithSheets: ViewModifier {
                 }
             })
         
-            .onReceive(receiveNotification(.createNewReply)) { notification in
+            .onReceive(windowNotification(.createNewReply)) { notification in
                 guard isFullAccount() else { showReadOnlyMessage(); return }
                 replyTo = notification.object as? ReplyTo
             }
         
-            .onReceive(receiveNotification(.createNewQuoteOrRepost)) { notification in
+            .onReceive(windowNotification(.createNewQuoteOrRepost)) { notification in
                 guard isFullAccount() else { showReadOnlyMessage(); return }
                 quoteOrRepost = notification.object as? QuoteOrRepost
             }
@@ -242,12 +248,12 @@ struct WithSheets: ViewModifier {
                 .composerNavigationStackCompat()
             }
         
-            .onReceive(receiveNotification(.showZapSheet)) { notification in
+            .onReceive(windowNotification(.showZapSheet)) { notification in
                 let paymentInfo = notification.object as! PaymentInfo
                 guard paymentInfo.zapAtag == nil else { return } // handle aTag in LiveEventDetail for now
                 self.paymentInfo = paymentInfo
             }        
-            .onReceive(receiveNotification(.createNewQuotePost)) { notification in
+            .onReceive(windowNotification(.createNewQuotePost)) { notification in
                 let quotePost = notification.object as! QuotePost
                 self.quotePost = quotePost
             }
@@ -258,7 +264,7 @@ struct WithSheets: ViewModifier {
                     .presentationBackgroundCompat(theme.listBackground)
             }
         
-            .onReceive(receiveNotification(.addRemoveToListsheet)) { notification in
+            .onReceive(windowNotification(.addRemoveToListsheet)) { notification in
                 let contact = notification.object as! NRContact
                 addRemoveContactFromList = contact
             }
@@ -274,7 +280,7 @@ struct WithSheets: ViewModifier {
             }
         
         // New highlight
-            .onReceive(receiveNotification(.newHighlight)) { notification in
+            .onReceive(windowNotification(.newHighlight)) { notification in
                 let newHighlight = notification.object as! NewHighlight
                 self.newHighlight = newHighlight
             }
@@ -292,7 +298,7 @@ struct WithSheets: ViewModifier {
             }
         
         // Zap customizer sheet
-            .onReceive(receiveNotification(.showZapCustomizerSheet)) { notification in
+            .onReceive(windowNotification(.showZapCustomizerSheet)) { notification in
                 let zapCustomizerSheetInfo = notification.object as! ZapCustomizerSheetInfo
                 guard zapCustomizerSheetInfo.zapAtag == nil else { return } // handled in LiveEventDetail for now
                 self.zapCustomizerSheetInfo = zapCustomizerSheetInfo
@@ -306,7 +312,7 @@ struct WithSheets: ViewModifier {
             }
         
         // Share post screenshot
-            .onReceive(receiveNotification(.sharePostScreenshot)) { notification in
+            .onReceive(windowNotification(.sharePostScreenshot)) { notification in
                 if #available(iOS 16.0, *) {
 
                     let nrPost = notification.object as! NRPost
@@ -369,7 +375,7 @@ struct WithSheets: ViewModifier {
             }
         
         // Share post weblink
-            .onReceive(receiveNotification(.shareWeblink)) { notification in
+            .onReceive(windowNotification(.shareWeblink)) { notification in
                 let nrPost = notification.object as! NRPost
                 
                 let relays = Array(nrPost.footerAttributes.relays).map { String($0) }

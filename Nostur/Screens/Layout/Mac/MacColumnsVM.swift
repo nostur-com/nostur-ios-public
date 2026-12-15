@@ -169,6 +169,11 @@ class MacColumnsVM: ObservableObject {
     }
 
     @MainActor
+    func loadWindowFeeds() {
+        availableFeeds = getAvailableFeeds()
+    }
+
+    @MainActor
     private func getAvailableFeeds() -> [CloudFeed] {
         let activeAccount: CloudAccount? = account()
         
@@ -214,7 +219,11 @@ struct MacListStateSerialized: Codable {
     let columns: [MacColumnConfig]
 }
 
-struct MacColumnConfig: Codable, Equatable, Identifiable {
+struct MacColumnConfig: Codable, Hashable, Identifiable {
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+
     var id: UUID = UUID()
     var type: MacColumnType = .unconfigured
     var cloudFeedId: String? {

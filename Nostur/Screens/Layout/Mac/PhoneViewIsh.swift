@@ -97,6 +97,9 @@ struct PhoneViewIsh: View {
             }
         }
         .nbUseNavigationStack(.never)
+#if targetEnvironment(macCatalyst)
+        .modifier(MainColumnBackButtonInset(isAtRoot: navPath.count == 0))
+#endif
         .onAppear {
             ScreenSpace.shared.mainTabSize = CGSize(width: availableWidth, height: ScreenSpace.shared.screenSize.height)
             guard !didCreate else { return }

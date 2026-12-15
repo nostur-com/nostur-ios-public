@@ -10,6 +10,24 @@ import Nuke
 import AVKit
 
 struct AppView: View {
+    var windowColumn: Binding<MacColumnConfig?>?
+    @StateObject private var sheets: AppSheetsModel
+
+    init(windowColumn: Binding<MacColumnConfig?>? = nil) {
+        self.windowColumn = windowColumn
+        _sheets = StateObject(wrappedValue: windowColumn == nil ? .main : AppSheetsModel())
+    }
+
+#if targetEnvironment(macCatalyst)
+    @State private var columnUsesTitlebarRow = false
+    @State private var columnTitlebarHeight: CGFloat = 0
+
+    // All windows must await the same database migration and relay startup.
+    private static let startup = Task { @MainActor in
+        migrateNotificationTimestampsIfNeeded()
+        await startNosturing()
+    }
+#endif
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var accountsState: AccountsState
     @EnvironmentObject private var themes: Themes
@@ -26,8 +44,8 @@ struct AppView: View {
             case .onboarding:
                 Onboarding()
             case .loggedIn(let loggedInAccount):
-                NosturMainView()
-                    .modifier(NostrBrowserPresentation(account: loggedInAccount))
+                NosturMainView(windowColumn: windowColumn)
+                    .modifier(NostrBrowserPresentation(session: sheets.browser, account: loggedInAccount))
                     .background {
                         PostPreparationFailureAlert()
                     }
@@ -36,6 +54,7 @@ struct AppView: View {
                     .accentColor(themes.theme.accent)
                     .environmentObject(loggedInAccount)
                     .onAppear {
+                        guard windowColumn == nil else { return }
                         ImageDecoderRegistry.shared.register(ImageDecoders.Video.init)
                         NotificationsViewModel.shared.load(loggedInAccount.pubkey)
                         if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
@@ -43,9 +62,10 @@ struct AppView: View {
                         }
                     }
                     .onChange(of: scenePhase) { newScenePhase in
-                        handleNewScenePhase(newScenePhase)
+                        if !IS_CATALYST { Self.handleNewScenePhase(newScenePhase) }
                     }
                     .onReceive(AppState.shared.minuteTimer) { _ in
+                        guard windowColumn == nil else { return }
                         NewPostNotifier.shared.runCheck()
                         WoTBackgroundRefresh.refreshOnMacIfNeeded()
                     }
@@ -59,8 +79,20 @@ struct AppView: View {
                 DatabaseProblemView()
             }
         }
+        .environment(\.windowSheets, sheets)
+#if targetEnvironment(macCatalyst)
+        // Extend the window content before Zoomable and the column measure their bounds.
+        .environment(\.columnTitlebarHeight, columnTitlebarHeight)
+        .ignoresSafeArea(.container, edges: columnUsesTitlebarRow ? .top : [])
+        .onPreferenceChange(ColumnUsesTitlebarRow.self) { columnUsesTitlebarRow = $0 }
+        .background {
+            WindowFocusReader(sheets: sheets, columnID: windowColumn?.wrappedValue?.id,
+                              usesTitlebarRow: columnUsesTitlebarRow, columnTitlebarHeight: $columnTitlebarHeight)
+                .allowsHitTesting(false)
+        }
+#endif
         .onChange(of: accountsState.loggedInAccount) { newLoggedInAccount in
-            if newLoggedInAccount == nil { NostrBrowserSession.shared.close() }
+            if newLoggedInAccount == nil { sheets.browser.close() }
             // Don't set to .loggedIn too soon, need to wait for startNosturing() to have finished or .connections will be empty (needed in MainFeedsScreen)
             guard AppState.shared.finishedTasks.contains(.didRunConnectAll) else { return }
 
@@ -75,9 +107,12 @@ struct AppView: View {
                 viewState = .databaseError; return
             }
             
+#if targetEnvironment(macCatalyst)
+            await Self.startup.value
+#else
             migrateNotificationTimestampsIfNeeded()
-
-            await startNosturing() // Need stuff to be ready before NosturMainView() appears
+            await startNosturing()
+#endif
             
             // viewState = .loggedIn makes NosturMainView() appear
             viewState = if let loggedInAccount = accountsState.loggedInAccount {
@@ -108,7 +143,7 @@ extension AppView {
         }
     }
     
-    private func handleNewScenePhase(_ newScenePhase: ScenePhase) {
+    static func handleNewScenePhase(_ newScenePhase: ScenePhase) {
         switch newScenePhase {
         case .active:
             if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {

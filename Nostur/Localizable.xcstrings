@@ -11034,7 +11034,7 @@
       }
     },
     "Bookmarks" : {
-      "comment" : "Navigation title for Bookmarks screen\nSide bar navigation button\nTab to switch to bookmarks",
+      "comment" : "Feed title\nNavigation title for Bookmarks screen\nSide bar navigation button\nTab to switch to bookmarks",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11074,29 +11074,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bladwijzers wijzigen"
-          }
-        }
-      }
-    },
-    "Booksmarks" : {
-      "comment" : "Feed title",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marcadores"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Penanda buku"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bladwijzers"
           }
         }
       }
@@ -34231,6 +34208,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Open instellingen"
+          }
+        }
+      }
+    },
+    "Open this column in new window" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir esta columna en una ventana nueva"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka kolom ini di jendela baru"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open deze kolom in een nieuw venster"
           }
         }
       }

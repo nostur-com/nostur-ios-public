@@ -57,7 +57,26 @@ extension CloudFeed {
     }
 }
 
+#if targetEnvironment(macCatalyst)
+@available(macCatalyst 17.0, *)
+private struct OpenColumnWindowButton: View {
+    @Environment(\.openWindow) private var openWindow
+    let type: MacColumnType
+    let title: String?
+    let width: CGFloat
+
+    var body: some View {
+        Button {
+            openWindow(value: ColumnWindow.newConfiguration(type: type, title: title, width: width))
+        } label: {
+            Label("Open this column in new window", systemImage: "macwindow.badge.plus")
+        }
+    }
+}
+#endif
+
 struct ColumnConfigToolbarMenu: ViewModifier {
+    @Environment(\.availableWidth) private var columnWidth
     
     @AppStorage("enable_zapped_feed") private var enableZappedFeed: Bool = true
     @AppStorage("enable_hot_feed") private var enableHotFeed: Bool = true
@@ -79,6 +98,7 @@ struct ColumnConfigToolbarMenu: ViewModifier {
     }
 
     let feeds: [CloudFeed]
+    var columnTitle: String?
     @Binding var columnType: MacColumnType
     var title: String = "Select Feed" // need title here instead of on views to build the title menu for pre iOS 16
     
@@ -141,6 +161,12 @@ struct ColumnConfigToolbarMenu: ViewModifier {
 
     @ViewBuilder
     private var menuItems: some View {
+#if targetEnvironment(macCatalyst)
+        if #available(macCatalyst 17.0, *), columnType != .unconfigured {
+            OpenColumnWindowButton(type: columnType, title: columnTitle, width: columnWidth)
+            Divider()
+        }
+#endif
         
         if enableHotFeed {
             Button("Hot", systemImage: "flame") {
@@ -263,8 +289,8 @@ struct ColumnConfigToolbarMenu: ViewModifier {
 }
 
 extension View {
-    func withColumnConfigToolbarMenu(feeds: [CloudFeed], columnType: Binding<MacColumnType>, title: String = "Select Feed") -> some View {
-        modifier(ColumnConfigToolbarMenu(feeds: feeds, columnType: columnType, title: title))
+    func withColumnConfigToolbarMenu(feeds: [CloudFeed], columnType: Binding<MacColumnType>, title: String = "Select Feed", columnTitle: String? = nil) -> some View {
+        modifier(ColumnConfigToolbarMenu(feeds: feeds, columnTitle: columnTitle, columnType: columnType, title: title))
     }
 }
 

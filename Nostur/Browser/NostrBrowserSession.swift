@@ -4,7 +4,7 @@ import SwiftUI
 /// The model is created only when the browser is first opened.
 @MainActor
 final class NostrBrowserSession: ObservableObject {
-    static let shared = NostrBrowserSession()
+    static var shared: NostrBrowserSession { AppSheetsModel.shared.browser }
 
     @Published private(set) var browser: NostrBrowserModel?
     @Published private(set) var isPresented = false
