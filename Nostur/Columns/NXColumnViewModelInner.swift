@@ -25,19 +25,24 @@ final class NXColumnUnreadState: ObservableObject {
     private var parentIDs: [String: [String]] = [:]
 #if DEBUG
     private var debugReadIDs: Set<String> = []
-    private var debugUnreadIDs: Set<String> = []
 
     func addDebugSyncedReadIDs(_ ids: Set<String>) {
         debugReadIDs.formUnion(ids)
         publish(snapshot.ids)
     }
 
-    func prepareDebugUnreadIDs(_ ids: Set<String>) {
-        debugUnreadIDs = ids
-        debugReadIDs.removeAll()
+#endif
+
+    // Show again overrides synced history only until the row is read or removed.
+    private(set) var explicitlyRevealedUnreadIDs: Set<String> = []
+
+    func revealUnreadIDs(_ ids: Set<String>) {
+        explicitlyRevealedUnreadIDs.formUnion(ids)
+#if DEBUG
+        debugReadIDs.subtract(ids)
+#endif
         publish(snapshot.ids)
     }
-#endif
 
     var unreadIds: [String: Int] {
         snapshot.ids
@@ -88,8 +93,8 @@ final class NXColumnUnreadState: ObservableObject {
     }
 
     private func publish(_ unreadIds: [String: Int]) {
+        explicitlyRevealedUnreadIDs = explicitlyRevealedUnreadIDs.filter { unreadIds[$0, default: 0] > 0 }
 #if DEBUG
-        debugUnreadIDs = debugUnreadIDs.filter { unreadIds[$0, default: 0] > 0 }
         debugReadIDs = debugReadIDs.filter { unreadIds[$0, default: 0] > 0 }
 #endif
         func isRead(_ id: String) -> Bool {
@@ -102,9 +107,9 @@ final class NXColumnUnreadState: ObservableObject {
         if !unreadIds.isEmpty {
             for (id, count) in unreadIds where count > 0 {
 #if DEBUG
-                // Prepared rows can already be in real history, including via a repost.
-                if debugUnreadIDs.contains(id), !debugReadIDs.contains(id) { continue }
+                if debugReadIDs.contains(id) { eligible[id] = 0; continue }
 #endif
+                if explicitlyRevealedUnreadIDs.contains(id) { continue }
                 if isRead(id) || repostIDs[id].map(isRead) == true {
                     eligible[id] = 0
                 } else if count > 1, let parents = parentIDs[id] {

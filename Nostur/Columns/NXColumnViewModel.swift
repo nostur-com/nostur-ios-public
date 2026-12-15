@@ -211,7 +211,7 @@ class NXColumnViewModel: ObservableObject {
     @Published var isHidingFeedForRestore = false
     /// Prepend landed while the restore cover was up; lift the cover after settle.
     var delayRestoreRevealUntilPrependSettles = false
-    private var explicitlyRevealedUnreadIDs: Set<String> = []
+    private var explicitlyRevealedUnreadIDs: Set<String> { vmInner.unreadState.explicitlyRevealedUnreadIDs }
     @Published private(set) var alreadySeenNewerCount = 0
     private var requestedAlreadySeenNewerCount = 0
     private var alreadySeenBannerGeneration = 0
@@ -554,7 +554,6 @@ class NXColumnViewModel: ObservableObject {
     func reconcileUnreadPostIDs() {
         guard case .posts(let posts) = viewState else { return }
         let validIDs = Set(posts.map(\.id)).union(pendingUnreadPostIDs)
-        explicitlyRevealedUnreadIDs = explicitlyRevealedUnreadIDs.filter { validIDs.contains($0) && vmInner.unreadIds[$0, default: 0] > 0 }
         let remaining = vmInner.unreadIds.filter { validIDs.contains($0.key) }
         guard remaining != vmInner.unreadIds else { return }
 #if DEBUG
@@ -645,7 +644,6 @@ class NXColumnViewModel: ObservableObject {
                 }
             }
             else if case .loading = viewState {
-                explicitlyRevealedUnreadIDs.removeAll()
                 isViewPaused = false
                 if !vmInner.unreadIds.isEmpty {
                     vmInner.unreadIds = [:]
@@ -2683,13 +2681,12 @@ class NXColumnViewModel: ObservableObject {
         guard let index = posts.firstIndex(where: { $0.id == anchorID }) else { return }
         let rows = posts.prefix(index)
         let ids = Set(rows.map(\.id))
-        explicitlyRevealedUnreadIDs.formUnion(ids)
         vmInner.updateUnreadIds { unread in
             for post in rows {
                 unread[post.id] = 1 + post.parentPosts.count
             }
         }
-        vmInner.unreadState.prepareDebugUnreadIDs(ids)
+        vmInner.unreadState.revealUnreadIDs(ids)
     }
 
     @MainActor
@@ -5714,12 +5711,12 @@ extension NXColumnViewModel {
                         anchoredUpdateReason: NXFeedViewport.unreadRevealCoverReason,
                         beforePublishing: { [weak self] in
                             guard let self else { return }
-                            self.explicitlyRevealedUnreadIDs.formUnion(postsToPrepend.map(\.id))
                             self.vmInner.updateUnreadIds { unreadIDs in
                                 for post in postsToPrepend where post.pendingProofPostID == nil {
                                     unreadIDs[post.id] = 1 + post.parentPosts.count
                                 }
                             }
+                            self.vmInner.unreadState.revealUnreadIDs(Set(postsToPrepend.filter { $0.pendingProofPostID == nil }.map(\.id)))
                             self.clearAlreadySeenNewerPosts(publishImmediately: true)
                         }, completion: { [weak self] in
                             completion?()

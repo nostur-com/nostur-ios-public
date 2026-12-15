@@ -72,6 +72,8 @@ final class NXAlreadySeenNewerPostsTests: XCTestCase {
             vm.vmInner.isAtTop = true
             vm.vmInner.readingPostID = posts[2].id
             vm.vmInner.unreadIds = Dictionary(uniqueKeysWithValues: posts.map { ($0.id, 0) })
+            let badge = vm.vmInner.unreadState
+            badge.replaceSyncedReadHistory(ids: [posts[0].id], prefixes: [posts[1].shortId])
             var anchored = false
             vm.vmInner.performAnchoredFeedUpdate = { reason, update in
                 XCTAssertEqual(reason, NXFeedViewport.unreadRevealCoverReason)
@@ -86,6 +88,9 @@ final class NXAlreadySeenNewerPostsTests: XCTestCase {
             XCTAssertFalse(vm.vmInner.isAtTop)
             XCTAssertNil(vm.vmInner.scrollToIndexSubject.value)
             XCTAssertTrue(anchored)
+            XCTAssertEqual(badge.unreadCount, 2)
+            XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 2, postCount: 3,
+                isUnread: { badge.isUnreadTarget(posts[$0].id) }), 1)
 
             let layout = UICollectionViewFlowLayout()
             layout.itemSize = CGSize(width: 300, height: 100)
@@ -110,11 +115,18 @@ final class NXAlreadySeenNewerPostsTests: XCTestCase {
             vm.removeUnreadPostsAlreadyMarkedRead(seen, otherColumnSeenShortIds: seen, syncedOrFeedSeenShortIds: seen)
             XCTAssertEqual(vm.vmInner.unreadCount, 2, "Old seen history must not immediately undo Show again")
             XCTAssertEqual(vm.currentNRPostsOnScreen.map(\.id), posts.map(\.id))
+            badge.replaceSyncedReadIDs(Set(posts.map(\.id)))
+            XCTAssertEqual(badge.unreadCount, 2)
             performUnreadMarkingUpdates(for: posts[1], vm: vm)
+            XCTAssertEqual(badge.unreadCount, 1)
             XCTAssertEqual(vm.vmInner.unreadIds[posts[1].id], 0)
             XCTAssertEqual(vm.vmInner.unreadIds[posts[0].id], 1)
             XCTAssertEqual(NXUnreadNavigation.previousUnreadIndex(from: 1, postCount: 3,
-                isUnread: { vm.vmInner.unreadIds[posts[$0].id, default: 0] > 0 }), 0)
+                isUnread: { badge.isUnreadTarget(posts[$0].id) }), 0)
+            performUnreadMarkingUpdates(for: posts[0], vm: vm)
+            XCTAssertEqual(badge.unreadCount, 0)
+            vm.vmInner.unreadIds[posts[0].id] = 1
+            XCTAssertFalse(badge.isUnreadTarget(posts[0].id))
         }
     }
 
