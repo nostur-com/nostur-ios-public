@@ -26687,6 +26687,29 @@
         }
       }
     },
+    "Last interacted with you" : {
+      "comment" : "Profile label next to the time of the latest interaction",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última interacción contigo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terakhir berinteraksi dengan Anda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laatste interactie met jou"
+          }
+        }
+      }
+    },
     "Last seen: %@ ago" : {
       "comment" : "Label on profile showing when last seen, example: Last seen: 10m ago",
       "localizations" : {

@@ -467,6 +467,9 @@ struct ProfileView: View {
                     showsPersonalInteractions: showsPersonalInteractions
                 )
                 if visibleSection == .withYou {
+                    LastInteractionRow(author: nrContact.pubkey, recipient: la.pubkey)
+                        .id(nrContact.pubkey + la.pubkey)
+                        .background(theme.listBackground)
                     ProfileWithYouFilter(selection: $interactionKind)
                 }
             }

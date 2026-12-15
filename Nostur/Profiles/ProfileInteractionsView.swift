@@ -6,6 +6,8 @@
 //
 
 import SwiftUI
+import NostrEssentials
+import Combine
 
 struct ProfileInteractionsView: View {
     @Environment(\.theme) private var theme
@@ -281,6 +283,121 @@ struct ProfileInteractionsView: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+    }
+}
+
+struct LastInteractionRow: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.containerID) private var containerID
+    let author: String
+    let recipient: String
+    @State private var latest: Interaction?
+
+    private struct Interaction {
+        let date: Date
+        let destination: String
+        enum Icon {
+            case symbol(String)
+            case reaction(String?, [FastTag])
+        }
+        let icon: Icon
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let latest {
+                Button {
+                    navigateTo(NotePath(id: latest.destination), context: containerID)
+                } label: {
+                    HStack(spacing: 10) {
+                        switch latest.icon {
+                        case .symbol(let name):
+                            Image(systemName: name)
+                                .foregroundStyle(theme.accent)
+                                .accessibilityHidden(true)
+                        case .reaction(let content, let tags):
+                            NIP30ReactionContentView(content: content, fastTags: tags, size: 18)
+                                .lineLimit(1)
+                                .frame(width: 22)
+                        }
+                        Text("Last interacted with you")
+                            .foregroundStyle(theme.secondary)
+                        Spacer(minLength: 0)
+                        TimelineView(.periodic(from: .now, by: 60)) { _ in
+                            Text(latest.date.formatted(.relative(presentation: .numeric)))
+                                .fontWeight(.medium)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.bold())
+                            .foregroundStyle(theme.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                Divider()
+            }
+        }
+        .task {
+            guard author != recipient, !recipient.isEmpty else { return }
+            let id = "LAST-INTERACTION-" + UUID().uuidString
+            let updates = Importer.shared.importedMessagesFromSubscriptionIds
+                .filter { $0.contains(id) }
+                .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
+                .sink { _ in refresh() }
+            defer {
+                updates.cancel()
+                ConnectionPool.shared.closeSubscription(id)
+            }
+            refresh()
+            let target = TagFilter(tag: "p", values: [recipient])
+            // Zap receipts are signed by the wallet. Uppercase P identifies the sender.
+            let filters = [
+                Filters(authors: [author], kinds: [1, 6, 7, 16, 1111, 1244], tagFilter: target, limit: 1),
+                Filters(kinds: [9735], tagFilters: [target, TagFilter(tag: "P", values: [author])], limit: 1)
+            ]
+            if let message = NostrEssentials.ClientMessage(type: .REQ, subscriptionId: id, filters: filters).json() {
+                req(message, accountPubkey: recipient)
+                try? await Task.sleep(nanoseconds: 6 * NSEC_PER_SEC)
+                if !Task.isCancelled { refresh() }
+            }
+        }
+    }
+
+    private func refresh() {
+        let context = bg()
+        context.perform { [author, recipient] in
+            let request = Event.fetchRequest()
+            request.predicate = NSPredicate(format: """
+                deletedById == nil AND groupId == nil AND (
+                    (pubkey == %@ AND ((kind IN {1,1111,1244} AND tagsSerialized CONTAINS %@)
+                        OR (kind IN {6,7,16} AND otherPubkey == %@)))
+                    OR (kind == 9735 AND fromPubkey == %@ AND otherPubkey == %@))
+                """, author, serializedP(recipient), recipient, author, recipient)
+            request.sortDescriptors = [NSSortDescriptor(key: "created_at", ascending: false)]
+            request.fetchLimit = 1
+            guard let event = try? context.fetch(request).first else { return }
+            let interaction: Interaction
+            switch event.kind {
+            case 7:
+                guard let target = event.reactionToId else { return }
+                interaction = Interaction(date: event.date, destination: target, icon: .reaction(event.content, event.fastTags))
+            case 6, 16:
+                interaction = Interaction(date: event.date, destination: event.firstQuoteId ?? event.id, icon: .symbol("arrow.2.squarepath"))
+            case 9735:
+                interaction = Interaction(date: event.date, destination: event.id, icon: .symbol("bolt.fill"))
+            default:
+                interaction = Interaction(date: event.date, destination: event.id, icon: .symbol("bubble.left.fill"))
+            }
+            Task { @MainActor in
+                latest = interaction
             }
         }
     }
