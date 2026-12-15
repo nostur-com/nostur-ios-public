@@ -3,6 +3,29 @@ import Testing
 @testable import Nostur
 
 struct IMetaContentElementTests {
+    @Test func repeatedImageURLsKeepDistinctStableGridAndGalleryPositions() {
+        let a = "https://example.com/a.jpg"
+        let b = "https://example.com/b.jpg"
+        let urls = [a, b, a, b]
+        let tags: [FastTag] = urls.map {
+            ("imeta", "url \($0)", "dim 3024x4032", nil, nil, nil, nil, nil, nil, nil)
+        }
+        let input = urls.joined(separator: "\n")
+        let builder = NRContentElementBuilder.shared
+        let (elements, _, gallery) = builder.buildElements(input: input, fastTags: tags)
+        guard case .imageGrid(let grid) = filteredForPreview(elements).0.first else {
+            Issue.record("Expected an image grid")
+            return
+        }
+        #expect(grid.map { $0.url.absoluteString } == urls)
+        #expect(Set(grid.map(\.id)).count == 4)
+        #expect(grid.map { gallery.firstIndex(of: $0) } == [0, 1, 2, 3])
+        let (_, _, rebuilt) = builder.buildElements(input: input, fastTags: tags)
+        #expect(rebuilt == gallery)
+        let (_, _, tagsOnly) = builder.buildElements(input: "", fastTags: tags)
+        #expect(tagsOnly == gallery)
+    }
+
     @Test func nip92FallbacksReachImageAndGallery() {
         let hash = "abe36d1c95c7782006b05623d133f2adea49f34fbbf71636e4a9f775b57bb0ec"
         let primary = "https://24242.io/\(hash).png"

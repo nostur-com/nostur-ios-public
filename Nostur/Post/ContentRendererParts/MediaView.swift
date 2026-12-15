@@ -163,6 +163,23 @@ struct MediaPlaceholder: View {
         return feedImageRequestTargetSize
     }
     
+    private func fullScreenGallery(imageInfo: ImageInfo? = nil, gifInfo: GifInfo? = nil) -> some View {
+        var items = galleryItems ?? [galleryItem]
+        let index = items.firstIndex(of: galleryItem) ?? 0
+        if items.indices.contains(index) {
+            // Keep the tapped occurrence's identity. Grid crops cannot seed an aspect-fit page.
+            items[index].blurhash = galleryItem.blurhash ?? blurHash
+            if let gifInfo {
+                items[index].dimensions = gifInfo.realDimensions
+                items[index].gifInfo = gifInfo
+            } else if !cropImageRequestToTarget, let imageInfo {
+                items[index].dimensions = imageInfo.realDimensions
+                items[index].imageInfo = imageInfo
+            }
+        }
+        return GalleryFullScreenSwiper(initialIndex: index, items: items)
+    }
+
     var body: some View {
         if case .webpage = vm.state {
             mediaPlaceholder
@@ -458,31 +475,7 @@ struct MediaPlaceholder: View {
                         .scaledToFit()
                         .animation(.smooth(duration: 0.5), value: vm.state)
                 } detailContent: {
-                    GalleryFullScreenSwiper(
-                        initialIndex: galleryItems?.firstIndex(where: { $0.url == galleryItem.url }) ?? 0,
-                        items: galleryItems?.map {
-                            GalleryItem(
-                                url: $0.url,
-                                pubkey: $0.pubkey,
-                                eventId: $0.eventId,
-                                dimensions: $0.url.absoluteString == galleryItem.url.absoluteString
-                                    ? (cropImageRequestToTarget ? $0.dimensions : imageInfo.realDimensions)
-                                    : nil,
-                                blurhash: $0.url.absoluteString == galleryItem.url.absoluteString ? blurHash : nil,
-                                // A grid image is an aspect-fill crop. Do not seed fullscreen with
-                                // it; load the aspect-fit request just like pages reached by swiping.
-                                imageInfo: $0.url.absoluteString == galleryItem.url.absoluteString && !cropImageRequestToTarget
-                                    ? imageInfo
-                                    : nil
-                            )
-                        } ?? [GalleryItem(
-                            url: galleryItem.url,
-                            pubkey: galleryItem.pubkey,
-                            eventId: galleryItem.eventId,
-                            dimensions: cropImageRequestToTarget ? galleryItem.dimensions : imageInfo.realDimensions,
-                            blurhash:  galleryItem.blurhash ?? blurHash,
-                            imageInfo: cropImageRequestToTarget ? nil : imageInfo)]
-                    )
+                    fullScreenGallery(imageInfo: imageInfo)
                 }
                 .onAppear {
                     // Communicate back to set container frame
@@ -497,31 +490,7 @@ struct MediaPlaceholder: View {
                         .animation(.smooth(duration: 0.5), value: vm.state)
                         .frame(width: availableWidth, height: height, alignment: .center)
                 } detailContent: {
-                    GalleryFullScreenSwiper(
-                        initialIndex: galleryItems?.firstIndex(where: { $0.url == galleryItem.url }) ?? 0,
-                        items: galleryItems?.map {
-                            GalleryItem(
-                                url: $0.url,
-                                pubkey: $0.pubkey,
-                                eventId: $0.eventId,
-                                dimensions: $0.url.absoluteString == galleryItem.url.absoluteString
-                                    ? (cropImageRequestToTarget ? $0.dimensions : imageInfo.realDimensions)
-                                    : nil,
-                                blurhash: $0.url.absoluteString == galleryItem.url.absoluteString ? blurHash : nil,
-                                // A grid image is an aspect-fill crop. Do not seed fullscreen with
-                                // it; load the aspect-fit request just like pages reached by swiping.
-                                imageInfo: $0.url.absoluteString == galleryItem.url.absoluteString && !cropImageRequestToTarget
-                                    ? imageInfo
-                                    : nil
-                            )
-                        } ?? [GalleryItem(
-                            url: galleryItem.url,
-                            pubkey: galleryItem.pubkey,
-                            eventId: galleryItem.eventId,
-                            dimensions: cropImageRequestToTarget ? galleryItem.dimensions : imageInfo.realDimensions,
-                            blurhash:  galleryItem.blurhash ?? blurHash,
-                            imageInfo: cropImageRequestToTarget ? nil : imageInfo)]
-                    )
+                    fullScreenGallery(imageInfo: imageInfo)
                 }
                 .onAppear {
                     // Communicate back to set container frame
@@ -603,25 +572,7 @@ struct MediaPlaceholder: View {
                         }
                     }
                 } detailContent: {
-                    GalleryFullScreenSwiper(
-                        initialIndex: galleryItems?.firstIndex(where: { $0.url == galleryItem.url }) ?? 0,
-                        items: galleryItems?.map {
-                            GalleryItem(
-                                url: $0.url,
-                                pubkey: $0.pubkey,
-                                eventId: $0.eventId,
-                                dimensions: $0.url.absoluteString == galleryItem.url.absoluteString ? gifInfo.realDimensions : nil,
-                                blurhash: $0.url.absoluteString == galleryItem.url.absoluteString ? blurHash : nil,
-                                gifInfo: $0.url.absoluteString == galleryItem.url.absoluteString ? gifInfo : nil
-                            )
-                        } ?? [GalleryItem(
-                            url: galleryItem.url,
-                            pubkey: galleryItem.pubkey,
-                            eventId: galleryItem.eventId,
-                            dimensions: gifInfo.realDimensions,
-                            blurhash:  galleryItem.blurhash ?? blurHash,
-                            gifInfo: gifInfo)]
-                    )
+                    fullScreenGallery(gifInfo: gifInfo)
                 }
                 .onAppear {
                     // Communicate back to set container frame
@@ -666,25 +617,7 @@ struct MediaPlaceholder: View {
                             }
                     }
                 } detailContent: {
-                    GalleryFullScreenSwiper(
-                        initialIndex: galleryItems?.firstIndex(where: { $0.url == galleryItem.url }) ?? 0,
-                        items: galleryItems?.map {
-                            GalleryItem(
-                                url: $0.url,
-                                pubkey: $0.pubkey,
-                                eventId: $0.eventId,
-                                dimensions: $0.url.absoluteString == galleryItem.url.absoluteString ? gifInfo.realDimensions : nil,
-                                blurhash: $0.url.absoluteString == galleryItem.url.absoluteString ? blurHash : nil,
-                                gifInfo: $0.url.absoluteString == galleryItem.url.absoluteString ? gifInfo : nil
-                            )
-                        } ?? [GalleryItem(
-                            url: galleryItem.url,
-                            pubkey: galleryItem.pubkey,
-                            eventId: galleryItem.eventId,
-                            dimensions: gifInfo.realDimensions,
-                            blurhash:  galleryItem.blurhash ?? blurHash,
-                            gifInfo: gifInfo)]
-                    )
+                    fullScreenGallery(gifInfo: gifInfo)
                 }
                 .onAppear {
                     // Communicate back to set container frame

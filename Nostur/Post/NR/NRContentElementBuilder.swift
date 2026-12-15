@@ -29,6 +29,13 @@ class NRContentElementBuilder {
         var result: [ContentElement] = []
         var linkPreviewUrls: [URL] = []
         var galleryItems: [GalleryItem] = []
+        var imageCounts: [String: Int] = [:]
+        func appendImage(_ image: GalleryItem) {
+            let item = image.numberedOccurrence(using: &imageCounts)
+            result.append(.image(item))
+            galleryItems.append(item)
+        }
+
         var lastMatchEnd = 0
         
         (isPreviewContext ? Self.previewRegex : Self.regex).enumerateMatches(in: input, options: [], range: range) { match, _, _ in
@@ -50,9 +57,7 @@ class NRContentElementBuilder {
                 // or query (for example, an MP4 named .gif.mp4).
                 if matchString.hasPrefix("blossom:") {
                     if BlossomURI(matchString) != nil, let url = URL(string: matchString) {
-                        let item = GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id)
-                        result.append(.image(item))
-                        galleryItems.append(item)
+                        appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id))
                     } else {
                         result.append(.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text: matchString, primaryColor: primaryColor)))
                     }
@@ -60,9 +65,7 @@ class NRContentElementBuilder {
                 else if Self.imageFileExtensions.contains(pathExtension) {
                     if let url = URL(string: matchString) {
                         let iMeta: iMetaInfo? = findImeta(fastTags, url: matchString)
-                        let galleryItem = GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? [])
-                        result.append(ContentElement.image(galleryItem))
-                        galleryItems.append(galleryItem)
+                        appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? []))
                     }
                     else {
                         result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:matchString, primaryColor: primaryColor)))
@@ -81,9 +84,7 @@ class NRContentElementBuilder {
                     if let url = URL(string: matchString) {
                         let iMeta = findImeta(fastTags, url: matchString)
                         if iMeta?.mimeType?.hasPrefix("image/") == true {
-                            let galleryItem = GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? [])
-                            result.append(ContentElement.image(galleryItem))
-                            galleryItems.append(galleryItem)
+                            appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? []))
                         }
                         else if iMeta?.mimeType?.hasPrefix("video/") == true {
                             result.append(ContentElement.video(MediaContent(url: url, dimensions: iMeta?.size, blurHash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile)))
@@ -195,6 +196,7 @@ class NRContentElementBuilder {
         if galleryItems.isEmpty {
             galleryItems = fastTags
                 .compactMap { galleryItemFromIMetaFastTag($0, pubkey: event?.pubkey, eventId: event?.id) }
+                .map { $0.numberedOccurrence(using: &imageCounts) }
         }
         
         return (result, linkPreviewUrls, galleryItems)

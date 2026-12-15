@@ -472,7 +472,18 @@ struct GalleryItem: Identifiable, Equatable, Hashable {
     }
     
     /// Stable identity from content (event + URL). Random UUIDs caused SwiftUI to reuse wrong cells.
-    let id: String
+    private(set) var id: String
+
+    func numberedOccurrence(using counts: inout [String: Int]) -> GalleryItem {
+        let occurrence = counts[id, default: 0]
+        counts[id] = occurrence + 1
+        guard occurrence > 0 else { return self }
+
+        var copy = self
+        copy.id = "\(occurrence)|\(id)"
+        return copy
+    }
+
     let pubkey: String? // for blocklist filtering
     let url: URL
 
