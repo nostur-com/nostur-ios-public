@@ -100,7 +100,10 @@ class HotViewModel: ObservableObject {
         self.state = .timeout
     }
     
-    public init() {
+    let day: Range<Int>?
+
+    public init(day: Range<Int>? = nil) {
+        self.day = day
         self.state = .initializing
         self.posts = [PostID: RecommendedBy<Pubkey>]()
         self.backlog = Backlog(timeout: 5.0, auto: true, backlogDebugName: "HotViewModel")
@@ -157,9 +160,14 @@ class HotViewModel: ObservableObject {
             }
         }
         
+        if day != nil && follows.isEmpty {
+            onComplete?()
+            return
+        }
+
         let reqTask = ReqTask(
             debounceTime: 0.5,
-            subscriptionId: "HOT",
+            subscriptionId: day == nil ? "HOT" : "DAY-" + UUID().uuidString,
             reqCommand: { [weak self] taskId in
                 guard let self else { return }
                 let follows = self.follows.count <= 2000 ? self.follows : Set(self.follows.shuffled().prefix(2000))
@@ -170,7 +178,8 @@ class HotViewModel: ObservableObject {
                                             Filters(
                                                 authors: follows,
                                                 kinds: Set([6,16,7]),
-                                                since: self.agoFetchTimestamp,
+                                                since: self.day?.lowerBound ?? self.agoFetchTimestamp,
+                                                until: self.day.map { $0.upperBound - 1 },
                                                 limit: 9999
                                             )
                                            ]
@@ -203,13 +212,21 @@ class HotViewModel: ObservableObject {
         reqTask.fetch()
     }
     
+    static func dayPredicate(_ day: Range<Int>) -> NSPredicate {
+        NSPredicate(format: "created_at >= %lld AND created_at < %lld", Int64(day.lowerBound), Int64(day.upperBound))
+    }
+
     // STEP 2: FETCH RECEIVED LIKES/REPOSTS FROM DB, SORT MOST LIKED/REPOSTED POSTS (WE ONLY HAVE IDs HERE)
     private func fetchLikesAndRepostsFromDB(_ onComplete: (() -> ())? = nil) {
         Task { @MainActor in
             speedTest?.loadingBarViewState = .earlyLoad
         }
         let fr = Event.fetchRequest()
-        fr.predicate = NSPredicate(format: "created_at > %i AND kind IN {6,16,7} AND pubkey IN %@ AND groupId == nil", agoTimestamp, follows)
+        let timePredicate = day.map(Self.dayPredicate) ?? NSPredicate(format: "created_at > %i", agoTimestamp)
+        fr.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            timePredicate,
+            NSPredicate(format: "kind IN {6,16,7} AND pubkey IN %@ AND groupId == nil", follows)
+        ])
         bg().perform { [weak self] in
             guard let self else { return }
             guard let likesOrReposts = try? bg().fetch(fr) else {
@@ -264,10 +281,12 @@ class HotViewModel: ObservableObject {
         // Skip ids we already have, so we can fit more into the default 500 limit
         let posts = self.posts
         bg().perform { [weak self] in
-            let onlyNewIds = posts.keys
+            guard let self else { return }
+            let day = self.day
+            let onlyNewIds = Set(posts.keys
                 .filter { postId in
                     Importer.shared.existingIds[postId] == nil
-                }
+                })
             
             let sortedByLikesAndReposts = posts
                 .filter({ el in
@@ -301,7 +320,7 @@ class HotViewModel: ObservableObject {
 #endif
             let reqTask = ReqTask(
                 debounceTime: 0.5,
-                subscriptionId: "HOT-POSTS",
+                subscriptionId: day == nil ? "HOT-POSTS" : "DAY-POSTS-" + UUID().uuidString,
                 reqCommand: { taskId in
 #if DEBUG
                         L.og.debug("Hot feed: ids: \(ids)")
@@ -312,6 +331,8 @@ class HotViewModel: ObservableObject {
                                                filters: [
                                                 Filters(
                                                     ids: ids,
+                                                    since: day?.lowerBound,
+                                                    until: day.map { $0.upperBound - 1 },
                                                     limit: 9999
                                                 )
                                                ]
@@ -336,7 +357,7 @@ class HotViewModel: ObservableObject {
                     self?.backlog.clear()
                 })
 
-            self?.backlog.add(reqTask)
+            self.backlog.add(reqTask)
             reqTask.fetch()
            
         }
@@ -357,7 +378,7 @@ class HotViewModel: ObservableObject {
             guard let self else { return }
             let sortedByLikesAndReposts = self.posts
                 .sorted(by: { $0.value.count > $1.value.count })
-                .prefix(Self.POSTS_LIMIT)
+                .prefix(self.day == nil ? Self.POSTS_LIMIT : Self.REQ_IDS_LIMIT)
             
             var nrPosts:[NRPost] = []
             for (postId, likesAndReposts) in sortedByLikesAndReposts {
@@ -366,11 +387,16 @@ class HotViewModel: ObservableObject {
                     L.og.debug("🔝🔝 id:\(postId): \(likesAndReposts.count) -[LOG]-")
                 }
 #endif
+                if nrPosts.count == Self.POSTS_LIMIT { break }
                 if let event = Event.fetchEvent(id: postId, context: bg()) {
                     guard Self.HOT_KINDS.contains(event.kind) else { continue } // not DMs or other weird stuff
                     guard !blockedPubkeys.contains(event.pubkey) else { continue } // no blocked accounts
                     guard event.replyToId == nil && event.replyToRootId == nil else { continue } // no replies
-                    guard event.created_at > self.agoTimestamp else { continue } // post itself should be within timeframe also
+                    if let day = self.day {
+                        guard day.contains(Int(event.created_at)) else { continue }
+                    } else {
+                        guard event.created_at > self.agoTimestamp else { continue }
+                    }
                     guard !event.isMutedByWords else { continue }
                     
                     // withReplies for miniPFPs

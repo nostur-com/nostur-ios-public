@@ -32,6 +32,8 @@ struct MacColumn: View {
             return vm.availableFeeds.first(where: { $0.id?.uuidString == cloudFeedId })?.feedTitle() ?? "(Untitled)"
         case .hot:
             return String(localized: "Hot", comment: "Feed title")
+        case .thisDay:
+            return String(localized: "This day on nostr")
         case .zapped:
             return String(localized: "Zapped", comment: "Feed title")
         case .emoji:
@@ -103,6 +105,9 @@ struct MacColumn: View {
                     
                 case .hot:
                     HotColumn()
+
+                case .thisDay(let selection):
+                    ThisDayColumn(selection: selection) { columnType = .thisDay($0) }
                     
                 case .zapped:
                     ZappedColumn()

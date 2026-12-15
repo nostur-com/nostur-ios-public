@@ -5241,6 +5241,28 @@
         }
       }
     },
+    "1 year ago today" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoy hace un año"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setahun yang lalu"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vandaag een jaar geleden"
+          }
+        }
+      }
+    },
     "1) Send screenshot of this error and wait for an update with fix" : {
       "localizations" : {
         "es" : {
@@ -12420,6 +12442,28 @@
         }
       }
     },
+    "Choose a date" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una fecha"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih tanggal"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies een datum"
+          }
+        }
+      }
+    },
     "Choose a photo" : {
       "localizations" : {
         "es" : {
@@ -12614,6 +12658,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kies in de app voor inloggen met een browserextensie om je account te gebruiken. Sommige functies vragen om handtekeningen die deze browser nog niet ondersteunt."
+          }
+        }
+      }
+    },
+    "Choose another date" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir otra fecha"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih tanggal lain"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies een andere datum"
           }
         }
       }
@@ -17282,6 +17348,28 @@
         }
       }
     },
+    "Custom date" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra fecha"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih tanggal"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zelf kiezen"
+          }
+        }
+      }
+    },
     "Custom Feed" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17551,6 +17639,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Database status"
+          }
+        }
+      }
+    },
+    "Date" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fecha"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanggal"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datum"
           }
         }
       }
@@ -31354,6 +31464,28 @@
         }
       }
     },
+    "Next day" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Día siguiente"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hari berikutnya"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volgende dag"
+          }
+        }
+      }
+    },
     "Niks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31728,6 +31860,28 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Geen betalingen gevonden."
+          }
+        }
+      }
+    },
+    "No posts found for this day" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron publicaciones para este día"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada postingan untuk hari ini"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen berichten gevonden voor deze dag"
           }
         }
       }
@@ -37168,6 +37322,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voorbeeld"
+          }
+        }
+      }
+    },
+    "Previous day" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Día anterior"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hari sebelumnya"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorige dag"
           }
         }
       }
@@ -51426,6 +51602,28 @@
         }
       }
     },
+    "This day on nostr" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este día en nostr"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hari ini di nostr"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze dag op nostr"
+          }
+        }
+      }
+    },
     "This event link is invalid." : {
       "comment" : "Error shown when a pasted nevent identifier cannot be parsed",
       "localizations" : {
@@ -54070,6 +54268,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bestaande medaille bijwerken?"
+          }
+        }
+      }
+    },
+    "Updates every day at midnight." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se actualiza cada día a medianoche."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diperbarui setiap tengah malam."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wordt elke nacht om middernacht bijgewerkt."
           }
         }
       }

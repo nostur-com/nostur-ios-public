@@ -237,6 +237,7 @@ enum MacColumnType: Codable, Equatable {
     case cloudFeed(String)
     
     case hot
+    case thisDay(ThisDaySelection)
     case zapped
     case emoji
     case articles // reads
@@ -266,6 +267,8 @@ enum MacColumnType: Codable, Equatable {
             return "cloudFeed(\(id))"
         case .hot:
             return "hot"
+        case .thisDay:
+            return "This day on nostr"
         case .zapped:
             return "zapped"
         case .emoji:

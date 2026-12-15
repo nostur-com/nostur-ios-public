@@ -10,6 +10,7 @@ import NavigationBackport
 
 struct Hot: View {
     @Environment(\.theme) private var theme
+    var chooseDate: (() -> Void)? = nil
     @ObservedObject var settings: SettingsStore = .shared
     @EnvironmentObject var hotVM: HotViewModel
     @StateObject private var speedTest = NXSpeedTest()
@@ -40,11 +41,13 @@ struct Hot: View {
                 ZStack(alignment: .center) {
                     theme.listBackground
                         .overlay(alignment: .bottom) {
-                            Text("Checking what your follows reposted or reacted to...")
-                                .pulseEffect()
-                                .multilineTextAlignment(.center)
-                                .padding(15)
-                                .padding(.bottom, 75)
+                            if hotVM.day == nil {
+                                Text("Checking what your follows reposted or reacted to...")
+                                    .pulseEffect()
+                                    .multilineTextAlignment(.center)
+                                    .padding(15)
+                                    .padding(.bottom, 75)
+                            }
                         }
                     FetchingAnimationView()
                 }
@@ -79,35 +82,54 @@ struct Hot: View {
                     }
                 }
                 .onReceive(receiveNotification(.shouldScrollToTop)) { _ in
-                    guard selectedTab == "Main" && selectedSubTab == "Hot" else { return }
+                    guard hotVM.day == nil, selectedTab == "Main" && selectedSubTab == "Hot" else { return }
                     self.scrollTo(index: 0)
                 }
                 .onReceive(receiveNotification(.shouldScrollToFirstUnread)) { _ in
-                    guard selectedTab == "Main" && selectedSubTab == "Hot" else { return }
+                    guard hotVM.day == nil, selectedTab == "Main" && selectedSubTab == "Hot" else { return }
                     self.scrollTo(index: 0)
-                }
-                .onReceive(receiveNotification(.activeAccountChanged)) { _ in
-                    hotVM.reload()
                 }
                 .padding(0)
             case .timeout:
-                VStack {
-                    Text("Time-out while loading hot feed")
-                    Button("Try again") { hotVM.reload() }
+                if let chooseDate {
+                    VStack(spacing: 12) {
+                        Image(systemName: "calendar").font(.largeTitle).foregroundStyle(theme.accent)
+                        Text("No posts found for this day").font(.headline)
+                        Button("Choose another date", action: chooseDate)
+                            .buttonStyle(.bordered)
+                    }
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .centered()
+                } else {
+                    VStack {
+                        Text("Time-out while loading hot feed")
+                        Button("Try again") { hotVM.reload() }
+                    }
+                    .centered()
                 }
-                .centered()
             }
         }
         .background(theme.listBackground)
         .overlay(alignment: .top) {
             LoadingBar(loadingBarViewState: $speedTest.loadingBarViewState)
         }
+        .onReceive(receiveNotification(.activeAccountChanged)) { _ in
+            if hotVM.day != nil || hotVM.state == .ready { hotVM.reload() }
+        }
+        .task {
+            guard hotVM.day != nil else { return }
+            // Let rapid previous/next taps settle before requesting a day from relays.
+            do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
+            hotVM.load(speedTest: speedTest)
+        }
         .onAppear {
+            guard hotVM.day == nil else { return }
             guard IS_DESKTOP_COLUMNS() || (selectedTab == "Main" && selectedSubTab == "Hot") else { return }
             hotVM.load(speedTest: speedTest)
         }
         .onReceive(receiveNotification(.scenePhaseActive)) { _ in
-            guard !IS_CATALYST else { return }
+            guard hotVM.day == nil, !IS_CATALYST else { return }
             guard selectedTab == "Main" && selectedSubTab == "Hot" else { return }
             guard hotVM.shouldReload else { return }
             hotVM.state = .loading
@@ -116,10 +138,11 @@ struct Hot: View {
             }
         }
         .onChange(of: selectedSubTab) { newValue in
-            guard !IS_DESKTOP_COLUMNS() && newValue == "Hot" else { return }
+            guard hotVM.day == nil, !IS_DESKTOP_COLUMNS() && newValue == "Hot" else { return }
             hotVM.load(speedTest: speedTest) // didLoad is checked in .load() so no need here
         }
         .onReceive(receiveNotification(.showFeedToggles)) { _ in
+            guard hotVM.day == nil else { return }
             showSettings = true
         }
         .sheet(isPresented: $showSettings) {

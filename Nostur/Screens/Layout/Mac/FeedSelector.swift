@@ -117,6 +117,10 @@ struct ColumnConfigToolbarMenu: ViewModifier {
             }
         }
 
+        Button("This day on nostr", systemImage: "calendar") {
+            columnType = .thisDay(.yearAgo)
+        }
+
         if enableEmojiFeed {
             Button { columnType = .emoji } label: {
                 Label {

@@ -1,0 +1,37 @@
+import Foundation
+import Testing
+@testable import Nostur
+
+struct ThisDayColumnTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 3600)!
+        return calendar
+    }
+
+    @Test func exactLocalDay() {
+        let day = ThisDaySelection.custom(year: 2025, month: 1, day: 1).window(calendar: calendar)
+        #expect(day == 1735686000..<1735772400)
+        let predicate = HotViewModel.dayPredicate(day)
+        for timestamp in [day.lowerBound - 1, day.lowerBound, day.upperBound - 1, day.upperBound] {
+            #expect(predicate.evaluate(with: ["created_at": timestamp]) == day.contains(timestamp))
+        }
+    }
+
+    @Test func relativeDateRollsOverAndHandlesLeapDay() throws {
+        let leap = try #require(calendar.date(from: DateComponents(year: 2024, month: 2, day: 29, hour: 12)))
+        let next = leap.addingTimeInterval(86400)
+        let relative = ThisDaySelection.yearAgo
+        #expect(relative.window(now: leap, calendar: calendar) == ThisDaySelection.custom(year: 2023, month: 2, day: 28).window(calendar: calendar))
+        #expect(relative.window(now: next, calendar: calendar) == ThisDaySelection.custom(year: 2023, month: 3, day: 1).window(calendar: calendar))
+        let fixed = ThisDaySelection.fixed(leap, calendar: calendar)
+        #expect(fixed.window(now: leap, calendar: calendar) == fixed.window(now: next, calendar: calendar))
+    }
+
+    @Test func savedColumnsKeepIndependentDates() throws {
+        let columns = [MacColumnConfig(type: .hot), MacColumnConfig(type: .thisDay(.yearAgo)),
+                       MacColumnConfig(type: .thisDay(.custom(year: 2023, month: 5, day: 10)))]
+        let data = try JSONEncoder().encode(MacListStateSerialized(columns: columns))
+        #expect(try JSONDecoder().decode(MacListStateSerialized.self, from: data).columns == columns)
+    }
+}
