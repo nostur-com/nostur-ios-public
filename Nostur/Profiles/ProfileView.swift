@@ -166,7 +166,7 @@ struct ProfileView: View {
                     }
                     .frame(height: 30)
                     
-                    FollowedBy(pubkey: nrContact.pubkey, showHeaderText: false)
+                    FollowedBy(pubkey: nrContact.pubkey, showHeaderText: false, profileFollows: la.account.followingPubkeys)
                 }
                 .padding([.top, .leading, .trailing], 10.0)
             }

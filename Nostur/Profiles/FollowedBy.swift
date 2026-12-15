@@ -6,6 +6,9 @@
 //
 
 import SwiftUI
+import Combine
+import CoreData
+import NostrEssentials
 
 let FOLLOWED_BY_MIN_HEIGHT = 24.0
 
@@ -18,6 +21,8 @@ struct FollowedBy: View {
     public var showZero: Bool = false
     public var showHeaderText: Bool = true
     
+    var profileFollows: Set<Pubkey>? = nil
+
     @State private var commonFollowerPFPs: [(Pubkey, URL)] = []
     
     private var textAlignment: Alignment {
@@ -52,30 +57,28 @@ struct FollowedBy: View {
                     }
                 }
                 HStack(spacing: 2) {
-                    ForEach(firstRow.indices, id:\.self) { index in
-                        MiniPFP(pictureUrl: commonFollowerPFPs[index].1)
+                    ForEach(firstRow, id: \.0) { follower in
+                        MiniPFP(pictureUrl: follower.1)
                             .highPriorityGesture( // Unsure why first/left mini pfps are sometimes untappable with normal onTap
                                 TapGesture()
                                     .onEnded { _ in
-                                        navigateTo(ContactPath(key: commonFollowerPFPs[index].0), context: containerID)
+                                        navigateTo(ContactPath(key: follower.0), context: containerID)
                                     }
                             )
-                            .id(index)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: textAlignment)
                 
                 if !minimal {
                     HStack(spacing: 2) {
-                        ForEach(secondRow.indices, id:\.self) { index in
-                            MiniPFP(pictureUrl: commonFollowerPFPs[index].1)
+                        ForEach(secondRow, id: \.0) { follower in
+                            MiniPFP(pictureUrl: follower.1)
                                 .highPriorityGesture( // Unsure why first/left mini pfps are sometimes untappable with normal onTap
                                     TapGesture()
                                         .onEnded { _ in
-                                            navigateTo(ContactPath(key: commonFollowerPFPs[index].0), context: containerID)
+                                            navigateTo(ContactPath(key: follower.0), context: containerID)
                                         }
                                 )
-                                .id(index)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: textAlignment)
@@ -96,25 +99,32 @@ struct FollowedBy: View {
         }
         .frame(minHeight: FOLLOWED_BY_MIN_HEIGHT)
         .frame(maxWidth: .infinity)
-        .task {
-            guard let pubkey, let followingCache = AccountsState.shared.loggedInAccount?.followingCache else { return }
-            
-            bg().perform {
-                let commonFollowerPubkeys = Set(commonFollowers(for: pubkey))
-                let commonFollowerPFPs = commonFollowerPubkeys.compactMap({ pubkey in
-                    if let url = followingCache[pubkey]?.pfpURL {
-                        return (pubkey, url)
-                    }
-                    return nil
-                })
-               
-                DispatchQueue.main.async {
-                    withAnimation {
-                        self.commonFollowerPFPs = commonFollowerPFPs
-                    }
+        .task(id: FollowedByQuery(target: pubkey, profileFollows: profileFollows)) {
+            commonFollowerPFPs = []
+            guard let pubkey,
+                  let follows = profileFollows ?? AccountsState.shared.loggedInAccount?.account.followingPubkeys,
+                  !follows.isEmpty else { return }
+
+            let query = FollowedByQuery(target: pubkey, profileFollows: profileFollows)
+            let context = bg()
+            let updates = query.updates(in: context)
+            let subscriptionId = "FollowedBy-" + UUID().uuidString
+            var requested = false
+            defer {
+                if requested { ConnectionPool.shared.closeSubscription(subscriptionId) }
+            }
+            for await _ in updates {
+                let pictures = await context.perform {
+                    FollowedByQuery.pictures(for: pubkey, follows: follows, in: context)
+                }
+                guard !Task.isCancelled else { return }
+                withAnimation { commonFollowerPFPs = pictures }
+                if !requested, profileFollows != nil, pictures.count < 30 {
+                    requested = true
+                    nxReq(Filters(authors: follows, kinds: [3], tagFilter: TagFilter(tag: "p", values: [pubkey]), limit: 30),
+                          subscriptionId: subscriptionId)
                 }
             }
-            
         }
     }
 }
@@ -162,16 +172,55 @@ struct LazyFollowedBy: View {
     }
 }
 
-func commonFollowers(for pubkey: Pubkey) -> [Pubkey] {
-    guard let account = account() else { return [] }
-    let fr = Event.fetchRequest()
-    fr.predicate = NSPredicate(format: "kind == 3 AND pubkey IN %@", account.followingPubkeys)
-    guard let followingContactLists = try? context().fetch(fr) else { return [] }
-    return followingContactLists
-        .filter ({
-            return $0.fastPs.contains(where: { pTuple in
-                pTuple.1 == pubkey
-            })
+struct FollowedByQuery: Equatable {
+    let target: Pubkey?
+    // Only the profile opts into live updates and relay reads. Never send private follows.
+    let profileFollows: Set<Pubkey>?
+
+    func updates(in context: NSManagedObjectContext) -> AsyncStream<Void> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            guard let profileFollows else {
+                continuation.yield(())
+                continuation.finish()
+                return
+            }
+            // Inspect changes synchronously on the posting context. Only a refresh signal leaves it.
+            let observer = NotificationCenter.default.publisher(for: .NSManagedObjectContextObjectsDidChange, object: context)
+                .filter { notification in
+                    [NSInsertedObjectsKey, NSUpdatedObjectsKey].contains { key in
+                        guard let objects = notification.userInfo?[key] as? Set<NSManagedObject> else { return false }
+                        return objects.contains { object in
+                            if let event = object as? Event {
+                                return event.kind == 3 && profileFollows.contains(event.pubkey)
+                            }
+                            if let contact = object as? Contact {
+                                return profileFollows.contains(contact.pubkey) && contact.changedValuesForCurrentEvent().keys.contains("picture")
+                            }
+                            return false
+                        }
+                    }
+                }
+                .map { _ in () }
+                .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+                .sink { continuation.yield(()) }
+            continuation.yield(())
+            continuation.onTermination = { _ in observer.cancel() }
+        }
+    }
+
+    static func pictures(for target: Pubkey, follows: Set<Pubkey>, in context: NSManagedObjectContext) -> [(Pubkey, URL)] {
+        let request = Event.fetchRequest()
+        request.predicate = NSPredicate(format: "kind == 3 AND pubkey IN %@ AND deletedById == nil AND tagsSerialized CONTAINS %@", follows, serializedP(target))
+        let authors = Set(((try? context.fetch(request)) ?? []).compactMap { event in
+            event.fastPs.contains { $0.1 == target } ? event.pubkey : nil
         })
-        .compactMap({ $0.pubkey })
+        guard !authors.isEmpty else { return [] }
+        return Contact.fetchByPubkeys(authors, context: context)
+            .compactMap { contact -> (Pubkey, URL)? in
+                guard let url = contact.pictureUrl, url.scheme != "http" else { return nil }
+                return (contact.pubkey, url)
+            }
+            .uniqued(on: { $0.0 })
+            .sorted { $0.0 < $1.0 }
+    }
 }
