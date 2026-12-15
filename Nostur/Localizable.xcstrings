@@ -23456,6 +23456,29 @@
         }
       }
     },
+    "From %@" : {
+      "comment" : "Opening line of a quote post, followed by a calendar date",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Del %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dari %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Van %@"
+          }
+        }
+      }
+    },
     "Funny" : {
       "comment" : "Feed title\nTab title for the Funny feed",
       "localizations" : {
@@ -33719,6 +33742,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Een of meer relays konden niet afronden. Probeer de onvolledige bronnen opnieuw om meer geschiedenis op te halen."
+          }
+        }
+      }
+    },
+    "One year ago today" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoy hace un año"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setahun yang lalu"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vandaag een jaar geleden"
           }
         }
       }

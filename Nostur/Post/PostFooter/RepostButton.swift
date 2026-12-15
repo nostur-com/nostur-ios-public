@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct RepostButton: View {
+    @Environment(\.thisDayQuoteID) private var thisDayQuoteID
     private let nrPost: NRPost
     @ObservedObject private var footerAttributes: FooterAttributes
     private var isFirst: Bool
@@ -37,18 +38,13 @@ struct RepostButton: View {
             .padding(.vertical, 5)
             .contentShape(Rectangle())
             .onTapGesture {
-                guard !nrPost.isPrivate else { return }
-                if isItem {
-                    sendNotification(.createNewQuotePost, QuotePost(nrPost: nrPost))
-                }
-                else {
-                    sendNotification(.createNewQuoteOrRepost, QuoteOrRepost(nrPost: nrPost))
-                }
+                showRepostOptions(nrPost, quoteOnly: isItem, thisDayQuoteID: thisDayQuoteID)
             }
     }
 }
 
 struct VideoRepostButton: View {
+    @Environment(\.thisDayQuoteID) private var thisDayQuoteID
     private let nrPost: NRPost
     @ObservedObject private var footerAttributes: FooterAttributes
     private var isFirst: Bool
@@ -78,13 +74,17 @@ struct VideoRepostButton: View {
         .contentShape(Rectangle())
         .opacity(nrPost.isPrivate ? 0.3 : 1.0)
         .onTapGesture {
-            guard !nrPost.isPrivate else { return }
-            if isItem {
-                sendNotification(.createNewQuotePost, QuotePost(nrPost: nrPost))
-            }
-            else {
-                sendNotification(.createNewQuoteOrRepost, QuoteOrRepost(nrPost: nrPost))
-            }
+            showRepostOptions(nrPost, quoteOnly: isItem, thisDayQuoteID: thisDayQuoteID)
         }
+    }
+}
+
+private func showRepostOptions(_ post: NRPost, quoteOnly: Bool, thisDayQuoteID: String?) {
+    guard !post.isPrivate else { return }
+    let opening = ThisDaySelection.quoteOpening(for: post.createdAt, postID: post.id, rowID: thisDayQuoteID)
+    if quoteOnly {
+        sendNotification(.createNewQuotePost, QuotePost(nrPost: post, initialText: opening))
+    } else {
+        sendNotification(.createNewQuoteOrRepost, QuoteOrRepost(nrPost: post, initialText: opening))
     }
 }

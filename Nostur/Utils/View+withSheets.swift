@@ -439,11 +439,13 @@ struct ReplyTo: Identifiable, Hashable {
 struct QuoteOrRepost: Identifiable {
     let id = UUID()
     let nrPost: NRPost
+    var initialText: String? = nil
 }
 
 struct QuotePost: Identifiable {
     let id = UUID()
     let nrPost: NRPost
+    var initialText: String? = nil
 }
 
 import LinkPresentation

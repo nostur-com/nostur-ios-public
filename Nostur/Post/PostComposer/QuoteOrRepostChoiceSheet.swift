@@ -199,7 +199,7 @@ struct QuoteOrRepostChoiceSheet: View {
     }
     
     private func quoteThisPost() {
-        quotePost = QuotePost(nrPost: quoteOrRepost.nrPost)
+        quotePost = QuotePost(nrPost: quoteOrRepost.nrPost, initialText: quoteOrRepost.initialText)
     }
 }
 

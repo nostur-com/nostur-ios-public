@@ -712,7 +712,7 @@ struct ComposePost: View {
                 }
             }
             else if let quotePost {
-                vm.loadQuotingEvent()
+                vm.loadQuotingEvent(initialText: quotePost.initialText)
                 self.quotingNRPost = quotePost.nrPost
             }
             else {

@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var thisDayQuoteID: String? = nil
+}
+
 // Save the calendar date independently of the time zone where it was picked.
 enum ThisDaySelection: Codable, Equatable {
     case yearAgo
@@ -10,6 +14,16 @@ enum ThisDaySelection: Codable, Equatable {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         return calendar
+    }
+
+    static func quoteOpening(for date: Date, postID: String, rowID: String?,
+                             now: Date = .now, calendar: Calendar = calendar) -> String? {
+        guard rowID == postID else { return nil }
+        if calendar.isDate(date, inSameDayAs: Self.yearAgo.date(now: now, calendar: calendar)) {
+            return String(localized: "One year ago today") + " #ThisDayOnNostr"
+        }
+        let formatted = date.formatted(date: .long, time: .omitted)
+        return String(localized: "From \(formatted)", comment: "Opening line of a quote post, followed by a calendar date")
     }
 
     static func fixed(_ date: Date, calendar: Calendar = calendar) -> Self {

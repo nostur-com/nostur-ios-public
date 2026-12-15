@@ -2308,7 +2308,11 @@ public final class NewPostModel: ObservableObject {
         return String(pubkey.prefix(12))
     }
     
-    func loadQuotingEvent() {
+    func loadQuotingEvent(initialText: String? = nil) {
+        // Keep untouched suggestions out of the shared draft until the user edits them.
+        if let initialText, typingTextModel.document == ComposerDraft(), typingTextModel.poll == nil {
+            typingTextModel.loadDocument(ComposerDraft(text: initialText + "\n\n"))
+        }
         anonMode = false
         typingTextModel.clearAnonState()
         var newQuoteRepost = NEvent(content: typingTextModel.text)

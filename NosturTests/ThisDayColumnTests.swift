@@ -42,4 +42,33 @@ struct ThisDayColumnTests {
         let data = try JSONEncoder().encode(MacListStateSerialized(columns: columns))
         #expect(try JSONDecoder().decode(MacListStateSerialized.self, from: data).columns == columns)
     }
+
+    @Test func quoteOpeningOnlyAppliesToTheFeaturedPost() throws {
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 5, day: 1, hour: 12)))
+        let anniversary = ThisDaySelection.yearAgo.date(now: now, calendar: calendar)
+        func opening(_ date: Date, row: String?) -> String? {
+            ThisDaySelection.quoteOpening(for: date, postID: "post", rowID: row, now: now, calendar: calendar)
+        }
+        #expect(opening(anniversary, row: nil) == nil)
+        #expect(opening(anniversary, row: "other") == nil)
+        #expect(opening(anniversary, row: "post") == String(localized: "One year ago today") + " #ThisDayOnNostr")
+        let yesterday = ThisDaySelection.yesterday.date(now: now, calendar: calendar)
+        #expect(opening(yesterday, row: "post")?.contains("#") == false)
+        let custom = anniversary.addingTimeInterval(-86400)
+        #expect(opening(custom, row: "post")?.contains(custom.formatted(date: .long, time: .omitted)) == true)
+    }
+
+    @MainActor
+    @Test func openingDoesNotReplaceOrPersistOverAnExistingDraft() {
+        let original = Drafts.shared.activeDocument
+        let vm = NewPostModel()
+        vm.typingTextModel.loadDocument(ComposerDraft())
+        vm.loadQuotingEvent(initialText: "Opening")
+        #expect(vm.typingTextModel.text == "Opening\n\n")
+        vm.flushDraft()
+        #expect(Drafts.shared.activeDocument == original)
+        vm.typingTextModel.loadDocument(ComposerDraft(text: "Already writing"))
+        vm.loadQuotingEvent(initialText: "Opening")
+        #expect(vm.typingTextModel.text == "Already writing")
+    }
 }
