@@ -3,6 +3,23 @@ import SwiftUI
 @testable import Nostur
 
 final class MediaFrameLayoutTests: XCTestCase {
+    func testArticleBodyReservesBothMarginsBeforeSizingEmbeddedPosts() {
+        XCTAssertEqual(ArticleDetailLayout.bodyWidth(for: 440), 400)
+        XCTAssertEqual(ArticleDetailLayout.bodyWidth(for: 360), 320)
+        XCTAssertEqual(ArticleDetailLayout.bodyWidth(for: 0), 0)
+    }
+
+    func testArticleDetailUsesDecodedAspectWhileFeedKeepsPlaceholder() {
+        for aspect: CGFloat in [4 / 3, 3 / 2, 3] {
+            let detail = MediaFrameLayout(availableWidth: 440, aspect: aspect, placeholderAspect: 2, maxHeight: 4000, contentMode: .fit)
+            let feed = MediaFrameLayout(availableWidth: 440, aspect: aspect, placeholderAspect: 2, maxHeight: 4000, contentMode: .fill)
+            XCTAssertEqual(detail.height, 440 / aspect)
+            XCTAssertEqual(detail.contentMode, .fit)
+            XCTAssertEqual(feed.height, 220)
+            XCTAssertEqual(feed.contentMode, .fill)
+        }
+    }
+
     func testMissingDimensionsFitsInsideUnchangedPlaceholderHeight() {
         let placeholderAspects: [CGFloat?] = [nil, 4 / 3, 1]
         let maxHeights: [CGFloat] = [200, 1200]

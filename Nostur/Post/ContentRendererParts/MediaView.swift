@@ -48,6 +48,7 @@ struct MediaContentView: View {
     public var placeholderAspect: CGFloat? // to reduce jumping
     public var maxHeight: CGFloat = 4000.0
     public var contentMode: ContentMode = .fit // if placeholderHeight is set, probably should use fill!!
+    public var resizeToDecodedAspect: Bool = false
     public var fullScreen: Bool = false
     
     public var galleryItems: [GalleryItem]? = nil // In case of multiple images in originating post, we can use this swipe to next image
@@ -75,6 +76,7 @@ struct MediaContentView: View {
             placeholderAspect: placeholderAspect,
             maxHeight: maxHeight,
             contentMode: contentMode,
+            resizeToDecodedAspect: resizeToDecodedAspect,
             fullScreen: fullScreen,
             galleryItems: galleryItems,
             realDimensions: $realDimensions,
@@ -104,6 +106,7 @@ struct MediaPlaceholder: View {
     public let placeholderAspect: CGFloat?
     public let maxHeight: CGFloat
     public var contentMode: ContentMode = .fit
+    public var resizeToDecodedAspect: Bool = false
     public var fullScreen: Bool = false
     public var galleryItems: [GalleryItem]? = nil // In case of multiple images in originating post, we can use this swipe to next image
     
@@ -133,8 +136,8 @@ struct MediaPlaceholder: View {
     }
 
     private var keepsPlaceholderHeight: Bool {
-        // Missing dimensions reserve the same frame before and after decoding.
-        !fullScreen && contentMode == .fit && MediaFrameLayout.aspect(for: galleryItem.dimensions) == nil
+        // Keep feed rows stable. Article detail can grow to show the entire image.
+        !resizeToDecodedAspect && !fullScreen && contentMode == .fit && MediaFrameLayout.aspect(for: galleryItem.dimensions) == nil
     }
     
     private var layout: MediaFrameLayout {

@@ -10,6 +10,42 @@ import MarkdownUI
 import NavigationBackport
 import NostrEssentials
 
+enum ArticleDetailLayout {
+    static let inset: CGFloat = 20
+
+    static func bodyWidth(for width: CGFloat) -> CGFloat {
+        max(0, width - 2 * inset)
+    }
+}
+
+struct ArticleDetailContent: View {
+    @Environment(\.availableWidth) private var availableWidth
+    let article: NRPost
+
+    var body: some View {
+        let bodyWidth = ArticleDetailLayout.bodyWidth(for: availableWidth)
+        if let url = article.eventImageUrl {
+            MediaContentView(
+                galleryItem: GalleryItem(url: url, pubkey: article.pubkey, eventId: article.id),
+                availableWidth: availableWidth,
+                placeholderAspect: 2,
+                contentMode: .fit,
+                resizeToDecodedAspect: true,
+                upscale: true,
+                autoload: true
+            )
+            .padding(.horizontal, -ArticleDetailLayout.inset)
+            .padding(.vertical, 10)
+        }
+
+        // Embedded posts and tables use the environment width for their own frames.
+        ContentRenderer(nrPost: article, showMore: .constant(true), isDetail: true, fullWidth: true, forceAutoload: true)
+            .environment(\.availableWidth, bodyWidth)
+            .frame(width: bodyWidth, alignment: .leading)
+            .padding(.vertical, 10)
+    }
+}
+
 struct ArticleView: View {
     @Environment(\.theme) private var theme
     @Environment(\.nxViewingContext) private var nxViewingContext
@@ -120,23 +156,8 @@ struct ArticleView: View {
                     .font(Font.custom("Charter", size: 22))
                     .padding(.vertical, 10)
                     
-                    if let eventImageUrl = article.eventImageUrl {
-                        //                        Text("imageWidth: \(availableWidth.description)")
-                        MediaContentView(
-                            galleryItem: GalleryItem(url: eventImageUrl, pubkey: article.pubkey, eventId: article.id),
-                            availableWidth: availableWidth,
-                            placeholderAspect: 2/1,
-                            contentMode: .fit,
-                            upscale: true,
-                            autoload: true // is detail so we can force true
-                        )
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, -20)
-                    }
-                    
-                    ContentRenderer(nrPost: article, showMore: .constant(true), isDetail: true, fullWidth: true, forceAutoload: true)
-                        .padding(.vertical, 10)
-                    
+                    ArticleDetailContent(article: article)
+
                     if !hideFooter {
                         CustomizableFooterFragmentView(nrPost: article, theme: theme)
                             .background(theme.secondaryBackground)
@@ -144,7 +165,7 @@ struct ArticleView: View {
                             .padding(.vertical, 10)
                     }
                 }
-                .padding(20)
+                .padding(ArticleDetailLayout.inset)
                 
                 if (!nxViewingContext.contains(.postParent)) {
                     ThreadReplies(nrPost: article)

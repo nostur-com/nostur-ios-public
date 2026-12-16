@@ -16,6 +16,7 @@ struct NRContentMarkdownRenderer: View {
     public let markdownContentWithPs: MarkdownContentWithPs
     public let fullWidth = false
     public var maxWidth: CGFloat
+    var isArticleDetail = false
     @State var text: MarkdownContent? = nil
     
     private var articleFontSize: CGFloat {
@@ -38,7 +39,7 @@ struct NRContentMarkdownRenderer: View {
             .markdownTextStyle(\.link) {
                 ForegroundColor(theme.accent)
             }
-            .markdownImageProvider(.nukeImage(maxWidth: maxWidth))
+            .markdownImageProvider(NukeImageProvider(maxWidth: maxWidth, isArticleDetail: isArticleDetail))
             .markdownInlineImageProvider(.nukeImage(maxWidth: maxWidth))
             .frame(maxWidth: .infinity, alignment: .leading)
 //            .padding(.horizontal, 20)
@@ -72,21 +73,20 @@ struct NRContentMarkdownRenderer: View {
 struct NukeImageProvider: ImageProvider {
     let maxWidth: CGFloat
     
-    init(maxWidth: CGFloat) {
-        self.maxWidth = maxWidth
-    }
+    var isArticleDetail = false
     
     func makeImage(url: URL?) -> some View {
         if let url = url {
             MediaContentView(
                 galleryItem: GalleryItem(url: url),
-                availableWidth: maxWidth,
+                availableWidth: isArticleDetail ? maxWidth + 2 * ArticleDetailLayout.inset : maxWidth,
                 placeholderAspect: 2/1,
                 contentMode: .fit,
+                resizeToDecodedAspect: isArticleDetail,
                 upscale: true,
                 autoload: true
             )
-            .padding(.horizontal, -20)
+            .padding(.horizontal, -ArticleDetailLayout.inset)
         }
         else {
             EmptyView()

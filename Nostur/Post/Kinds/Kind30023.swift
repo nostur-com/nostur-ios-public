@@ -128,23 +128,8 @@ struct Kind30023: View {
                     .font(Font.custom("Charter", size: 22))
                     .padding(.vertical, 10)
                     
-                    if let eventImageUrl = nrPost.eventImageUrl {
-                        //                        Text("imageWidth: \(availableWidth.description)")
-                        MediaContentView(
-                            galleryItem: GalleryItem(url: eventImageUrl),
-                            availableWidth: availableWidth,
-                            placeholderAspect: 2/1,
-                            contentMode: .fit,
-                            upscale: true,
-                            autoload: true // is detail so we can force true
-                        )
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, -20)
-                    }
-                    
-                    ContentRenderer(nrPost: nrPost, showMore: .constant(true), isDetail: true, fullWidth: true, forceAutoload: true)
-                        .padding(.vertical, 10)
-                    
+                    ArticleDetailContent(article: nrPost)
+
                     if !hideFooter {
                         CustomizableFooterFragmentView(nrPost: nrPost, theme: theme)
                             .background(theme.secondaryBackground)
@@ -152,7 +137,7 @@ struct Kind30023: View {
                             .padding(.vertical, 10)
                     }
                 }
-                .padding(20)
+                .padding(ArticleDetailLayout.inset)
             }
             .background(Color(.secondarySystemBackground))
             .preference(key: TabTitlePreferenceKey.self, value: nrPost.eventTitle ?? "")

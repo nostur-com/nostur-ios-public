@@ -183,7 +183,11 @@ struct ContentRenderer: View { // VIEW things
                         .equatable()
                         
                     case .md(let markdownContentWithPs): // For long form articles
-                        NRContentMarkdownRenderer(markdownContentWithPs: markdownContentWithPs, maxWidth: availableWidth)
+                        NRContentMarkdownRenderer(
+                            markdownContentWithPs: markdownContentWithPs,
+                            maxWidth: availableWidth,
+                            isArticleDetail: isDetail && nrPost.kind == 30023
+                        )
                             .onTapGesture {
                                 handleContentTap()
                             }
