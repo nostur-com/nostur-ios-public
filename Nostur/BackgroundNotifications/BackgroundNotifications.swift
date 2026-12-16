@@ -47,6 +47,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return true
     }
 
+#if targetEnvironment(macCatalyst)
+    func application(_ application: UIApplication, didDiscardSceneSessions sessions: Set<UISceneSession>) {
+        for session in sessions {
+            MacWindowFrame(columnSession: session.persistentIdentifier).discardColumn()
+        }
+    }
+#endif
+
     // Handle notification type, go to proper tab/subtab on tap
     func userNotificationCenter(_ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,

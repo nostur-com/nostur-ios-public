@@ -68,7 +68,7 @@ struct WindowFocusReader: UIViewRepresentable {
         weak var sheets: AppSheetsModel?
         var columnID: UUID?
         private var isColumnWindow: Bool { columnID != nil }
-        private(set) var openingWidth: CGFloat?
+        private(set) var frameObserver: MacWindowFrameObserver?
         var usesTitlebarRow = false
         var columnTitlebarHeight: Binding<CGFloat>?
         private var lastHeight: CGFloat = 0
@@ -87,26 +87,25 @@ struct WindowFocusReader: UIViewRepresentable {
                 limits.maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude,
                                             height: CGFloat.greatestFiniteMagnitude)
             }
-            if let columnID, openingWidth == nil {
-                openingWidth = ColumnWindow.takeOpeningWidth(for: columnID)
+            if #available(macCatalyst 16.0, *), frameObserver == nil {
+                frameObserver = MacWindowFrameObserver(scene: scene, columnID: columnID)
                 setNeedsLayout()
             }
             updateTitlebarInset()
             updateFocus()
         }
 
+        override func willMove(toWindow newWindow: UIWindow?) {
+            if #available(macCatalyst 16.0, *), newWindow == nil {
+                frameObserver?.saveNow()
+            }
+            super.willMove(toWindow: newWindow)
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
-            guard #available(macCatalyst 17.0, *), let openingWidth,
-                  let window, let scene = window.windowScene, scene.activationState == .foregroundActive,
-                  let frame = ColumnWindow.openingFrame(systemFrame: scene.effectiveGeometry.systemFrame,
-                                                        contentWidth: window.bounds.width,
-                                                        targetWidth: openingWidth) else { return }
-            self.openingWidth = nil
-            let preferences = UIWindowScene.GeometryPreferences.Mac()
-            preferences.systemFrame = frame
-            scene.requestGeometryUpdate(preferences) { error in
-                L.og.error("Could not match column width: \(error.localizedDescription)")
+            if #available(macCatalyst 16.0, *), let window {
+                frameObserver?.layout(in: window)
             }
         }
 
@@ -155,7 +154,7 @@ struct WindowFocusReader: UIViewRepresentable {
         view.columnTitlebarHeight = $columnTitlebarHeight
         view.usesTitlebarRow = usesTitlebarRow
         // The first layout can precede activation, when Catalyst cannot yet resize the scene.
-        if scenePhase == .active, view.openingWidth != nil { view.setNeedsLayout() }
+        if scenePhase == .active, view.frameObserver?.needsInitialLayout == true { view.setNeedsLayout() }
         view.updateTitlebarInset()
         view.updateFocus()
     }
