@@ -261,12 +261,13 @@ struct Kind30023: View {
                     galleryItem: GalleryItem(url: image),
                     availableWidth: availableWidth,
                     placeholderAspect: 2/1,
-                    contentMode: .fit,
+                    contentMode: isEmbedded ? .fit : .fill,
                     upscale: true,
                     autoload: forceAutoload,
                     isNSFW: nrPost.isNSFW
                 )
-                .padding(.horizontal, -20) // on article preview always use full width style
+                // Match embeddedView's inset or the feed Box's 10-point inset.
+                .padding(.horizontal, isEmbedded ? -20 : -10)
                 .padding(.vertical, 10)
                 .contentShape(Rectangle())
                 .allowsHitTesting(false)
