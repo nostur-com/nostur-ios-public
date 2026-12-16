@@ -1945,6 +1945,21 @@ final class NXFeedViewportTests: XCTestCase {
         XCTAssertFalse(NXFeedViewport.shouldCoverPrepend(updateReasons: []))
     }
 
+    func testOlderPagesKeepReadPostsWhileNewerPagesFilterThem() {
+        let posts = ["read", "unread", "repost"]
+        let seen = Set(["read", "repost"])
+        XCTAssertEqual(NXFeedPage.candidates(posts, older: true, heldFirstPaint: false, isSeen: seen.contains), posts)
+        XCTAssertEqual(NXFeedPage.candidates(posts, older: false, heldFirstPaint: false, isSeen: seen.contains), ["unread"])
+        XCTAssertEqual(NXFeedPage.candidates(posts, older: false, heldFirstPaint: true, isSeen: seen.contains), posts)
+    }
+
+    func testOlderPageCursorPreservesUnprocessedHistory() {
+        let fetched: [Int64] = [5, 4, 3, 2, 1]
+        XCTAssertEqual(NXFeedPage.scanCursor(fetched: fetched, candidateCount: 5, selected: [5, 4], timestamp: { $0 }), 4)
+        XCTAssertNil(NXFeedPage.scanCursor(fetched: fetched, candidateCount: 5, selected: [], timestamp: { $0 }))
+        XCTAssertEqual(NXFeedPage.scanCursor(fetched: fetched, candidateCount: 0, selected: [], timestamp: { $0 }), 1)
+    }
+
     func testRememberOnOlderFetchWaitsForDownwardUserScroll() {
         XCTAssertFalse(
             NXFeedViewport.shouldAllowRememberOnOlderFetch(

@@ -45,6 +45,22 @@ final class NXSeenReconciliationScheduler {
     }
 }
 
+enum NXFeedPage {
+    static func candidates<Item>(_ items: [Item], older: Bool, heldFirstPaint: Bool, isSeen: (Item) -> Bool) -> [Item] {
+        // Scrollback includes read posts and reposts of read originals.
+        guard !older else { return items }
+        let unseen = items.filter { !isSeen($0) }
+        return heldFirstPaint && unseen.count < LATEST_FEED_FIRST_PAINT_COUNT ? items : unseen
+    }
+
+    static func scanCursor<Item>(fetched: [Item], candidateCount: Int, selected: [Item], timestamp: (Item) -> Int64) -> Int64? {
+        // A capped batch leaves eligible rows for the next page. A fully
+        // filtered page still needs to advance past the fetched rows.
+        let scanned = selected.count < candidateCount ? selected : fetched
+        return scanned.map(timestamp).min()
+    }
+}
+
 enum NXUnreadSeenReconciliation {
     struct ParentResult: Equatable {
         let visibleRange: Range<Int>
@@ -738,7 +754,7 @@ class NXColumnViewModel: ObservableObject {
     private var lastPaginationRequest: (until: Int64, requestedAt: Date)?
     /// Oldest event inspected by older-page reads, including events filtered
     /// before rendering. The visible tail cannot be the sole cursor: a page of
-    /// seen/muted/reply events adds no rows and would otherwise be requested
+    /// muted or excluded reply events adds no rows and would otherwise be requested
     /// forever.
     private var olderPaginationScanCursor: Int64?
     private var paginationRetryNotBefore: Date?
@@ -4819,7 +4835,7 @@ class NXColumnViewModel: ObservableObject {
                           activeSubscriptionId == subscriptionId,
                           activeGeneration == sessionGeneration
                     else { return }
-                    // Imported rows can all be filtered (already seen, muted, or
+                    // Imported rows can all be filtered (muted posts or
                     // replies). They still prove that the page request responded;
                     // leaving it alive until the six-second timeout only occupies
                     // relay slots and makes the footer look stuck.
@@ -5144,12 +5160,10 @@ extension NXColumnViewModel {
         let transformStartedAt = Date()
         L.og.debug("☘️☘️ \(config.name) processToScreen() -[LOG]-")
 #endif
-        // Capture this while on the Event context. It must be retained even if
-        // every fetched event is filtered and produces no NRPost.
-        let oldestScannedCreatedAt = older ? events.map(\.created_at).min() : nil
         // Apply WoT filter, remove already on screen
         let preparation = prepareEvents(events, config: config, allShortIdsSeen: allShortIdsSeen, currentIdsOnScreen: currentIdsOnScreen, currentNRPostsOnScreen: currentNRPostsOnScreen, sinceOrUntil: sinceOrUntil, older: older, wotEnabled: wotEnabled, repliesEnabled: repliesEnabled)
         let preparedEvents = preparation.events
+        let oldestScannedCreatedAt = preparation.oldestScannedCreatedAt
 #if DEBUG
         let preparedAt = Date()
 #endif
@@ -5275,7 +5289,7 @@ extension NXColumnViewModel {
     // -- MARK: Subfunctions used by processToScreen():
     
     // Prepare events: apply WoT filter, remove already on screen, load .parentEvents
-    private func prepareEvents(_ events: [Event], config: NXColumnConfig, allShortIdsSeen: Set<String>, currentIdsOnScreen: Set<String>, currentNRPostsOnScreen: [NRPost], sinceOrUntil: Int, older: Bool, wotEnabled: Bool, repliesEnabled: Bool) -> (events: [Event], alreadySeenCandidates: [NXAlreadySeenNewerPostCandidate]) {
+    private func prepareEvents(_ events: [Event], config: NXColumnConfig, allShortIdsSeen: Set<String>, currentIdsOnScreen: Set<String>, currentNRPostsOnScreen: [NRPost], sinceOrUntil: Int, older: Bool, wotEnabled: Bool, repliesEnabled: Bool) -> (events: [Event], alreadySeenCandidates: [NXAlreadySeenNewerPostCandidate], oldestScannedCreatedAt: Int64?) {
         shouldBeBg()
         let isMediaFeed: Bool = switch config.columnType {
         case .picture, .vine, .yak: true
@@ -5319,17 +5333,12 @@ extension NXColumnViewModel {
                     repostedID: ($0.kind == 6 || $0.kind == 16) ? $0.firstQuoteId : nil
                 )
             }
-        let unseenEvents = wotFilteredEvents.filter { !isSeen($0) }
-        let isHeldFirstPaint = !older
-            && latestFirstPaintMinimum != nil
-            && currentNRPostsOnScreen.isEmpty
-        let candidateEvents = if isHeldFirstPaint,
-                                 unseenEvents.count < LATEST_FEED_FIRST_PAINT_COUNT {
-            wotFilteredEvents
-        }
-        else {
-            unseenEvents
-        }
+        let candidateEvents = NXFeedPage.candidates(
+            wotFilteredEvents,
+            older: older,
+            heldFirstPaint: latestFirstPaintMinimum != nil && currentNRPostsOnScreen.isEmpty,
+            isSeen: isSeen
+        )
         // First paint only needs a screenful. Building parent threads for
         // the whole firehose is what pushed p1 past 3s with 50+ extras.
         let eventsToRender = firstPaintEventCap(
@@ -5337,6 +5346,9 @@ extension NXColumnViewModel {
             older: older,
             onScreenCount: currentNRPostsOnScreen.count
         )
+        let oldestScannedCreatedAt = older ? NXFeedPage.scanCursor(
+            fetched: events, candidateCount: candidateEvents.count, selected: eventsToRender, timestamp: \.created_at
+        ) : nil
         let newUnrenderedEvents: [Event] = eventsToRender
             .map {
                 $0.parentEvents = !repliesEnabled ? [] : Event.getParentEvents($0)
@@ -5361,17 +5373,17 @@ extension NXColumnViewModel {
 #if DEBUG
                 L.og.debug("☘️☘️ \(config.name) prepareEvents newCount \(fallbackEvents.count) (first load, ignore seen) -[LOG]-")
 #endif
-                return (fallbackEvents, alreadySeenCandidates)
+                return (fallbackEvents, alreadySeenCandidates, oldestScannedCreatedAt)
             }
 
-            return ([], alreadySeenCandidates)
+            return ([], alreadySeenCandidates, oldestScannedCreatedAt)
         }
         
 #if DEBUG
         L.og.debug("☘️☘️ \(config.name) prepareEvents newCount \(newCount.description) -[LOG]-")
 #endif
         
-        return (newUnrenderedEvents, alreadySeenCandidates)
+        return (newUnrenderedEvents, alreadySeenCandidates, oldestScannedCreatedAt)
     }
 
     private func firstPaintEventCap(from events: [Event], older: Bool, onScreenCount: Int = 0) -> [Event] {
