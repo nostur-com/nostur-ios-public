@@ -1835,6 +1835,7 @@ struct NXPostsFeed: View {
     @State private var updateIsAtTopSubscription: AnyCancellable?
     @StateObject private var layoutStabilizer = NXFeedLayoutStabilizer()
 #if DEBUG
+    @ObservedObject private var debugControls = FeedDebugControls.shared
     @State private var readSyncTestPrepared = false
     @State private var readSyncTestStatus = "Local read-sync simulation"
     @State private var readSyncTestTask: Task<Void, Never>?
@@ -2141,7 +2142,7 @@ struct NXPostsFeed: View {
         }
 #if DEBUG
         .overlay(alignment: .bottomTrailing) {
-            if case .following = vm.config?.columnType {
+            if debugControls.isVisible, case .following = vm.config?.columnType {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(readSyncTestStatus)
                         .font(.caption2)

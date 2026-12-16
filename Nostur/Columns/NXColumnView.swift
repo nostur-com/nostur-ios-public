@@ -19,7 +19,16 @@ struct NXColumnView<HeaderContent: View>: View {
     @StateObject private var speedTest = NXSpeedTest()
 #if DEBUG
     @StateObject private var feedActionDebugLog = FeedActionDebugLog()
+    @ObservedObject private var debugControls = FeedDebugControls.shared
 #endif
+
+    private var showYearReviewPrompt: Bool {
+#if DEBUG
+        debugControls.isVisible
+#else
+        YearReviewFeature.isEnabled
+#endif
+    }
     
     private var config: NXColumnConfig
     private var isVisible: Bool
@@ -168,7 +177,7 @@ struct NXColumnView<HeaderContent: View>: View {
             case .posts(let nrPosts):
                 VStack(spacing: 0) {
                     header
-                    if #available(iOS 16.0, *), YearReviewFeature.isEnabled, case .following(_) = config.columnType,
+                    if #available(iOS 16.0, *), showYearReviewPrompt, case .following(_) = config.columnType,
                        config.accountPubkey == la.pubkey {
                         YearReviewSeasonalPrompt(owner: la.pubkey, containerID: containerID,
                             feedState: viewModel.vmInner,
@@ -273,7 +282,7 @@ struct NXColumnView<HeaderContent: View>: View {
         }
 #if DEBUG
         .overlay(alignment: .bottomTrailing) {
-            if !feedActionDebugLog.isVisible {
+            if debugControls.isVisible && !feedActionDebugLog.isVisible {
                 HStack(spacing: 6) {
                     FeedJumpCopyButton(
                         log: feedActionDebugLog,
@@ -298,7 +307,7 @@ struct NXColumnView<HeaderContent: View>: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if feedActionDebugLog.isVisible {
+            if debugControls.isVisible && feedActionDebugLog.isVisible {
                 FeedActionDebugOverlay(
                     log: feedActionDebugLog,
                     feedName: config.name,

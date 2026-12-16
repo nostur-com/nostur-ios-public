@@ -350,12 +350,20 @@ struct SideBar: View {
 #endif
                     .opacity(0.5)
                     .contentShape(Rectangle())
-                    .onTapGesture { yearReviewEarlyAccess.tapVersion() }
+                    .onTapGesture {
+#if DEBUG
+                        FeedDebugControls.shared.isVisible.toggle()
+#else
+                        yearReviewEarlyAccess.tapVersion()
+#endif
+                    }
 #if DEBUG
                 Text("Test build \(TEST_BUILD_ID)")
                     .font(.system(.footnote, design: .monospaced).weight(.semibold))
                     .foregroundColor(.red)
                     .opacity(0.7)
+                    .contentShape(Rectangle())
+                    .onTapGesture { FeedDebugControls.shared.isVisible.toggle() }
 #endif
                 Text("[__Source code__](https://github.com/nostur-com/nostur-ios-public)")
                     .foregroundColor(theme.accent)

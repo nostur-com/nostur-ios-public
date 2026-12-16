@@ -10,6 +10,12 @@ import SwiftUI
 import UIKit
 
 @MainActor
+final class FeedDebugControls: ObservableObject {
+    static let shared = FeedDebugControls()
+    @Published var isVisible = false
+}
+
+@MainActor
 final class FeedActionDebugLog: ObservableObject {
     enum MeasurementKind: Equatable {
         case firstPosts
