@@ -24642,6 +24642,9 @@
         }
       }
     },
+    "Hot posts from one day you choose" : {
+
+    },
     "Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -26637,6 +26640,29 @@
         }
       }
     },
+    "Last interacted with you" : {
+      "comment" : "Profile label next to the time of the latest interaction",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última interacción contigo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terakhir berinteraksi dengan Anda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laatste interactie met jou"
+          }
+        }
+      }
+    },
     "Last optimize: %@" : {
       "comment" : "Last run: (date) of maintanace",
       "localizations" : {
@@ -26684,29 +26710,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laatste antwoord: %1$lld items ontvangen · %2$lld nieuw opgeslagen"
-          }
-        }
-      }
-    },
-    "Last interacted with you" : {
-      "comment" : "Profile label next to the time of the latest interaction",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última interacción contigo"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terakhir berinteraksi dengan Anda"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laatste interactie met jou"
           }
         }
       }
@@ -35715,6 +35718,7 @@
       }
     },
     "Picture-only, Yaks, Divines, Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -35735,6 +35739,9 @@
           }
         }
       }
+    },
+    "Picture-only, Yaks, Divines, Hot, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
+
     },
     "Picture, Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
       "extractionState" : "stale",
@@ -57478,28 +57485,6 @@
         }
       }
     },
-    "you · anon" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tú · anónimo"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kamu · segera"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "jij · anon"
-          }
-        }
-      }
-    },
     "Yesterday" : {
       "localizations" : {
         "es" : {
@@ -57518,6 +57503,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gisteren"
+          }
+        }
+      }
+    },
+    "you · anon" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tú · anónimo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kamu · segera"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jij · anon"
           }
         }
       }
