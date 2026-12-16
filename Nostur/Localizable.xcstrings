@@ -31974,6 +31974,28 @@
         }
       }
     },
+    "No matching posts or replies on this device" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay publicaciones ni respuestas que coincidan en este dispositivo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada postingan atau balasan yang cocok di perangkat ini"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen overeenkomende berichten of reacties op dit apparaat"
+          }
+        }
+      }
+    },
     "No message requests" : {
       "comment" : "Shown on the DM requests view when there aren't any message requests to show",
       "localizations" : {
@@ -45242,6 +45264,28 @@
         }
       }
     },
+    "Search older posts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar publicaciones anteriores"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cari postingan lama"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oudere berichten zoeken"
+          }
+        }
+      }
+    },
     "Search on relays" : {
       "localizations" : {
         "es" : {
@@ -45260,6 +45304,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoek op relays"
+          }
+        }
+      }
+    },
+    "Search posts and replies" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar publicaciones y respuestas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cari postingan dan balasan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berichten en reacties doorzoeken"
           }
         }
       }
@@ -45305,6 +45371,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoeken..."
+          }
+        }
+      }
+    },
+    "Searching %@…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando en %@…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mencari di %@…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoeken in %@…"
           }
         }
       }

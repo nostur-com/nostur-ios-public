@@ -6,6 +6,17 @@
 //
 
 import Foundation
+import Combine
+
+// Count per-relay pages before duplicate suppression. Only IDs are passed on.
+// The search cursor uses timestamps from validated events in the importer context.
+struct ProfileHistoryResponse {
+    static let prefix = "PAGE-ProfileSearch-"
+    static let received = PassthroughSubject<ProfileHistoryResponse, Never>()
+    let subscriptionId: String
+    let relay: String
+    let eventID: String? // nil for EOSE, never sent for CLOSED
+}
 
 // Messages received from relay EVENT/EOSE/NOTICE
 struct NXRelayMessage {
@@ -96,6 +107,9 @@ func nxParseRelayMessage(text: String, relay: String) throws -> NXRelayMessage {
         guard let eose = try? d.decode(NMessage.self, from: dataFromString) else {
             throw NXRelayMessageError.FAILED_TO_PARSE
         }
+        if eose.subscription.hasPrefix(ProfileHistoryResponse.prefix) {
+            ProfileHistoryResponse.received.send(.init(subscriptionId: eose.subscription, relay: relay, eventID: nil))
+        }
         return NXRelayMessage(relays: relay, type: .EOSE, message: text, subscriptionId: eose.subscription)
     }
 
@@ -152,6 +166,9 @@ func nxParseRelayMessage(text: String, relay: String) throws -> NXRelayMessage {
             }
         }
 
+        if mMessage.subscriptionId.hasPrefix(ProfileHistoryResponse.prefix) {
+            ProfileHistoryResponse.received.send(.init(subscriptionId: mMessage.subscriptionId, relay: relay, eventID: mMessage.id))
+        }
         updateConnectionStats(receivedPubkey: mMessage.pubkey, fromRelay: relay)
 #if DEBUG
         FeedFetchDebug.recordEvent(subscriptionId: mMessage.subscriptionId, relay: relay)
@@ -287,6 +304,7 @@ struct MinimalEvent: Decodable {
 func subCanHaveHashtags(_ subscriptionId: String) -> Bool {
     if subscriptionId.hasPrefix("CATCHUP-") { return true }
     if subscriptionId.hasPrefix("RESUME-Following-") { return false }
+    if subscriptionId.hasPrefix(ProfileHistoryResponse.prefix) { return false }
     if subscriptionId.hasPrefix("PAGE-Following-") { return false }
     if subscriptionId.hasPrefix("RESUME-") { return true }
     if subscriptionId.hasPrefix("PAGE-") { return true }

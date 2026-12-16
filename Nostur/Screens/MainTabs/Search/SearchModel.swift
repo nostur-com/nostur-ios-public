@@ -433,3 +433,30 @@ class SearchModel {
         return lhsPubkey < rhsPubkey
     }
 }
+
+extension SearchModel {
+    static func profilePostPredicate(pubkey: Pubkey, query: String) -> NSPredicate {
+        let terms = normalizedTerms(query)
+        guard !terms.isEmpty else { return NSPredicate(value: false) }
+        // Exclude deletions and reposts, whose content can contain another author's text.
+        let kinds = ProfileSearchWindow.kinds
+        return NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "pubkey == %@ AND kind IN %@", pubkey, kinds)
+        ] + terms.map { NSPredicate(format: "content CONTAINS[cd] %@", $0) })
+    }
+
+    static func profilePostIDs(pubkey: Pubkey, query: String) async throws -> [PostID] {
+        let context = bg()
+        return try await context.perform {
+            // Managed results include newly imported rows pending the next save.
+            let request = Event.fetchRequest()
+            request.predicate = profilePostPredicate(pubkey: pubkey, query: query)
+            request.sortDescriptors = [
+                NSSortDescriptor(key: "created_at", ascending: false),
+                NSSortDescriptor(key: "id", ascending: true)
+            ]
+            request.fetchBatchSize = 100
+            return try context.fetch(request).map(\.id)
+        }
+    }
+}

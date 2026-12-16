@@ -786,3 +786,264 @@ func noGarbageDtag(_ dTag: String) -> Bool {
     if dTag.starts(with: "notifications/") { return false }
     return true
 }
+
+// A batch covers the current (possibly partial) month and five preceding months.
+// Nostr timestamps are inclusive at both ends.
+struct ProfileSearchWindow {
+    static let kinds = PROFILE_KINDS.union(PROFILE_KINDS_REPLIES).subtracting([5, 6, 16])
+    static let limit = 50
+    static let batchSize = 6
+    let start: Int
+    let end: Int
+    var since: Int
+    var until: Int
+
+    init(endingAt timestamp: Int, calendar: Calendar = Calendar(identifier: .gregorian)) {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let month = calendar.dateInterval(of: .month, for: date)!
+        start = Int(month.start.timeIntervalSince1970)
+        end = timestamp
+        since = start
+        until = timestamp
+    }
+
+    var month: Date { Date(timeIntervalSince1970: TimeInterval(start)) }
+
+    func request(author: Pubkey, id: String) -> NostrEssentials.ClientMessage {
+        .init(type: .REQ, subscriptionId: id, filters: [
+            Filters(authors: [author], kinds: Self.kinds, since: since, until: until, limit: Self.limit)
+        ])
+    }
+
+    // Advance only as far as the busiest relay allows. Repeat the boundary
+    // second to pick up ties. A relay may impose a smaller limit than requested.
+    func nextUntil(pages: [Set<PostID>], timestamps: [PostID: Int]) -> Int? {
+        let next = pages.compactMap { ids -> Int? in
+            let dates = ids.compactMap { timestamps[$0] }.filter { (since...until).contains($0) }
+            guard let oldest = dates.min() else { return nil }
+            return oldest == until || dates.count == 1 ? oldest - 1 : oldest
+        }.max()
+        guard let next, next >= since else { return nil }
+        return next
+    }
+}
+
+@MainActor
+final class ProfileSearchHistory: ObservableObject {
+    private struct Key: Hashable {
+        let account: String
+        let author: String
+        let start: Int
+    }
+
+    private static let coverage = LRUCache2<Key, Int>(countLimit: 512)
+    @Published private(set) var loading = false
+    @Published private(set) var failed = false
+    @Published private(set) var revision = 0
+    @Published private(set) var window: ProfileSearchWindow
+    private let author: Pubkey
+    private let account: Pubkey
+    private var remaining = ProfileSearchWindow.batchSize
+    private let provider: ProfileHistoryProviding
+    private var requestID: UUID?
+    private var cacheable = true
+
+    init(author: Pubkey, now: Date = .now, provider: ProfileHistoryProviding? = nil) {
+        self.author = author
+        self.provider = provider ?? ProfileHistoryRelays()
+        account = AccountsState.shared.activeAccountPublicKey
+        window = ProfileSearchWindow(endingAt: Int(now.timeIntervalSince1970))
+    }
+
+    private var key: Key { Key(account: account, author: author, start: window.start) }
+
+    func resume() {
+        guard !loading, remaining > 0 else { return }
+        failed = false
+        loading = true
+        fetchPage()
+    }
+
+    func older() {
+        guard !loading, remaining == 0 else { return }
+        remaining = ProfileSearchWindow.batchSize
+        window = ProfileSearchWindow(endingAt: window.start - 1)
+        resume()
+    }
+
+    func stop() {
+        requestID = nil
+        provider.cancel()
+        loading = false
+    }
+
+    private func fetchPage() {
+        while let through = Self.coverage.retrieveObject(at: key) {
+            if through < window.until {
+                window.since = max(window.since, through + 1)
+                break
+            }
+            guard advanceMonth() else { return }
+        }
+
+        let id = UUID()
+        requestID = id
+        provider.fetch(window: window, author: author, account: account) { [weak self] page in
+            guard let self, self.requestID == id else { return }
+            self.requestID = nil
+            guard let page else {
+                self.failed = true
+                self.loading = false
+                self.revision += 1
+                return
+            }
+            if !page.timestamps.isEmpty { self.revision += 1 }
+            self.cacheable = self.cacheable && page.cacheable
+            if let next = self.window.nextUntil(pages: page.pages, timestamps: page.timestamps) {
+                self.window.until = next
+            }
+            else {
+                if self.cacheable {
+                    Self.coverage.setObject(for: self.key, value: self.window.end)
+                }
+                guard self.advanceMonth() else { return }
+            }
+            self.fetchPage()
+        }
+    }
+
+    private func advanceMonth() -> Bool {
+        remaining -= 1
+        cacheable = true
+        guard remaining > 0 else {
+            loading = false
+            revision += 1
+            return false
+        }
+        window = ProfileSearchWindow(endingAt: window.start - 1)
+        return true
+    }
+}
+
+struct ProfileHistoryPage {
+    let pages: [Set<PostID>]
+    let timestamps: [PostID: Int]
+    let cacheable: Bool
+}
+
+@MainActor
+protocol ProfileHistoryProviding: AnyObject {
+    func fetch(window: ProfileSearchWindow, author: Pubkey, account: Pubkey,
+               completion: @escaping (ProfileHistoryPage?) -> Void)
+    func cancel()
+}
+
+@MainActor
+private final class ProfileHistoryRelays: ProfileHistoryProviding {
+    private var activeID: String?
+    private var tracker: BoundedRelayRequestCompletionTracker?
+    private var response: AnyCancellable?
+    private var work: Task<Void, Never>?
+    private var pages = [String: Set<PostID>]()
+    private var completed = Set<String>()
+
+    func cancel() {
+        work?.cancel()
+        work = nil
+        closeRequest()
+    }
+
+    private func closeRequest() {
+        tracker?.cancel()
+        tracker = nil
+        response?.cancel()
+        response = nil
+        if let activeID { ConnectionPool.shared.closeSubscription(activeID) }
+        activeID = nil
+    }
+
+    func fetch(window: ProfileSearchWindow, author: Pubkey, account: Pubkey,
+               completion: @escaping (ProfileHistoryPage?) -> Void) {
+        if work == nil { ConnectionPool.shared.connectAll() }
+        let id = ProfileHistoryResponse.prefix + UUID().uuidString
+        let message = window.request(author: author, id: id)
+        activeID = id
+        pages.removeAll()
+        completed.removeAll()
+        // Snapshot synchronizes with the connection pool, so never do it on MainActor.
+        work = Task { [weak self] in
+            let targets = await Task.detached(priority: .utility) {
+                ConnectionPool.shared.requestTargetSnapshot(for: message, includeOutbox: true)
+            }.value
+            guard !Task.isCancelled, let self, self.activeID == id else { return }
+            guard !targets.relayIds.isEmpty else {
+                self.closeRequest()
+                completion(nil)
+                return
+            }
+            self.response = ProfileHistoryResponse.received
+                .filter { $0.subscriptionId == id }
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] result in
+                    guard let self, self.activeID == id else { return }
+                    if let eventID = result.eventID {
+                        self.pages[result.relay, default: []].insert(eventID)
+                    }
+                    else { self.completed.insert(result.relay) }
+                }
+            self.tracker = BoundedRelayRequestCompletionTracker(
+                subscriptionId: id, targets: targets,
+                connectedDeadline: ProfilePostsLoadingPolicy.connectedRelayDeadline,
+                connectingDeadline: ProfilePostsLoadingPolicy.connectingRelayDeadline,
+                onCompletion: { [weak self] outcome in
+                    guard let self, self.activeID == id else { return }
+                    self.closeRequest()
+                    guard !self.completed.isEmpty else { completion(nil); return }
+                    let complete = outcome == .finished && Set(self.pages.keys).isSubset(of: self.completed)
+                    self.finishPage(author: author, complete: complete, completion: completion)
+                }
+            )
+            self.tracker?.start()
+            ConnectionPool.shared.sendMessage(
+                NosturClientMessage(clientMessage: message, relayType: .READ),
+                subscriptionId: id, accountPubkey: account
+            )
+        }
+    }
+
+    private func finishPage(author: Pubkey, complete: Bool, completion: @escaping (ProfileHistoryPage?) -> Void) {
+        let pages = Array(pages.values)
+        let ids = Set(pages.joined())
+        work = Task {
+            let context = bg()
+            // An EOSE can beat the normal importer. Give queued events time to
+            // arrive without blocking the importer or treating raw IDs as posts.
+            var timestamps = [PostID: Int]()
+            for attempt in 0...3 where !ids.isEmpty {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: 300_000_000) }
+                guard !Task.isCancelled else { return }
+                do {
+                    timestamps = try await context.perform {
+                        let request = Event.fetchRequest()
+                        request.predicate = NSPredicate(
+                            format: "id IN %@ AND pubkey == %@ AND kind IN %@", ids, author, ProfileSearchWindow.kinds
+                        )
+                        var dates = [PostID: Int]()
+                        for event in try context.fetch(request) {
+                            dates[event.id] = Int(event.created_at)
+                        }
+                        return dates
+                    }
+                }
+                catch {
+                    if !Task.isCancelled { completion(nil) }
+                    return
+                }
+                if timestamps.count == ids.count { break }
+            }
+            guard !Task.isCancelled else { return }
+            completion(ProfileHistoryPage(pages: pages, timestamps: timestamps,
+                                          cacheable: complete && timestamps.count == ids.count))
+        }
+    }
+}

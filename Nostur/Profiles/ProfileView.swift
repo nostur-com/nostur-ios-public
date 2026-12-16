@@ -36,6 +36,7 @@ struct ProfileView: View {
     @StateObject private var scrollPosition = NXScrollPosition()
     @State private var mainContact: Contact?
     
+    @State private var profileSearch: String?
     @State private var showProfileShare = false
     @State private var showFollowing = false
     @State private var showFollowers = false
@@ -181,10 +182,28 @@ struct ProfileView: View {
         .background(theme.listBackground)
         .listRowInsets(EdgeInsets())
         .listStyle(.plain)
+        .overlay {
+            if let query = profileSearch?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                ProfileSearchResults(pubkey: nrContact.pubkey, query: query)
+                    .id(nrContact.pubkey)
+            }
+        }
         .modifier {
-            if AVAILABLE_26 {
+            if #available(iOS 26.0, *), !IS_CATALYST {
+                // On iPhone the navigation bar intercepts taps on an overlay
+                // drawn behind it. Host the whole control in the title area.
+                $0.navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) {
+                            profileToolbar
+                                .frame(width: min(520, max(120, availableWidth - 132)), height: 44)
+                        }
+                        .sharedBackgroundVisibility(.hidden)
+                    }
+            }
+            else if AVAILABLE_26 {
                 $0.overlay(alignment: .top) {
-                    ProfileToolbar(pubkey: nrContact.pubkey, nrContact: nrContact, scrollPosition: scrollPosition, editingAccount: $editingAccount)
+                    profileToolbar
                         .frame(height: 51)
                         .padding(.leading, 70)
                         .padding(.trailing, 10)
@@ -194,9 +213,7 @@ struct ProfileView: View {
                 }
             }
             else {
-                $0.toolbar {
-                    ProfileToolbar(pubkey: nrContact.pubkey, nrContact: nrContact, scrollPosition: scrollPosition, editingAccount: $editingAccount)
-                  }
+                $0.toolbar { profileToolbar }
                   .overlay(alignment: .bottomTrailing) { // On 26.0 the new post button is integrated in the new tab bar (or in the custom tabbar on Tahoe)
                       NewPostButton(action: {
                           AppSheetsModel.shared.newPostInfo = NewPostInfo(kind: .textNote, directMention: nrContact)
@@ -245,6 +262,7 @@ struct ProfileView: View {
             lastSeenVM.checkLastSeen(nrContact.pubkey)
         }
 
+        .onChange(of: nrContact.pubkey) { _ in profileSearch = nil }
         .task(id: nrContact.pubkey) {
             mainContact = Contact.fetchByPubkey(nrContact.pubkey, context: viewContext())
         }
@@ -257,6 +275,11 @@ struct ProfileView: View {
         }
     }
     
+    private var profileToolbar: some View {
+        ProfileToolbar(pubkey: nrContact.pubkey, nrContact: nrContact, scrollPosition: scrollPosition,
+                       editingAccount: $editingAccount, search: $profileSearch)
+    }
+
     @ViewBuilder
     var pfpView: some View {
         ZoomableItem({

@@ -5,6 +5,22 @@ import Testing
 
 @Suite("Profile posts loading policy")
 struct ProfilePostsLoadingPolicyTests {
+    @Test("Profile search matches all words in authored posts and replies only")
+    func profileSearch() {
+        let predicate = SearchModel.profilePostPredicate(pubkey: "alice", query: "  café  SUN ")
+        func matches(_ kind: Int, author: String = "alice", content: String = "Sunny cafe") -> Bool {
+            predicate.evaluate(with: ["kind": kind, "pubkey": author, "content": content] as NSDictionary)
+        }
+        #expect(matches(1))
+        #expect(matches(1111))
+        #expect(!matches(1, author: "bob"))
+        #expect(!matches(1, content: "Sunny"))
+        for kind in [0, 4, 5, 6, 7, 16] {
+            #expect(!matches(kind))
+        }
+        #expect(!SearchModel.profilePostPredicate(pubkey: "alice", query: " ").evaluate(with: nil))
+    }
+
     @MainActor
     @Test("Opening a profile does not wait for the importer context")
     func openingDoesNotWaitForImporter() {
@@ -126,5 +142,133 @@ struct ProfilePostsLoadingPolicyTests {
         #expect(!candidates.contains("old-bookmark"))
         #expect(!ProfilePostsLoadingPolicy.shouldIncludeLocalCache(pageCompleted: false))
         #expect(ProfilePostsLoadingPolicy.shouldIncludeLocalCache(pageCompleted: true))
+    }
+}
+
+@Suite("Profile history search")
+struct ProfileHistorySearchTests {
+    @Test("Six consecutive months include leap day and roll back across years")
+    func months() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 10)))
+        var page = ProfileSearchWindow(endingAt: Int(now.timeIntervalSince1970), calendar: calendar)
+        var months = [Int]()
+        for _ in 0..<ProfileSearchWindow.batchSize {
+            months.append(calendar.component(.month, from: page.month))
+            let previous = ProfileSearchWindow(endingAt: page.start - 1, calendar: calendar)
+            #expect(previous.until + 1 == page.since)
+            if months.count == 1 { #expect(previous.end - previous.start + 1 == 29 * 86400) }
+            page = previous
+        }
+        #expect(months == [3, 2, 1, 12, 11, 10])
+    }
+
+    @Test("Profile history requests carry no search text and use bounded author routing")
+    func request() throws {
+        let page = ProfileSearchWindow(endingAt: 1_700_000_000)
+        let id = ProfileHistoryResponse.prefix + UUID().uuidString
+        #expect(usesBoundedPreferredRelayFanOut(id))
+        #expect(!subCanHaveHashtags(id))
+        let filter = try #require(page.request(author: "alice", id: id).filters?.first)
+        #expect(filter.authors == ["alice"])
+        #expect(filter.since == page.start)
+        #expect(filter.until == page.end)
+        #expect(filter.limit == 50)
+        #expect(filter.kinds == ProfileSearchWindow.kinds)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(filter)) as? [String: Any]
+        #expect(Set(json?.keys.map { $0 } ?? []) == ["authors", "kinds", "since", "until", "limit"])
+    }
+
+    @Test("A sparse relay cannot skip a busy relay's history or pin the cursor")
+    func pagination() {
+        var window = ProfileSearchWindow(endingAt: 1_700_000_000)
+        let end = window.end
+        let times = ["a": end, "b": end - 10, "c": end - 400, "d": end - 200]
+        #expect(window.nextUntil(pages: [["a","b"], ["c","d"]], timestamps: times) == end - 10)
+        window.until = end - 10
+        #expect(window.nextUntil(pages: [["b"]], timestamps: times) == end - 11)
+        #expect(window.nextUntil(pages: [["unknown","a"]], timestamps: times) == nil)
+        #expect(window.nextUntil(pages: [], timestamps: times) == nil)
+        window.until = window.start
+        #expect(window.nextUntil(pages: [["x"]], timestamps: ["x": window.start]) == nil)
+    }
+}
+
+@MainActor
+private final class ScriptedHistory: ProfileHistoryProviding {
+    var requests: [ProfileSearchWindow] = []
+    var respond: ((ProfileHistoryPage?) -> Void)?
+    var cancelled = false
+
+    func fetch(window: ProfileSearchWindow, author: Pubkey, account: Pubkey,
+               completion: @escaping (ProfileHistoryPage?) -> Void) {
+        requests.append(window)
+        respond = completion
+    }
+
+    func cancel() { cancelled = true }
+}
+
+extension ProfileHistorySearchTests {
+    @MainActor
+    @Test("Page within a month, stop at six, resume older, ignore late replies, and reuse coverage")
+    func session() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let author = UUID().uuidString
+        let stub = ScriptedHistory()
+        let history = ProfileSearchHistory(author: author, now: now, provider: stub)
+        let empty = ProfileHistoryPage(pages: [], timestamps: [:], cacheable: true)
+        history.resume()
+        history.resume()
+        #expect(stub.requests.count == 1)
+        let first = try #require(stub.requests.first)
+        stub.respond?(.init(pages: [["a","b"]], timestamps: ["a": first.end, "b": first.end - 50], cacheable: true))
+        #expect(history.window.until == first.end - 50)
+        #expect(history.window.since == first.since)
+        #expect(history.revision == 1)
+        for _ in 0..<6 { stub.respond?(empty) }
+        #expect(!history.loading)
+        #expect(stub.requests.count == 7)
+        let oldest = history.window.start
+        history.older()
+        #expect(history.loading)
+        #expect(history.window.until == oldest - 1)
+        history.stop()
+        #expect(stub.cancelled)
+        stub.respond?(empty)
+        #expect(stub.requests.count == 8)
+
+        let reopened = ProfileSearchHistory(author: author, now: now.addingTimeInterval(60), provider: stub)
+        reopened.resume()
+        #expect(reopened.window.since == first.end + 1)
+        stub.respond?(empty)
+        #expect(!reopened.loading)
+        #expect(stub.requests.count == 9)
+        reopened.older()
+        #expect(reopened.window.until == oldest - 1)
+        reopened.stop()
+    }
+
+    @MainActor
+    @Test("Relay failures can be retried and partial months are not cached")
+    func retry() {
+        let stub = ScriptedHistory()
+        let now = Date.now
+        let author = UUID().uuidString
+        let history = ProfileSearchHistory(author: author, now: now, provider: stub)
+        let start = history.window.start
+        history.resume()
+        stub.respond?(nil)
+        #expect(history.failed && !history.loading)
+        history.resume()
+        #expect(history.loading && !history.failed)
+        #expect(history.window.start == start)
+        stub.respond?(.init(pages: [], timestamps: [:], cacheable: false))
+        history.stop()
+        let next = ProfileSearchHistory(author: author, now: now, provider: stub)
+        next.resume()
+        #expect(next.window.start == start)
+        next.stop()
     }
 }

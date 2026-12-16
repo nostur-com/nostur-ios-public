@@ -82,3 +82,126 @@ struct ProfilePostsView: View {
         }
     }
 }
+
+@MainActor
+struct ProfileSearchResults: View {
+    let pubkey: Pubkey
+    let query: String
+    @StateObject private var history: ProfileSearchHistory
+
+    init(pubkey: Pubkey, query: String) {
+        self.pubkey = pubkey
+        self.query = query
+        _history = StateObject(wrappedValue: ProfileSearchHistory(author: pubkey))
+    }
+
+    var body: some View {
+        ZStack {
+            // Keep the search session alive while the field is empty, without
+            // drawing progress or intercepting touches on the profile.
+            Color.clear.allowsHitTesting(false)
+            if !query.isEmpty {
+                ProfileSearchMatches(pubkey: pubkey, query: query, history: history)
+                    .id(query)
+            }
+        }
+        .onAppear { history.resume() }
+        .onDisappear { history.stop() }
+    }
+}
+
+private struct ProfileSearchMatches: View {
+    let pubkey: Pubkey
+    let query: String
+    @ObservedObject var history: ProfileSearchHistory
+    @State private var ids: [PostID]?
+    @State private var failed = false
+
+    var body: some View {
+        NXList(plain: true) {
+            ForEach(ids ?? [], id: \.self) { id in
+                ProfileSearchRow(id: id)
+            }
+            VStack(spacing: 8) {
+                if failed {
+                    Text("Unable to fetch posts")
+                }
+                else if ids == nil {
+                    ProgressView()
+                }
+                else if ids?.isEmpty == true && !history.loading {
+                    Text("No matching posts or replies on this device")
+                }
+                ProfileSearchFooter(history: history)
+            }
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding()
+        }
+        .task(id: history.revision) {
+            do {
+                if ids == nil { try await Task.sleep(nanoseconds: 200_000_000) }
+                let matches = try await SearchModel.profilePostIDs(pubkey: pubkey, query: query)
+                guard !Task.isCancelled else { return }
+                failed = false
+                if ids != matches { ids = matches }
+            }
+            catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
+private struct ProfileSearchFooter: View {
+    @ObservedObject var history: ProfileSearchHistory
+
+    var body: some View {
+        HStack {
+            if history.loading {
+                ProgressView()
+                Text("Searching \(history.window.month.formatted(.dateTime.month(.wide).year()))…")
+            }
+            else if history.failed {
+                Text("Unable to fetch posts")
+                Button("Try again") { history.resume() }
+            }
+            else {
+                Button("Search older posts") { history.older() }
+            }
+        }
+        .font(.subheadline)
+        .buttonStyle(.borderless)
+        .padding(.vertical, 10)
+    }
+}
+
+private struct ProfileSearchRow: View {
+    let id: PostID
+    @Environment(\.theme) private var theme
+    @State private var post: NRPost?
+
+    var body: some View {
+        ZStack {
+            if let post {
+                Box(nrPost: post) {
+                    PostRowDeletable(nrPost: post, missingReplyTo: true, fullWidth: SettingsStore.shared.fullWidthImages, ignoreBlock: true, theme: theme)
+                }
+            }
+            else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 100)
+            }
+        }
+        .frame(maxHeight: DIMENSIONS.POST_MAX_ROW_HEIGHT)
+        .task(id: id) {
+            guard post == nil else { return }
+            let token = SearchCancellationToken()
+            await withTaskCancellationHandler {
+                post = await SearchModel.loadPosts(ids: [id], cancellationToken: token).first
+            } onCancel: {
+                token.cancel()
+            }
+        }
+    }
+}
