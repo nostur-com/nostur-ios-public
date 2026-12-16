@@ -80,6 +80,7 @@ struct ColumnConfigToolbarMenu: ViewModifier {
     
     @AppStorage("enable_zapped_feed") private var enableZappedFeed: Bool = true
     @AppStorage("enable_hot_feed") private var enableHotFeed: Bool = true
+    @AppStorage("enable_this_day_feed") private var enableThisDayFeed: Bool = true
     @AppStorage("enable_picture_feed") private var enablePictureFeed: Bool = true
     @AppStorage("enable_yak_feed") private var enableYakFeed: Bool = true
     @AppStorage("enable_vine_feed") private var enableVineFeed: Bool = true
@@ -174,8 +175,10 @@ struct ColumnConfigToolbarMenu: ViewModifier {
             }
         }
 
-        Button("This day on nostr", systemImage: "calendar") {
-            columnType = .thisDay(.yearAgo)
+        if enableThisDayFeed {
+            Button("This day on nostr", systemImage: "calendar") {
+                columnType = .thisDay(.yearAgo)
+            }
         }
 
         if enableEmojiFeed {

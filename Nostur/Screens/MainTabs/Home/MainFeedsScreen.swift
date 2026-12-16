@@ -29,6 +29,7 @@ struct MainFeedsScreen: View {
     
     @AppStorage("enable_zapped_feed") private var enableZappedFeed: Bool = true
     @AppStorage("enable_hot_feed") private var enableHotFeed: Bool = true
+    @AppStorage("enable_this_day_feed") private var enableThisDayFeed: Bool = true
     @AppStorage("enable_picture_feed") private var enablePictureFeed: Bool = true
     @AppStorage("enable_yak_feed") private var enableYakFeed: Bool = true
     @AppStorage("enable_vine_feed") private var enableVineFeed: Bool = true
@@ -83,6 +84,7 @@ struct MainFeedsScreen: View {
     private var shouldHideTabBar: Bool {
         if (la.viewFollowingPublicKeys.count > 10 && enableZappedFeed) { return false }
         if (la.viewFollowingPublicKeys.count > 10 && enableHotFeed) { return false }
+        if (la.viewFollowingPublicKeys.count > 10 && enableThisDayFeed) { return false }
         if (la.viewFollowingPublicKeys.count > 10 && enablePictureFeed) { return false }
         if (la.viewFollowingPublicKeys.count > 10 && enableYakFeed) { return false }
         if (la.viewFollowingPublicKeys.count > 10 && enableVineFeed) { return false }
@@ -111,6 +113,7 @@ struct MainFeedsScreen: View {
         if hasFollowing && enableEmojiFeed { feeds.append(.init(tab: "Emoji")) }
         if hasFollowing && enableZappedFeed { feeds.append(.init(tab: "Zapped")) }
         if hasFollowing && enableHotFeed { feeds.append(.init(tab: "Hot")) }
+        if hasFollowing && enableThisDayFeed { feeds.append(.init(tab: "ThisDay")) }
         if enableDiscoverListsFeed { feeds.append(.init(tab: "DiscoverLists")) }
         if !AVAILABLE_26 && hasFollowing && enableStreamsFeed { feeds.append(.init(tab: "Streams")) }
         if hasFollowing && enableGalleryFeed { feeds.append(.init(tab: "Gallery")) }
@@ -139,7 +142,7 @@ struct MainFeedsScreen: View {
     }
 
     private var discoveryFeeds: [FeedSwipeSelection] {
-        availableFeeds.filter { ["Emoji", "Zapped", "Hot", "Articles", "Gallery"].contains($0.tab) }
+        availableFeeds.filter { ["Emoji", "Zapped", "Hot", "ThisDay", "Articles", "Gallery"].contains($0.tab) }
     }
 
     private func discoveryFeedIsLoading(_ tab: String) -> Bool {
@@ -275,6 +278,15 @@ struct MainFeedsScreen: View {
                                             secondaryText: String(format: "%ih", hotVM.ago),
                                             selected: selectedSubTab == "Hot")
                                         .id("Hot")
+                                        Spacer()
+                                    }
+
+                                    if la.viewFollowingPublicKeys.count > 10 && enableThisDayFeed {
+                                        TabButton(
+                                            action: { selectedSubTab = "ThisDay" },
+                                            title: String(localized: "This day on nostr"),
+                                            selected: selectedSubTab == "ThisDay")
+                                        .id("ThisDay")
                                         Spacer()
                                     }
                                     
@@ -515,6 +527,7 @@ struct MainFeedsScreen: View {
                                 case "Emoji": EmojiFeed().environmentObject(emojiVM)
                                 case "Zapped": Zapped().environmentObject(zappedVM)
                                 case "Hot": Hot().environmentObject(hotVM)
+                                case "ThisDay": ThisDayHomeFeed()
                                 case "Articles": ArticlesFeed().environmentObject(articlesVM)
                                 case "Gallery": Gallery().environmentObject(galleryVM)
                                 default: EmptyView()
@@ -637,6 +650,11 @@ struct MainFeedsScreen: View {
             createPictureFeed(la.account)
             createYakFeed(la.account)
             createVineFeed(la.account)
+        }
+        .onChange(of: enableThisDayFeed) { enabled in
+            if !enabled && selectedSubTab == "ThisDay" {
+                selectedSubTab = "Following"
+            }
         }
         .onChange(of: shouldHideTabBar) { newValue in
             // We we disable all feeds, the tab bar disappears but does not auto switch to the Following feed, leaving an empty screen, this fixes that:

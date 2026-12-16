@@ -77,6 +77,7 @@ struct FeedMenuLabel: View {
             }
         case "Zapped": Label("Zapped", systemImage: "bolt")
         case "Hot": Label("Hot", systemImage: "flame")
+        case "ThisDay": Label("This day on nostr", systemImage: "calendar")
         case "DiscoverLists": Label("Follow Packs & Lists", systemImage: "person.2.crop.square.stack")
         case "Gallery": Label("Gallery", systemImage: "photo.on.rectangle.angled")
         case "Explore": Label("Explore", systemImage: "binoculars")

@@ -35,6 +35,14 @@ struct ThisDayColumnTests {
         #expect(yesterday.window(now: midnight.addingTimeInterval(-1), calendar: calendar) == ThisDaySelection.custom(year: 2025, month: 12, day: 30).window(calendar: calendar))
     }
 
+    @Test func storedSelectionRoundTrips() {
+        let selections: [ThisDaySelection] = [.yearAgo, .yesterday, .custom(year: 2023, month: 5, day: 10)]
+        for selection in selections {
+            #expect(ThisDaySelection(storageKey: selection.storageKey) == selection)
+        }
+        #expect(ThisDaySelection(storageKey: "nope") == .yearAgo)
+    }
+
     @Test func savedColumnsKeepIndependentDates() throws {
         let columns = [MacColumnConfig(type: .hot), MacColumnConfig(type: .thisDay(.yearAgo)),
                        MacColumnConfig(type: .thisDay(.yesterday)),

@@ -28,6 +28,14 @@ struct Hot: View {
         get { UserDefaults.standard.string(forKey: "selected_subtab") ?? "Hot" }
         set { setSelectedSubTab(newValue) }
     }
+
+    /// Hot scrolls only on its own tab. A dated feed scrolls on the iPhone This day tab.
+    private var showsThisFeed: Bool {
+        if hotVM.day == nil {
+            return selectedSubTab == "Hot"
+        }
+        return selectedSubTab == "ThisDay"
+    }
     
     var body: some View {
 #if DEBUG
@@ -83,11 +91,11 @@ struct Hot: View {
                     }
                 }
                 .onReceive(receiveNotification(.shouldScrollToTop)) { _ in
-                    guard hotVM.day == nil, selectedTab == "Main" && selectedSubTab == "Hot" else { return }
+                    guard selectedTab == "Main", showsThisFeed else { return }
                     self.scrollTo(index: 0)
                 }
                 .onReceive(receiveNotification(.shouldScrollToFirstUnread)) { _ in
-                    guard hotVM.day == nil, selectedTab == "Main" && selectedSubTab == "Hot" else { return }
+                    guard selectedTab == "Main", showsThisFeed else { return }
                     self.scrollTo(index: 0)
                 }
                 .padding(0)

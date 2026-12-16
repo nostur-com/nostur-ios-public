@@ -23,6 +23,7 @@ struct ListsAndFeedsScreen: View {
     
     @AppStorage("enable_zapped_feed") private var enableZappedFeed: Bool = true
     @AppStorage("enable_hot_feed") private var enableHotFeed: Bool = true
+    @AppStorage("enable_this_day_feed") private var enableThisDayFeed: Bool = true
     @AppStorage("enable_picture_feed") private var enablePictureFeed: Bool = true
     @AppStorage("enable_yak_feed") private var enableYakFeed: Bool = true
     @AppStorage("enable_vine_feed") private var enableVineFeed: Bool = true
@@ -86,6 +87,11 @@ struct ListsAndFeedsScreen: View {
                     Text("Posts from anyone which are most liked or reposted by people you follow")
                         .foregroundStyle(.secondary)
                 })
+                Toggle(isOn: $enableThisDayFeed, label: {
+                    Text("This day on nostr")
+                    Text("Hot posts from one day you choose")
+                        .foregroundStyle(.secondary)
+                })
 //                    Toggle(isOn: $enableDiscoverFeed, label: {
 //                        Text("Discover")
 //                        Text("Posts from people you don't follow which are most liked or reposted by people you follow").font(.footnote)
@@ -124,7 +130,7 @@ struct ListsAndFeedsScreen: View {
             } header: {
                 Text("Default feeds")
             } footer: {
-                Text("Picture-only, Yaks, Divines, Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people.")
+                Text("Picture-only, Yaks, Divines, Hot, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people.")
                     .foregroundStyle(.secondary)
             }
         }

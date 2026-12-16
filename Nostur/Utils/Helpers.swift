@@ -66,6 +66,9 @@ func homeTabNavigationTitle(_ selectedList: CloudFeed? = nil) -> String {
     if selectedSubTab() == "Hot" {
         return String(localized: "Hot", comment: "Tab title for the Hot feed")
     }
+    if selectedSubTab() == "ThisDay" {
+        return String(localized: "This day on nostr")
+    }
     if selectedSubTab() == "DiscoverLists" {
         return String(localized: "Follow Packs & Lists", comment: "Tab title for the Discover Lists feed")
     }

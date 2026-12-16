@@ -48,31 +48,81 @@ enum ThisDaySelection: Codable, Equatable {
         let end = calendar.date(byAdding: .day, value: 1, to: start)!
         return Int(start.timeIntervalSince1970)..<Int(end.timeIntervalSince1970)
     }
+
+    /// Stable UserDefaults value for the single iPhone Home feed selection.
+    var storageKey: String {
+        switch self {
+        case .yearAgo:
+            return "yearAgo"
+        case .yesterday:
+            return "yesterday"
+        case let .custom(year, month, day):
+            return String(format: "%04d-%02d-%02d", year, month, day)
+        }
+    }
+
+    init(storageKey: String) {
+        let parts = storageKey.split(separator: "-")
+        if parts.count == 3,
+           let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+           (1...12).contains(month), (1...31).contains(day) {
+            self = .custom(year: year, month: month, day: day)
+        } else if storageKey == "yesterday" {
+            self = .yesterday
+        } else {
+            self = .yearAgo
+        }
+    }
 }
 
 struct ThisDayColumn: View {
+    let selection: ThisDaySelection
+    let save: (ThisDaySelection) -> Void
+
+    var body: some View {
+        ThisDayBrowser(selection: selection, save: save, stylesColumnHeader: true)
+    }
+}
+
+/// The iPhone Home feed. One saved selection, shared with the column's date controls.
+struct ThisDayHomeFeed: View {
+    @AppStorage("this_day_selection") private var storedSelection = ThisDaySelection.yearAgo.storageKey
+
+    var body: some View {
+        ThisDayBrowser(selection: ThisDaySelection(storageKey: storedSelection)) { selection in
+            storedSelection = selection.storageKey
+        }
+    }
+}
+
+private struct ThisDayBrowser: View {
     @Environment(\.theme) private var theme
     @Environment(\.scenePhase) private var phase
     @State private var now = Date.now
     @State private var editing = false
     let selection: ThisDaySelection
     let save: (ThisDaySelection) -> Void
+    var stylesColumnHeader = false
 
     var body: some View {
         let window = selection.window(now: now)
         let day = Date(timeIntervalSince1970: Double(window.lowerBound))
-        ThisDayFeed(window: window, chooseDate: { editing = true })
+        ThisDayFeed(window: window, chooseDate: { editing = true }, showsRefreshButton: stylesColumnHeader)
             .id(window)
             .safeAreaInset(edge: .top, spacing: 0) {
-                dateBar(day)
+                ThisDayDateBar(day: day, now: now, chooseDate: { editing = true }, save: save)
                     .background(theme.listBackground.ignoresSafeArea(.container, edges: .top))
             }
-            .modifier {
-                if #available(iOS 16.0, *) {
-                    $0.toolbarBackground(theme.listBackground, for: .navigationBar)
-                        .toolbarBackground(.visible, for: .navigationBar)
+            .modifier { content in
+                if stylesColumnHeader {
+                    if #available(iOS 16.0, *) {
+                        content.toolbarBackground(theme.listBackground, for: .navigationBar)
+                            .toolbarBackground(.visible, for: .navigationBar)
+                    } else {
+                        content
+                    }
                 } else {
-                    $0
+                    content
                 }
             }
             .onAppear { now = .now }
@@ -83,13 +133,21 @@ struct ThisDayColumn: View {
                 ThisDayEditor(selection: selection, save: save)
             }
     }
+}
 
-    private func dateBar(_ day: Date) -> some View {
+private struct ThisDayDateBar: View {
+    @Environment(\.theme) private var theme
+    let day: Date
+    let now: Date
+    let chooseDate: () -> Void
+    let save: (ThisDaySelection) -> Void
+
+    var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                stepButton(day, by: -1)
+                stepButton(by: -1)
                 Spacer(minLength: 0)
-                Button { editing = true } label: {
+                Button(action: chooseDate) {
                     HStack(spacing: 6) {
                         Image(systemName: "calendar")
                         Text(day, format: .dateTime.month(.abbreviated).day().year())
@@ -102,7 +160,7 @@ struct ThisDayColumn: View {
                 }
                 .accessibilityHint("Choose a date")
                 Spacer(minLength: 0)
-                stepButton(day, by: 1)
+                stepButton(by: 1)
                     .disabled(ThisDaySelection.calendar.isDateInToday(day) || day > now)
             }
             .buttonStyle(.plain)
@@ -111,7 +169,7 @@ struct ThisDayColumn: View {
         }
     }
 
-    private func stepButton(_ day: Date, by offset: Int) -> some View {
+    private func stepButton(by offset: Int) -> some View {
         Button {
             let calendar = ThisDaySelection.calendar
             if let next = calendar.date(byAdding: .day, value: offset, to: day) {
@@ -131,20 +189,26 @@ struct ThisDayColumn: View {
 private struct ThisDayFeed: View {
     @StateObject private var vm: HotViewModel
     let chooseDate: () -> Void
+    let showsRefreshButton: Bool
 
-    init(window: Range<Int>, chooseDate: @escaping () -> Void) {
+    init(window: Range<Int>, chooseDate: @escaping () -> Void, showsRefreshButton: Bool) {
         _vm = StateObject(wrappedValue: HotViewModel(day: window))
         self.chooseDate = chooseDate
+        self.showsRefreshButton = showsRefreshButton
     }
 
     var body: some View {
         Hot(chooseDate: chooseDate)
             .environmentObject(vm)
-            .modifier {
-                if #available(iOS 26.0, *) {
-                    $0.toolbar { refreshButton.sharedBackgroundVisibility(.hidden) }
+            .modifier { content in
+                if showsRefreshButton {
+                    if #available(iOS 26.0, *) {
+                        content.toolbar { refreshButton.sharedBackgroundVisibility(.hidden) }
+                    } else {
+                        content.toolbar { refreshButton }
+                    }
                 } else {
-                    $0.toolbar { refreshButton }
+                    content
                 }
             }
     }
