@@ -2129,6 +2129,7 @@
       }
     },
     "%@ so far" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6853,28 +6854,6 @@
         }
       }
     },
-    "Add #%@" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir #%@"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tambahkan #%@"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "#%@ toevoegen"
-          }
-        }
-      }
-    },
     "Add (%lld)" : {
       "comment" : "Button to 'Add (amount)' contacts",
       "localizations" : {
@@ -6939,6 +6918,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voeg toe (Remote Signer)"
+          }
+        }
+      }
+    },
+    "Add #%@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir #%@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tambahkan #%@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "#%@ toevoegen"
           }
         }
       }
@@ -23903,28 +23904,6 @@
         }
       }
     },
-    "Hashtags…" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hashtags…"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tagar…"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hashtags…"
-          }
-        }
-      }
-    },
     "Hashtags you follow" : {
       "localizations" : {
         "es" : {
@@ -23943,6 +23922,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hashtags die je volgt"
+          }
+        }
+      }
+    },
+    "Hashtags…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hashtags…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tagar…"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hashtags…"
           }
         }
       }
@@ -51457,6 +51458,7 @@
       }
     },
     "The story so far" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
