@@ -534,6 +534,21 @@ private enum ProfileContentSection: Equatable {
         }
     }
 
+    var systemImage: String {
+        switch self {
+        case .posts: "text.bubble"
+        case .replies: "bubble.left"
+        case .media: "photo.on.rectangle"
+        case .articles: "doc.text"
+        case .highlights: "highlighter"
+        case .lists: "list.bullet"
+        case .reactions: "heart"
+        case .zaps: "bolt"
+        case .relays: "antenna.radiowaves.left.and.right"
+        case .withYou: "bubble.left.and.bubble.right"
+        }
+    }
+
     var title: Text {
         switch self {
         case .posts: Text("Posts", comment: "Tab title")
@@ -592,16 +607,12 @@ private struct ProfileSectionTabs: View {
                     menuItem(.relays)
                 }
             } label: {
-                tabLabel(selected: selection.isInMore) {
-                    HStack(spacing: 4) {
-                        menuTabTitle
-                            .font(.subheadline.weight(.semibold))
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.weight(.semibold))
-                            .accessibilityHidden(true)
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                }
+                tabLabel(
+                    systemImage: selection.isInMore ? selection.systemImage : "ellipsis",
+                    title: menuTabTitle,
+                    selected: selection.isInMore,
+                    isMenu: true
+                )
             }
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
@@ -620,12 +631,10 @@ private struct ProfileSectionTabs: View {
         Button {
             select(section)
         } label: {
-            tabLabel(selected: selection == section) {
-                section.title
-                    .font(.subheadline.weight(.semibold))
-            }
+            tabLabel(systemImage: section.systemImage, title: section.title, selected: selection == section)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(section.title)
         .accessibilityAddTraits(selection == section ? .isSelected : [])
     }
 
@@ -638,22 +647,33 @@ private struct ProfileSectionTabs: View {
         }
     }
 
-    private func tabLabel(selected: Bool, @ViewBuilder label: () -> some View) -> some View {
-        label()
-            .foregroundStyle(selected ? theme.accent : theme.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 2)
-            .padding(.bottom, 4)
-            .overlay(alignment: .bottom) {
-                Capsule()
-                    .fill(selected ? theme.accent : Color.clear)
-                    .frame(height: 2)
-                    .accessibilityHidden(true)
+    private func tabLabel(systemImage: String, title: Text, selected: Bool, isMenu: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.title3.weight(.medium))
+            if selected {
+                title
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                if isMenu {
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
+        }
+        .foregroundStyle(selected ? theme.accent : theme.secondary)
+        .padding(.horizontal, selected ? 12 : 0)
+        .frame(minHeight: 44)
+        .overlay(alignment: .bottom) {
+            if selected {
+                Capsule()
+                    .fill(theme.accent)
+                    .frame(height: 2)
+            }
+        }
+        .frame(minWidth: 44, maxWidth: selected ? nil : .infinity)
+        .contentShape(Rectangle())
     }
 
     private func menuItem(_ section: ProfileContentSection) -> some View {
