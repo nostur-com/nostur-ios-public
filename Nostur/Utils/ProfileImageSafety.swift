@@ -18,6 +18,13 @@ enum ProfileImageSafety {
         let maximumAnimatedFrameCount: Int
         let maximumAnimatedPixelCount: Int64
 
+        // Allow long comics and panoramas without relaxing animation limits.
+        var maximumStillDimension: Int? = nil
+
+        func dimensionLimit(frameCount: Int) -> Int {
+            frameCount == 1 ? (maximumStillDimension ?? maximumDimension) : maximumDimension
+        }
+
         static let profilePicture = Policy(
             maximumDimension: 4_096,
             maximumPixelCount: 16_777_216,
@@ -40,7 +47,8 @@ enum ProfileImageSafety {
             maximumDimension: 12_000,
             maximumPixelCount: 100_000_000,
             maximumAnimatedFrameCount: 400,
-            maximumAnimatedPixelCount: 350_000_000
+            maximumAnimatedPixelCount: 350_000_000,
+            maximumStillDimension: 32_768
         )
         static let postLoadAnyway = Policy(
             maximumDimension: 12_000,
@@ -48,7 +56,8 @@ enum ProfileImageSafety {
             // User-requested playback can exceed automatic limits. Rolling
             // buffers bound memory; retain a cap on total animation work.
             maximumAnimatedFrameCount: 1_200,
-            maximumAnimatedPixelCount: 500_000_000
+            maximumAnimatedPixelCount: 500_000_000,
+            maximumStillDimension: 32_768
         )
         static let emoji = Policy(
             maximumDimension: 1_024,
@@ -66,12 +75,13 @@ enum ProfileImageSafety {
         }
 
         let frameCount = CGImageSourceGetCount(source)
+        let limit = policy.dimensionLimit(frameCount: frameCount)
         guard frameCount > 0, frameCount <= policy.maximumAnimatedFrameCount,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = integerValue(properties[kCGImagePropertyPixelWidth]),
               let height = integerValue(properties[kCGImagePropertyPixelHeight]),
               width > 0, height > 0,
-              width <= policy.maximumDimension, height <= policy.maximumDimension else {
+              width <= limit, height <= limit else {
             return false
         }
 
@@ -96,8 +106,9 @@ enum ProfileImageSafety {
             return .unreadable
         }
         let (pixels, overflow) = Int64(width).multipliedReportingOverflow(by: Int64(height))
+        let limit = policy.dimensionLimit(frameCount: CGImageSourceGetCount(source))
         guard !overflow, pixels <= policy.maximumPixelCount,
-              width <= policy.maximumDimension, height <= policy.maximumDimension else {
+              width <= limit, height <= limit else {
             return .tooLarge
         }
         return .valid

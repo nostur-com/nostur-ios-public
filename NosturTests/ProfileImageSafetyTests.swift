@@ -326,6 +326,24 @@ final class ProfileImageSafetyTests: XCTestCase {
         XCTAssertTrue(source.cancellable.isCancelled)
     }
 
+    func testLongPostImagesRespectStillAndAnimationLimits() throws {
+        let strip = try makeGIF(width: 1, height: 24_866)
+        let panorama = try makeGIF(width: 32_768, height: 1)
+        let oversized = try makeGIF(width: 1, height: 32_769)
+        let animation = try makeGIF(width: 1, height: 12_001, frameCount: 2)
+        for policy in [ProfileImageSafety.Policy.post, .postLoadAnyway] {
+            for data in [strip, panorama] {
+                XCTAssertTrue(ProfileImageSafety.isSafeImageDimensions(data, policy: policy))
+                XCTAssertTrue(ProfileImageSafety.isSafeAnimatedImage(data, policy: policy))
+            }
+            for data in [oversized, animation] {
+                XCTAssertFalse(ProfileImageSafety.isSafeImageDimensions(data, policy: policy))
+                XCTAssertFalse(ProfileImageSafety.isSafeAnimatedImage(data, policy: policy))
+            }
+        }
+        XCTAssertFalse(ProfileImageSafety.isSafeImageDimensions(strip, policy: .banner))
+    }
+
     private func makeGIF(width: Int, height: Int, frameCount: Int = 1) throws -> Data {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let context = try XCTUnwrap(CGContext(
