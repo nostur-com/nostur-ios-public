@@ -8,9 +8,6 @@
 import SwiftUI
 
 struct PaymentAmountSelector: View {
-    @Environment(\.openURL) private var openURL
-    @Environment(\.dismiss) private var dismiss
-    @State private var errorMessage: String? = nil
     private let paymentInfo: PaymentInfo
     
     init(paymentInfo: PaymentInfo) {
@@ -104,23 +101,7 @@ struct PaymentAmountSelector: View {
                     }
                     
                     Task {
-                        let response = try await LUD16.getInvoice(url:paymentInfo.callback, amount: UInt64(amount * 1000), zapRequestNote: signedZapRequestNote)
-                        
-                        if response.pr != nil {
-                            await MainActor.run {
-                                if SettingsStore.shared.nwcReady {
-                                    if nwcSendPayInvoiceRequest(response.pr!) {
-                                        dismiss()
-                                    }
-                                    else {
-                                        errorMessage = String(localized:"There was a problem, could not send sats", comment: "Error message")
-                                    }
-                                }
-                                else {
-                                    openURL(URL(string: "\(SettingsStore.shared.defaultLightningWallet.scheme)\(response.pr!)")!)
-                                }
-                            }
-                        }
+                        await requestInvoice(amount: amount, zapRequestNote: signedZapRequestNote)
                     }
                     return
                 }
@@ -153,25 +134,7 @@ struct PaymentAmountSelector: View {
                                 }
                             }
                             
-                            let response = try await LUD16.getInvoice(url:paymentInfo.callback, amount: UInt64(amount * 1000), zapRequestNote: signedZapRequestNote)
-                            
-                            if response.pr != nil {
-                                await MainActor.run {
-                                    if SettingsStore.shared.nwcReady {
-                                        // NWC WALLET INSTANT ZAPS
-                                        if nwcSendPayInvoiceRequest(response.pr!) {
-                                            dismiss()
-                                        }
-                                        else {
-                                            errorMessage = String(localized:"There was a problem, could not send sats", comment: "Error message")
-                                        }
-                                    }
-                                    else {
-                                        // OLD STYLE WALLET
-                                        openURL(URL(string: "\(SettingsStore.shared.defaultLightningWallet.scheme)\(response.pr!)")!)
-                                    }
-                                }
-                            }
+                            await requestInvoice(amount: amount, zapRequestNote: signedZapRequestNote)
                         }
                         
                     })
@@ -194,73 +157,49 @@ struct PaymentAmountSelector: View {
                     }
                     
                     Task {
-                        let response = try await LUD16.getInvoice(url:paymentInfo.callback, amount: UInt64(amount * 1000), zapRequestNote: signedZapRequestNote)
-                        
-                        if response.pr != nil {
-                            await MainActor.run {
-                                if SettingsStore.shared.nwcReady {
-                                    // NWC WALLET INSTANT ZAPS
-                                    if nwcSendPayInvoiceRequest(response.pr!) {
-                                        dismiss()
-                                    }
-                                    else {
-                                        errorMessage = String(localized:"There was a problem, could not send sats", comment: "Error message")
-                                    }
-                                }
-                                else {
-                                 // OLD STYLE WALLET
-                                    openURL(URL(string: "\(SettingsStore.shared.defaultLightningWallet.scheme)\(response.pr!)")!)
-                                }
-                            }
-                        }
-                        else {
-                            L.og.error("🔴🔴 response.pr: Could not fetch invoice from: \(paymentInfo.callback)")
-                            DispatchQueue.main.async {
-                                sendNotification(.anyStatus, ("Could not fetch invoice from: \(paymentInfo.callback)", "APP_NOTICE"))
-                            }
-                        }
+                        await requestInvoice(amount: amount, zapRequestNote: signedZapRequestNote)
                     }
                 }
             }
             catch {
-                L.fetching.notice("problem fetching ln invoice / or signing zap request note. callback: \(paymentInfo.callback) \(error)")
+                sendNotification(.anyStatus, (String(localized: "Could not sign the zap request"), "APP_NOTICE"))
             }
         }
         else {
             Task {
-                do {
-                    let response = try await LUD16.getInvoice(url:paymentInfo.callback, amount: UInt64(amount * 1000))
-                    
-                    if response.pr != nil {
-                        await MainActor.run {
-                            if SettingsStore.shared.nwcReady {
-                                // NWC WALLET INSTANT ZAPS
-                                if nwcSendPayInvoiceRequest(response.pr!) {
-                                    dismiss()
-                                }
-                                else {
-                                    errorMessage = String(localized:"There was a problem, could not send sats", comment: "Error message")
-                                }
-                            }
-                            else {
-                             // OLD STYLE WALLET
-                                openURL(URL(string: "\(SettingsStore.shared.defaultLightningWallet.scheme)\(response.pr!)")!)
-                            }
-                        }
-                    }
-                }
-                catch {
-                    L.fetching.notice("problem fetching ln invoice. callback:\(paymentInfo.callback) \(error)")
-                }
+                await requestInvoice(amount: amount)
             }
         }
     }
-    
+
+    // The amount sheet dismisses immediately, before the invoice arrives.
+    @MainActor
+    private func requestInvoice(amount: Double, zapRequestNote: NEvent? = nil) async {
+        let response = try? await LUD16.getInvoice(url: paymentInfo.callback, amount: UInt64(amount * 1000), zapRequestNote: zapRequestNote)
+        guard let invoice = response?.pr?.trimmingCharacters(in: .whitespacesAndNewlines), !invoice.isEmpty else {
+            sendNotification(.anyStatus, (String(localized: "Could not fetch a Lightning invoice"), "APP_NOTICE"))
+            return
+        }
+
+        if SettingsStore.shared.nwcReady {
+            if !nwcSendPayInvoiceRequest(invoice) {
+                sendNotification(.anyStatus, (String(localized: "There was a problem, could not send sats"), "APP_NOTICE"))
+            }
+            return
+        }
+
+        let wallet = SettingsStore.shared.defaultLightningWallet
+        guard let url = URL(string: wallet.scheme + invoice), await UIApplication.shared.open(url) else {
+            let message = wallet.scheme == "lightning:"
+                ? String(localized: "Could not open a Lightning wallet")
+                : String(localized: "Could not open \(wallet.name) for this invoice")
+            sendNotification(.anyStatus, (message, "APP_NOTICE"))
+            return
+        }
+    }
+
     var body: some View {
         VStack {
-            if let errorMessage {
-                Text(errorMessage).fontWeight(.bold).foregroundColor(.red)
-            }
             ZapCustomizerSheet(name: (paymentInfo.nrPost?.anyName ?? paymentInfo.nrContact?.anyName) ?? "", supportsZap: paymentInfo.supportsZap, sendAction: { customZap in
                 amountSelected(customZap: customZap)
             })
