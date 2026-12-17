@@ -132,6 +132,7 @@ final class SettingsStore: ObservableObject {
         LightningWallet(name: "BlueWallet", scheme: "bluewallet:lightning:"), // https://github.com/BlueWallet/BlueWallet/wiki/Deeplinking
         LightningWallet(name: "Breez", scheme: "breez:lightning:"), // https://github.com/breez/breezmobile/issues/300
         LightningWallet(name: "Cash App", scheme: "https://cash.app/launch/lightning/"),
+        LightningWallet(name: "Glow (Breez)", scheme: "glow:"), // https://github.com/breez/glow-web/blob/74a77a8147575dc408fae5c761dbb203cc0bc608/src/utils/deepLink.test.ts#L25-L29
         LightningWallet(name: "Muun", scheme: "muun:"),
         LightningWallet(name: "Phoenix", scheme: "phoenix:lightning:"),
         LightningWallet(name: "Strike", scheme: "strike:"),
