@@ -24597,53 +24597,72 @@
         }
       }
     },
-    "Hot" : {
-      "comment" : "Feed title\nTab title for feed of hot/popular posts\nTab title for the Hot feed",
+    "For You" : {
+      "comment" : "Feed title",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Caliente"
+            "value" : "Para ti"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Panas"
+            "value" : "Untuk Anda"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hot"
+            "value" : "Voor jou"
           }
         }
       }
     },
-    "Hot feed time frame" : {
+    "For You time frame" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Periodo del feed Popular"
+            "value" : "Intervalo de Para ti"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kerangka waktu feed panas"
+            "value" : "Rentang waktu Untuk Anda"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hot-feed tijdsvak"
+            "value" : "Periode voor ‘Voor jou’"
           }
         }
       }
     },
-    "Hot posts from one day you choose" : {
-
+    "Popular posts from a day you choose" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publicaciones populares del día que elijas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Postingan populer dari hari pilihan Anda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Populaire berichten van een dag naar keuze"
+          }
+        }
+      }
     },
     "Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
       "extractionState" : "stale",
@@ -35740,8 +35759,27 @@
         }
       }
     },
-    "Picture-only, Yaks, Divines, Hot, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
-
+    "Picture-only, Yaks, Divines, For You, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo imágenes, Yaks, Divines, Para ti, Este día en nostr, Descubrir, Galería y Artículos solo se muestran si sigues a más de 10 personas."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanya gambar, Yaks, Divines, Untuk Anda, Hari ini di nostr, Temukan, Galeri, dan Artikel hanya terlihat jika Anda mengikuti lebih dari 10 orang."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alleen foto’s, Yaks, Divines, Voor jou, Deze dag op nostr, Ontdekken, Galerij en Artikelen zijn alleen zichtbaar als je meer dan 10 mensen volgt."
+          }
+        }
+      }
     },
     "Picture, Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
       "extractionState" : "stale",
@@ -40724,7 +40762,7 @@
       }
     },
     "Refresh" : {
-      "comment" : "Toolbar action to refresh the emoji feed\nToolbar action to refresh the gallery feed\nToolbar action to refresh the hot feed\nToolbar action to refresh the zapped feed",
+      "comment" : "Toolbar action to refresh the emoji feed\nToolbar action to refresh the gallery feed\nToolbar action to refresh the For You feed\nToolbar action to refresh the zapped feed",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -50737,24 +50775,24 @@
         }
       }
     },
-    "The Hot feed shows posts from anyone which are most liked or reposted by people you follow in the last %lld hours" : {
+    "For You ranks posts by how many people you follow reacted to or reposted them in the last %lld hours." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El feed Popular muestra las publicaciones con más Me gusta o republicaciones de las personas que sigues durante las últimas %lld horas."
+            "value" : "Para ti ordena las publicaciones según cuántas personas de las que sigues reaccionaron a ellas o las republicaron en las últimas %lld horas."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Feed Panas menampilkan kiriman dari siapa pun yang paling disukai atau diposkan ulang oleh orang yang Anda ikuti dalam %lld jam terakhir"
+            "value" : "Untuk Anda mengurutkan postingan berdasarkan jumlah orang yang Anda ikuti yang bereaksi atau memposting ulang dalam %lld jam terakhir."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Berichten van iedereen met de meeste reacties of herplaatsingen door mensen die je volgt in de afgelopen %lld uur"
+            "value" : "Voor jou rangschikt berichten op basis van het aantal mensen dat je volgt dat er in de afgelopen %lld uur op reageerde of ze opnieuw plaatste."
           }
         }
       }

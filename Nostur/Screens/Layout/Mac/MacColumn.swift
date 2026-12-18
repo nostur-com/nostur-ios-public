@@ -42,7 +42,7 @@ struct MacColumn: View {
         case .cloudFeed(let cloudFeedId):
             return vm.availableFeeds.first(where: { $0.id?.uuidString == cloudFeedId })?.feedTitle() ?? "(Untitled)"
         case .hot:
-            return String(localized: "Hot", comment: "Feed title")
+            return String(localized: "For You", comment: "Feed title")
         case .thisDay:
             return String(localized: "This day on nostr")
         case .zapped:

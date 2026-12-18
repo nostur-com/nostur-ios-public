@@ -76,7 +76,7 @@ struct FeedMenuLabel: View {
                 Image("LaughterIcon").renderingMode(.template)
             }
         case "Zapped": Label("Zapped", systemImage: "bolt")
-        case "Hot": Label("Hot", systemImage: "flame")
+        case "Hot": Label("For You", systemImage: "sparkles")
         case "ThisDay": Label("This day on nostr", systemImage: "calendar")
         case "DiscoverLists": Label("Follow Packs & Lists", systemImage: "person.2.crop.square.stack")
         case "Gallery": Label("Gallery", systemImage: "photo.on.rectangle.angled")

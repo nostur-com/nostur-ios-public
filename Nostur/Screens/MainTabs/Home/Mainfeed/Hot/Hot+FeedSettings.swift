@@ -25,7 +25,7 @@ struct HotFeedSettings: View {
                     Text("2h").tag(2)
                 }
                 .pickerStyle(.segmented)
-            } header: { Text("Hot feed time frame") } footer: { Text("The Hot feed shows posts from anyone which are most liked or reposted by people you follow in the last \(hotVM.ago) hours") }
+            } header: { Text("For You time frame") } footer: { Text("For You ranks posts by how many people you follow reacted to or reposted them in the last \(hotVM.ago) hours.") }
             
             if !IS_DESKTOP_COLUMNS() {
                 Toggle(isOn: $enableHotFeed, label: {

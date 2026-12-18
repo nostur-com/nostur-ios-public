@@ -113,7 +113,7 @@ struct TabButton<Content: View>: View {
                         
                         TabButton(action: {
                             print("dede")
-                        }, title: "Hot", secondaryText: "4h")
+                        }, title: "For You", secondaryText: "4h")
                         Spacer()
                         
                         TabButton(action: {
@@ -171,7 +171,7 @@ struct TabButton<Content: View>: View {
                 
                 TabButton(action: {
                     print("dede")
-                }, title: "Hot", secondaryText: "4h")
+                }, title: "For You", secondaryText: "4h")
                 
                 TabButton(action: {
                     print("dede")

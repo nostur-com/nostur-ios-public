@@ -92,7 +92,7 @@ struct Zapped: View {
                 .padding(0)
             case .timeout:
                 VStack {
-                    Text("Time-out while loading hot feed")
+                    Text("Time-out while loading feed")
                     Button("Try again") { zappedVM.reload() }
                 }
                 .centered()

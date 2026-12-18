@@ -63,7 +63,7 @@ struct HotColumn: View {
         ToolbarItem(placement: .navigationBarTrailing) {
             Group {
                 if !isFeedLoading {
-                Button(String(localized: "Refresh", comment: "Toolbar action to refresh the hot feed"), systemImage: "arrow.clockwise") {
+                Button(String(localized: "Refresh", comment: "Toolbar action to refresh the For You feed"), systemImage: "arrow.clockwise") {
                     Task {
                         await vm.refresh()
                     }

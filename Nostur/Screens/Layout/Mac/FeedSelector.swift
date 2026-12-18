@@ -170,7 +170,7 @@ struct ColumnConfigToolbarMenu: ViewModifier {
 #endif
         
         if enableHotFeed {
-            Button("Hot", systemImage: "flame") {
+            Button("For You", systemImage: "sparkles") {
                 columnType = .hot
             }
         }

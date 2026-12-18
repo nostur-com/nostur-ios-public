@@ -83,13 +83,13 @@ struct ListsAndFeedsScreen: View {
                         .foregroundStyle(.secondary)
                 })
                 Toggle(isOn: $enableHotFeed, label: {
-                    Text("Hot")
+                    Text("For You")
                     Text("Posts from anyone which are most liked or reposted by people you follow")
                         .foregroundStyle(.secondary)
                 })
                 Toggle(isOn: $enableThisDayFeed, label: {
                     Text("This day on nostr")
-                    Text("Hot posts from one day you choose")
+                    Text("Popular posts from a day you choose")
                         .foregroundStyle(.secondary)
                 })
 //                    Toggle(isOn: $enableDiscoverFeed, label: {
@@ -130,7 +130,7 @@ struct ListsAndFeedsScreen: View {
             } header: {
                 Text("Default feeds")
             } footer: {
-                Text("Picture-only, Yaks, Divines, Hot, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people.")
+                Text("Picture-only, Yaks, Divines, For You, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people.")
                     .foregroundStyle(.secondary)
             }
         }

@@ -274,7 +274,7 @@ struct MainFeedsScreen: View {
                                     if la.viewFollowingPublicKeys.count > 10 && enableHotFeed {
                                         TabButton(
                                             action: { selectedSubTab = "Hot" },
-                                            title: String(localized:"Hot", comment:"Tab title for feed of hot/popular posts"),
+                                            title: String(localized: "For You", comment: "Feed title"),
                                             secondaryText: String(format: "%ih", hotVM.ago),
                                             selected: selectedSubTab == "Hot")
                                         .id("Hot")

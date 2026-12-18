@@ -112,7 +112,7 @@ struct Hot: View {
                     .centered()
                 } else {
                     VStack {
-                        Text("Time-out while loading hot feed")
+                        Text("Time-out while loading feed")
                         Button("Try again") { hotVM.reload() }
                     }
                     .centered()
