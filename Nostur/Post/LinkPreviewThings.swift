@@ -63,6 +63,11 @@ final class LinkPreviewResponseLoader: NSObject, URLSessionDataDelegate, @unchec
         queue.maxConcurrentOperationCount = 1
         queue.qualityOfService = .utility
         configuration.urlCache = nil
+#if NOSTUR_PERF
+        if ReplayImageProtocol.mixed && requestURL.host == ReplayImageProtocol.host {
+            configuration.protocolClasses = [ReplayImageProtocol.self] + (configuration.protocolClasses ?? [])
+        }
+#endif
         configuration.timeoutIntervalForRequest = 5
         configuration.timeoutIntervalForResource = 8
         if isYouTubeChannel {

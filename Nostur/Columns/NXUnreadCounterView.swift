@@ -49,6 +49,12 @@ struct NXUnreadCounterView: View {
                     }
             )
             .onTapGesture(perform: onTap)
+#if NOSTUR_PERF
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("benchmark.unread")
+            .accessibilityLabel(Text(verbatim: String(unreadState.unreadCount)))
+#endif
             .simultaneousGesture(
                 LongPressGesture().onEnded { _ in
                     onLongPress()

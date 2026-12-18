@@ -1,0 +1,420 @@
+"""Run the signed Following benchmark on the reference iPhone."""
+import argparse
+import contextlib
+import datetime
+import hashlib
+import json
+import math
+import os
+import signal
+from pathlib import Path
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+RESULTS = Path("perf-results")
+NONINTERACTIVE = {"stdin": subprocess.DEVNULL, "start_new_session": True}
+SCENARIOS = {"mixed": "testMixedDuringImports", "unread": "testNextUnread",
+             "media": "testMediaDuringImports", "scroll": "testFollowingDuringImports"}
+TESTS = {**SCENARIOS, "quick": "testQuick"}
+BUILD_RECORD = RESULTS / "release-build.json"
+os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_SSH_COMMAND="ssh -o BatchMode=yes",
+                  GIT_ASKPASS="/usr/bin/false", SSH_ASKPASS="/usr/bin/false")
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, timeout=120, **NONINTERACTIVE).strip()
+
+
+def device_id():
+    devices = json.loads(output("xcrun", "xcdevice", "list", "--timeout", "2"))
+    phones = [d for d in devices if not d.get("simulator") and d.get("available")
+              and d.get("modelCode") == "iPhone14,3"]
+    if len(phones) != 1:
+        raise ValueError("Connect and unlock one iPhone 13 Pro Max. Check pairing and Developer Mode in Xcode.")
+    return phones[0]["identifier"]
+
+
+def source_version():
+    commit = output("git", "rev-parse", "--short=12", "HEAD")
+    paths = ("Nostur", "Libraries", "NosturPerf", "NosturPerfUITests", "Nostur.xcodeproj/project.pbxproj",
+             "Nostur.xcodeproj/xcshareddata/xcschemes/NosturPerf.xcscheme",
+             "Nostur.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+             "Assets.xcassets", "Themes.xcassets")
+    diff = subprocess.check_output(["git", "diff", "HEAD", "--", *paths], **NONINTERACTIVE)
+    changes = hashlib.sha256(diff)
+    untracked = output("git", "ls-files", "--others", "--exclude-standard", "--", *paths)
+    for name in untracked.splitlines():
+        changes.update(name.encode())
+        changes.update(Path(name).read_bytes())
+    return commit + ("-dirty-" + changes.hexdigest()[:10] if diff or untracked else "")
+
+
+def extract_metrics(tests, quick=False):
+    samples = 1 if quick else 5
+    metrics = {}
+    for test in tests:
+        for run in test["testRuns"]:
+            for metric in run["metrics"]:
+                name = metric["displayName"]
+                unit = metric["unitOfMeasurement"]
+                key = metric.get("identifier") or name
+                values = metric["measurements"]
+                if not values:
+                    continue
+                if len(values) != samples or not all(math.isfinite(x) for x in values):
+                    raise ValueError(f"Expected {samples} sample(s) of {name}, got {values}")
+                if key in metrics:
+                    raise ValueError(f"Duplicate metric {key}")
+                metrics[key] = dict(name=name, unit=unit, median=statistics.median(values),
+                                    low=min(values), high=max(values))
+    if not any("hitch" in (key + m["name"]).lower() for key, m in metrics.items()):
+        raise ValueError("No hitch measurements. Inspect metrics.json and results.xcresult.")
+    if quick:
+        for suffix in ("NextUnread.duration", "Scroll_DraggingAndDeceleration.duration",
+                       "Hitch-NosturPerf.number", "animation.hitch.number"):
+            if not any(key.endswith(suffix) for key in metrics):
+                raise ValueError(f"Missing quick measurement: {suffix}")
+    return metrics
+
+
+def render(report, baseline):
+    quick = report["environment"]["scenario"] == "quick"
+    lines = [report["run"], "Single sample. Confirm changes with --suite." if quick else
+             "Five samples per metric. Median [min, max]."]
+    if baseline:
+        lines.append("Compared with " + baseline["run"])
+        if not comparable(report["environment"], baseline["environment"]):
+            raise ValueError("Device, OS, Xcode or workload changed. Use --baseline to start a new series.")
+        if report["environment"] != baseline["environment"]:
+            lines.append("Comparing the unchanged full scenario across reviewed harness extensions.")
+        if report["metrics"].keys() != baseline["metrics"].keys():
+            raise ValueError("Metric set changed. Inspect metrics.json before updating the baseline.")
+    else:
+        lines.append("New baseline")
+    for key, metric in report["metrics"].items():
+        value = metric["median"]
+        line = f'{metric["name"]} ({metric["unit"]}): {value:.5g}'
+        if not quick:
+            line += f' [{metric["low"]:.5g}, {metric["high"]:.5g}]'
+        if baseline:
+            old = baseline["metrics"][key]
+            if old["unit"] != metric["unit"]:
+                raise ValueError("Measurement units changed for " + key)
+            delta = value - old["median"]
+            line += f'   baseline {old["median"]:.5g}, change {delta:+.5g}'
+            if old["median"]:
+                line += f' ({delta / old["median"]:+.1%})'
+            if not quick and ("hitch" in (key + metric["name"]).lower() or key.endswith(".duration")):
+                if metric["low"] > old["high"]:
+                    line += "   WORSE"
+                elif metric["high"] < old["low"]:
+                    line += "   BETTER"
+                else:
+                    line += "   ranges overlap"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def save_report(directory, report, replace):
+    reference = directory.parent / "baseline.json"
+    baseline = None
+    if reference.exists() and not replace:
+        baseline = json.loads(reference.read_text())
+    payload = json.dumps(report, indent=2) + "\n"
+    (directory / "report.json").write_text(payload)
+    summary = render(report, baseline)
+    (directory / "summary.txt").write_text(summary + "\n")
+    if baseline is None:
+        with tempfile.NamedTemporaryFile(mode="w", dir=directory.parent, delete=False) as temp:
+            temp.write(payload)
+        Path(temp.name).replace(reference)
+    print(summary)
+    return baseline
+
+
+def build_record(version, settings):
+    targets = json.loads(output("xcodebuild", *settings, "-showBuildSettings", "-json"))
+    products = Path(next(t["buildSettings"]["BUILT_PRODUCTS_DIR"] for t in targets if t["target"] == "NosturPerf"))
+    binaries = ("NosturPerf.app/NosturPerf",
+                "NosturPerfUITests-Runner.app/PlugIns/NosturPerfUITests.xctest/NosturPerfUITests")
+    return dict(version=version, xcode=output("xcodebuild", "-version"),
+                binaries={name: hashlib.sha256((products / name).read_bytes()).hexdigest() for name in binaries})
+
+
+def workload_id(scenario="unread"):
+    workload = hashlib.sha256()
+    for path in sorted([*Path("NosturPerf").glob("*.swift"), *Path("NosturPerfUITests").glob("*.swift")]):
+        workload.update(path.read_bytes())
+    if scenario in ("mixed", "quick"):
+        workload.update(Path("NosturPerf/ride.mp4").read_bytes())
+    return workload.hexdigest()
+
+
+def comparable(current, reference):
+    if current == reference:
+        return True
+    # Reviewed harness extensions preserve the full scenarios. Quick uses
+    # exact matches only. Any further fixture edit requires another review.
+    plain = {
+        "b59181c2a84504e2e0e073138a639671dc4b948cadc9800be6f5e6fef50755ca",
+        "0be134fdd163ea651e6467f99d7c5dd4de90d924cee152322cdb5d5043d0fdc0",
+    }
+    reviewed = {
+        "unread": plain | {
+            "1c3c8970af66dad6cb1db3fc1ccaf6c739a7f716b9f8c40ab80de3bae72e5548",
+            "7550a8e737605cc443a3629f1145e05d5eb0c26a10e46aa050891f115b8392a6",
+        },
+        "scroll": plain,
+        "media": plain,
+        "mixed": {
+            "e9ab8de86e2e929f17daea8e6a0cfdc4ac642f9c09fc4722a8984c1303904c59",
+            "676eb9c57bb262c38706a7c8406c8416853045d1a61042bcea47cb87a1ba4943",
+        },
+    }
+    return ({current["workload"], reference["workload"]} <= reviewed.get(current["scenario"], set())
+            and dict(current, workload=reference["workload"]) == reference)
+
+
+def run_xcode(command, directory):
+    started = time.monotonic()
+    finished = threading.Event()
+    phase = "Preparing existing build" if "test-without-building" in command else "Preparing build"
+    failed_at = None
+
+    def stop_group():
+        if proc.poll() is not None:
+            return
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def show_progress():
+        while not finished.wait(20):
+            elapsed = int(time.monotonic() - started)
+            if elapsed >= 1200:
+                print("Xcode timed out. Stopping this run.", flush=True)
+                stop_group()
+                return
+            if failed_at is not None and time.monotonic() - failed_at >= 30:
+                print("Xcode did not finish after failure. Stopping this run.", flush=True)
+                stop_group()
+                return
+            print(f"[{elapsed // 60}:{elapsed % 60:02}] {phase}…", flush=True)
+
+    stages = {
+        "Resolve Package Graph": "Resolving packages",
+        "Prepare packages": "Preparing dependencies",
+        "GatherProvisioningInputs": "Checking signing",
+        "SwiftDriver NosturPerf ": "Checking app build",
+        "SwiftCompile normal arm64 Compiling": "Compiling optimized Swift (can take several minutes)",
+        "SwiftDriver NosturPerfUITests ": "Compiling UI tests",
+        "Test Suite ": "Running tests on iPhone",
+        "Testing started": "Running tests on iPhone",
+    }
+    with (directory / "run.log").open("w", buffering=1) as log:
+        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **NONINTERACTIVE) as proc:
+            heartbeat = threading.Thread(target=show_progress, daemon=True)
+            heartbeat.start()
+            try:
+                for line in proc.stdout:
+                    log.write(line)
+                    if "device is locked" in line.lower() or "Waiting for the destination to become ready" in line:
+                        raise ValueError("Device unavailable. Unlock the iPhone and retry.")
+                    if line.startswith("Ld ") and "/NosturPerf.app/NosturPerf " in line:
+                        phase = "Linking Nostur Perf"
+                        print(f"{phase}…", flush=True)
+                    if line.startswith("CodeSign ") and "/NosturPerfUITests-Runner.app " in line:
+                        phase = "Signing test runner"
+                        print(f"{phase}…", flush=True)
+                    for prefix, stage in stages.items():
+                        if line.startswith(prefix) and phase != stage:
+                            phase = stage
+                            print(f"{phase}…", flush=True)
+                            break
+                    if line.startswith("Test Suite 'All tests' failed"):
+                        phase = "Finishing failed test"
+                        failed_at = time.monotonic()
+                    if line.startswith(("Test Case ", "Test Suite ", "** TEST")) or "error:" in line or (
+                        line.startswith("    t =") and any(step in line for step in ("Launch nostur.", "Press Target", "Tap "))
+                    ):
+                        print(line.rstrip(), flush=True)
+            except BaseException:
+                stop_group()
+                raise
+            finally:
+                finished.set()
+                heartbeat.join()
+    return proc.returncode
+
+
+def build_and_test(command, directory):
+    bundle = directory / "results.xcresult"
+    log = directory / "run.log"
+    for attempt in range(2):
+        if run_xcode([*command, "-resultBundlePath", str(bundle)], directory) == 0:
+            return bundle
+        with log.open() as stream:
+            missing_profile = any("Build input file cannot be found:" in line and
+                                  ".mobileprovision" in line for line in stream)
+        if attempt or not missing_profile:
+            raise ValueError(f"Build or test failed. See {log}")
+        # Xcode can refresh a wildcard profile while another target still
+        # references its old UUID. A new invocation resolves signing again.
+        log.rename(directory / "signing-attempt.log")
+        if bundle.exists():
+            bundle.rename(directory / "signing-attempt.xcresult")
+        print("Missing provisioning profile. Retrying automatic signing once…", flush=True)
+
+
+def run_scenario(udid, scenario, no_build, replace):
+    version = source_version()
+    settings = ["-project", "Nostur.xcodeproj", "-scheme", "NosturPerf",
+                "-configuration", "Release", "-destination", f"platform=iOS,id={udid}",
+                "-disableAutomaticPackageResolution"]
+    if no_build:
+        if not BUILD_RECORD.exists() or json.loads(BUILD_RECORD.read_text()) != build_record(version, settings):
+            raise ValueError("Missing or stale Release build. Run without --no-build first.")
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    directory = RESULTS / scenario / f"{stamp}-{version}"
+    directory.mkdir(parents=True)
+    print(f"Scenario {scenario}. No Terminal password is required.", flush=True)
+    print(f"Results in {directory.resolve()}", flush=True)
+    if not no_build:
+        build = directory / "build"
+        build.mkdir()
+        print("xcodebuild build-for-testing", flush=True)
+        build_and_test(["xcodebuild", "build-for-testing", *settings, "-enableCodeCoverage", "NO"], build)
+        if source_version() != version:
+            raise ValueError("Sources changed during build. Retry.")
+        BUILD_RECORD.write_text(json.dumps(build_record(version, settings), indent=2))
+    print("xcodebuild test-without-building", flush=True)
+    command = ["xcodebuild", "test-without-building", *settings,
+               "-parallel-testing-enabled", "NO", "-enableCodeCoverage", "NO",
+               "-collect-test-diagnostics", "never", "-enablePerformanceTestsDiagnostics", "NO",
+               "-only-testing:NosturPerfUITests/FollowingPerformanceTests/" + TESTS[scenario]]
+    bundle = build_and_test(command, directory)
+    print("Exporting measurements…", flush=True)
+    def export(kind):
+        raw = output("xcrun", "xcresulttool", "get", "test-results", kind, "--path", str(bundle))
+        (directory / (kind + ".json")).write_text(raw + "\n")
+        return json.loads(raw)
+    summary = export("summary")
+    tests = export("metrics")
+    if summary["passedTests"] != 1 or summary["failedTests"] or summary["skippedTests"]:
+        raise ValueError("Expected one successful performance test.")
+    configurations = summary["devicesAndConfigurations"]
+    if isinstance(configurations, list):
+        configurations, = configurations
+    device = configurations["device"]
+    if source_version() != version:
+        raise ValueError("Sources changed during measurement. Retry.")
+    environment = dict(scenario=scenario, device=udid, model=device["modelName"], os=device["osVersion"],
+                       build=device.get("osBuildNumber"), xcode=output("xcodebuild", "-version"),
+                       workload=workload_id(scenario))
+    report = dict(run=directory.name, environment=environment, metrics=extract_metrics(tests, quick=scenario == "quick"))
+    baseline = save_report(directory, report, replace)
+    return report, baseline
+
+
+def compact(report, baseline):
+    parts = [report["environment"]["scenario"]]
+    if baseline is None:
+        parts.append("new baseline")
+    # Keep console output short and ordered regardless of xcresult ordering.
+    fields = [
+        ("NextUnread.duration", "jump", 1000, "ms"),
+        ("animation.frame.rate", "scroll", 1, "fps"),
+        ("animation.hitch.number", "scroll hitches", 1, ""),
+        ("Hitch-NosturPerf.number", "app hitches", 1, ""),
+        ("Hitch-NosturPerf.time.ratio", "hitch time", 1, "ms/s"),
+        ("NosturPerf.time", "CPU", 1, "s"),
+        ("physical_peak", "peak memory", 0.001, "MB"),
+    ]
+    for suffix, label, scale, unit in fields:
+        for key, metric in report["metrics"].items():
+            if not key.endswith(suffix):
+                continue
+            value = metric["median"]
+            entry = f'{label} {value * scale:.4g}{unit}'
+            if suffix.endswith(".number") and report["environment"]["scenario"] != "quick":
+                entry += f' (max {metric["high"]:.4g})'
+            if baseline:
+                old = baseline["metrics"][key]
+                if old["median"]:
+                    entry += f' ({value / old["median"] - 1:+.1%})'
+                if suffix.endswith(".rate"):
+                    worse = metric["high"] < old["low"]
+                else:
+                    worse = metric["low"] > old["high"]
+                if worse and report["environment"]["scenario"] != "quick":
+                    entry += " WORSE"
+            parts.append(entry)
+            break
+    return " | ".join(parts)
+
+
+def main():
+    started = time.monotonic()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", action="store_true", help="Replace the reference after a successful run")
+    parser.add_argument("--no-build", action="store_true",
+                        help="Run the last matching Release build without compiling")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--suite", action="store_true", help="Run all scenarios with one build and a short report")
+    selection.add_argument("--quick", dest="scenario", action="store_const", const="quick",
+                           help="One measured unread jump and mixed scroll with imports (default)")
+    selection.add_argument("--scenario", choices=TESTS, help="Run an individual benchmark")
+    parser.set_defaults(scenario="quick")
+    args = parser.parse_args()
+    if args.suite and args.baseline:
+        parser.error("Replace references one scenario at a time with --scenario NAME --baseline.")
+    print("Looking for iPhone 13 Pro Max…", flush=True)
+    udid = device_id()
+    if not args.suite:
+        report, baseline = run_scenario(udid, args.scenario, args.no_build, args.baseline)
+        elapsed = time.monotonic() - started
+        label = "no build" if args.no_build else "including build"
+        timing = f"Elapsed ({label}): {elapsed:.1f}s"
+        directory = RESULTS / args.scenario / report["run"]
+        with (directory / "summary.txt").open("a") as summary:
+            print(timing, file=summary)
+        if args.scenario == "quick":
+            line = compact(report, baseline)
+            print(line)
+            (RESULTS / "latest-quick.txt").write_text(
+                line + "\n" + timing + f"\nquick/{report['run']}/summary.txt\n")
+        print(timing)
+        return
+    RESULTS.mkdir(exist_ok=True)
+    latest = RESULTS / "latest-suite.txt"
+    print(f"Suite report: {latest.resolve()}", flush=True)
+    with latest.open("w") as summary, (RESULTS / "latest-suite.log").open("w") as log:
+        for index, scenario in enumerate(SCENARIOS):
+            print(f"Running {scenario}…", flush=True)
+            try:
+                with contextlib.redirect_stdout(log):
+                    report, baseline = run_scenario(udid, scenario, args.no_build or index > 0, False)
+            except (Exception, KeyboardInterrupt) as error:
+                print(f"{scenario} incomplete: {error}", file=summary, flush=True)
+                raise
+            line = compact(report, baseline)
+            print(line, flush=True)
+            print(line, file=summary)
+            print(f'{scenario}/{report["run"]}/summary.txt', file=summary, flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("Benchmark cancelled.")
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError, StopIteration) as error:
+        sys.exit(f"Benchmark failed: {error}")

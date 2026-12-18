@@ -10,7 +10,9 @@ import NostrEssentials
 import NavigationBackport
 import AVKit
 
+#if !NOSTUR_PERF
 @main
+#endif
 struct AppLoader {
     static func main() {
         if isXcodePreviewCanvas() {

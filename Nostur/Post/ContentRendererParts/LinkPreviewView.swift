@@ -41,6 +41,9 @@ struct LinkPreviewView: View {
                                     if let image = state.image {
                                         image
                                             .transition(.opacity)
+#if NOSTUR_PERF
+                                            .onAppear { FeedBenchmark.shared.record(.article) }
+#endif
                                     }
                             }
                             .pipeline(ImageProcessing.shared.content)

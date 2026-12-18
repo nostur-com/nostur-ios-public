@@ -193,6 +193,17 @@ class EmbeddedVideoVM: ObservableObject {
     }
     
     private func loadFirstFrame(_ videoURL: URL) async {
+#if NOSTUR_PERF
+        if videoURL.host == ReplayImageProtocol.host, ReplayImageProtocol.mixed {
+            // Use the ordinary AVFoundation extraction and presentation path.
+            guard let clip = Bundle.main.url(forResource: "ride", withExtension: "mp4"),
+                  let bytes = try? Data(contentsOf: clip, options: .mappedIfSafe),
+                  let (image, duration, dimensions) = try? await tryExtractFirstFrameDetails(from: bytes, pathExtension: "mp4"),
+                  !Task.isCancelled else { return }
+            await setFirstFrame(image: image, duration: duration, dimensions: dimensions, for: videoURL)
+            return
+        }
+#endif
         let pathExtension = videoURL.pathExtension.isEmpty ? "mp4" : videoURL.pathExtension
         
         do {
@@ -530,6 +541,9 @@ class EmbeddedVideoVM: ObservableObject {
         self.viewState = .loadedFirstFrame(cachedFirstFrame)
         self.cachedFirstFrame = cachedFirstFrame // need to keep it to revert back to after PIP
         AVAssetCache.shared.set(url: videoURL.absoluteString, firstFrame: cachedFirstFrame)
+#if NOSTUR_PERF
+        FeedBenchmark.shared.record(.video)
+#endif
 #if DEBUG
         L.og.debug("🎞️ Successful firstFrame \(String(describing: dimensions)) \(cachedFirstFrame.durationString ?? "") on \(videoURL.absoluteString) -[LOG]-")
 #endif

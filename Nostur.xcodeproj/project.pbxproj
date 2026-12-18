@@ -39,6 +39,29 @@
 		1FCF2E673004EDC700BF1A91 /* Share with Nostur.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1FCF2E5D3004EDC700BF1A91 /* Share with Nostur.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1FE8828B2B48E9DC00A903F0 /* NavigationBackport in Frameworks */ = {isa = PBXBuildFile; productRef = 1FE8828A2B48E9DC00A903F0 /* NavigationBackport */; };
 		1FEF2B302F01D6A40078188A /* SwiftCBOR in Frameworks */ = {isa = PBXBuildFile; productRef = 1FEF2B2F2F01D6A40078188A /* SwiftCBOR */; };
+		FA13BEEF0000000000000065 /* secp256k1 in Frameworks */ = {isa = PBXBuildFile; productRef = 1F3C8B742D22D175008231A9 /* secp256k1 */; };
+		FA13BEEF0000000000000066 /* NukeExtensions in Frameworks */ = {isa = PBXBuildFile; productRef = 1F75257729962AA300477AF2 /* NukeExtensions */; };
+		FA13BEEF0000000000000067 /* SwiftUIIntrospect in Frameworks */ = {isa = PBXBuildFile; productRef = 1FA6D5522C5A6A90001C3FDB /* SwiftUIIntrospect */; };
+		FA13BEEF0000000000000068 /* webm_to_m4a_ffmpeg.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1F5B5FD42E4617C800850E35 /* webm_to_m4a_ffmpeg.xcframework */; };
+		FA13BEEF0000000000000069 /* CloudKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1FB4132B2D9C544B0069936C /* CloudKit.framework */; };
+		FA13BEEF000000000000006A /* SwiftUIFlow in Frameworks */ = {isa = PBXBuildFile; productRef = 1FC5834E2BDDBA5B000C3588 /* SwiftUIFlow */; };
+		FA13BEEF000000000000006B /* HTMLEntities in Frameworks */ = {isa = PBXBuildFile; productRef = 1FB6E6F429E31C71008BE8A6 /* HTMLEntities */; };
+		FA13BEEF000000000000006C /* NavigationBackport in Frameworks */ = {isa = PBXBuildFile; productRef = 1FE8828A2B48E9DC00A903F0 /* NavigationBackport */; };
+		FA13BEEF000000000000006D /* NukeVideo in Frameworks */ = {isa = PBXBuildFile; productRef = 1F3E135329C89B9F00D076EA /* NukeVideo */; };
+		FA13BEEF000000000000006E /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1F77AD0A2A42133000585E12 /* MarkdownUI */; };
+		FA13BEEF000000000000006F /* Nuke in Frameworks */ = {isa = PBXBuildFile; productRef = 1F75257529962AA300477AF2 /* Nuke */; };
+		FA13BEEF0000000000000070 /* Collections in Frameworks */ = {isa = PBXBuildFile; productRef = 1F91D8F52A17C55F00C419A3 /* Collections */; };
+		FA13BEEF0000000000000071 /* SwiftCBOR in Frameworks */ = {isa = PBXBuildFile; productRef = 1FEF2B2F2F01D6A40078188A /* SwiftCBOR */; };
+		FA13BEEF0000000000000072 /* RepresentableKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1F747A0F2B3F1E9D0020F4A5 /* RepresentableKit */; };
+		FA13BEEF0000000000000073 /* Gifu in Frameworks */ = {isa = PBXBuildFile; productRef = 1F2F54E92A0236E500B6D7E4 /* Gifu */; };
+		FA13BEEF0000000000000074 /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = 1FC4D40A2997E58E004E88CD /* KeychainAccess */; };
+		FA13BEEF0000000000000075 /* Algorithms in Frameworks */ = {isa = PBXBuildFile; productRef = 1F006B0929D0A9BE0048C6DD /* Algorithms */; };
+		FA13BEEF0000000000000076 /* NukeUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1F75257929962AA300477AF2 /* NukeUI */; };
+		FA13BEEF0000000000000077 /* NostrEssentials in Frameworks */ = {isa = PBXBuildFile; productRef = 1F7B21902AE3D6C000CE972E /* NostrEssentials */; };
+		FA13BEEF0000000000000078 /* LiveKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1FA97AA52C3F61480091446A /* LiveKit */; };
+		FA13BEEF0000000000000079 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1FB448C62965F3D200038671 /* Assets.xcassets */; };
+		FA13BEEF000000000000007A /* NosturIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1F921ABF2FE5E8BA009E94FA /* NosturIcon.icon */; };
+		FA13BEEF000000000000007B /* Themes.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F0F0F632A9D220E00E23BA7 /* Themes.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,6 +85,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 1FC7A54329FA46F000645FEF;
 			remoteInfo = "Highlight with Nostur";
+		};
+		FA13BEEF000000000000000C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1FB448B22965F3D000038671 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FA13BEEF0000000000000001;
+			remoteInfo = NosturPerf;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -110,6 +140,8 @@
 		1FC7A54429FA46F000645FEF /* Share selected text with Nostur.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Share selected text with Nostur.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		1FCF2E5D3004EDC700BF1A91 /* Share with Nostur.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Share with Nostur.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		1FEA81B72BCB52040059D569 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		FA13BEEF0000000000000002 /* NosturPerf.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NosturPerf.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA13BEEF0000000000000016 /* NosturPerfUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NosturPerfUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -134,6 +166,13 @@
 			);
 			target = 1FB448B92965F3D000038671 /* Nostur */;
 		};
+		FA13BEEF000000000000000B /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = FA13BEEF0000000000000001 /* NosturPerf */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -142,7 +181,9 @@
 		1FCEDD382D68914600587618 /* Highlight with Nostur */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (1FCEDD3E2D68914600587618 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = "Highlight with Nostur"; sourceTree = "<group>"; };
 		1FCEDD4E2D68915E00587618 /* Libraries */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Libraries; sourceTree = "<group>"; };
 		1FCF2E5E3004EDC700BF1A91 /* Share with Nostur */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (1FCF2E6B3004EDC700BF1A91 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = "Share with Nostur"; sourceTree = "<group>"; };
-		1FD94FD22D7A945300435BB0 /* Nostur */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (1FD951E72D7A945300435BB0 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Nostur; sourceTree = "<group>"; };
+		1FD94FD22D7A945300435BB0 /* Nostur */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (1FD951E72D7A945300435BB0 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, FA13BEEF000000000000000B /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = Nostur; sourceTree = "<group>"; };
+		FA13BEEF0000000000000003 /* NosturPerf */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = NosturPerf; sourceTree = "<group>"; };
+		FA13BEEF0000000000000017 /* NosturPerfUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = NosturPerfUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -199,6 +240,40 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA13BEEF0000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA13BEEF0000000000000065 /* secp256k1 in Frameworks */,
+				FA13BEEF0000000000000066 /* NukeExtensions in Frameworks */,
+				FA13BEEF0000000000000067 /* SwiftUIIntrospect in Frameworks */,
+				FA13BEEF0000000000000068 /* webm_to_m4a_ffmpeg.xcframework in Frameworks */,
+				FA13BEEF0000000000000069 /* CloudKit.framework in Frameworks */,
+				FA13BEEF000000000000006A /* SwiftUIFlow in Frameworks */,
+				FA13BEEF000000000000006B /* HTMLEntities in Frameworks */,
+				FA13BEEF000000000000006C /* NavigationBackport in Frameworks */,
+				FA13BEEF000000000000006D /* NukeVideo in Frameworks */,
+				FA13BEEF000000000000006E /* MarkdownUI in Frameworks */,
+				FA13BEEF000000000000006F /* Nuke in Frameworks */,
+				FA13BEEF0000000000000070 /* Collections in Frameworks */,
+				FA13BEEF0000000000000071 /* SwiftCBOR in Frameworks */,
+				FA13BEEF0000000000000072 /* RepresentableKit in Frameworks */,
+				FA13BEEF0000000000000073 /* Gifu in Frameworks */,
+				FA13BEEF0000000000000074 /* KeychainAccess in Frameworks */,
+				FA13BEEF0000000000000075 /* Algorithms in Frameworks */,
+				FA13BEEF0000000000000076 /* NukeUI in Frameworks */,
+				FA13BEEF0000000000000077 /* NostrEssentials in Frameworks */,
+				FA13BEEF0000000000000078 /* LiveKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA13BEEF0000000000000018 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -229,6 +304,8 @@
 				1F0F0F632A9D220E00E23BA7 /* Themes.xcassets */,
 				1F921ABF2FE5E8BA009E94FA /* NosturIcon.icon */,
 				1FCEDD382D68914600587618 /* Highlight with Nostur */,
+				FA13BEEF0000000000000003 /* NosturPerf */,
+				FA13BEEF0000000000000017 /* NosturPerfUITests */,
 				1FBCD6132CAAB112008258C3 /* NosturTests */,
 				1FCF2E5E3004EDC700BF1A91 /* Share with Nostur */,
 				1FB448BB2965F3D000038671 /* Products */,
@@ -242,6 +319,8 @@
 			children = (
 				1FB448BA2965F3D000038671 /* Nostur.app */,
 				1FC7A54429FA46F000645FEF /* Share selected text with Nostur.appex */,
+				FA13BEEF0000000000000002 /* NosturPerf.app */,
+				FA13BEEF0000000000000016 /* NosturPerfUITests.xctest */,
 				1FBCD6562CAC0009008258C3 /* NosturTests.xctest */,
 				1FCF2E5D3004EDC700BF1A91 /* Share with Nostur.appex */,
 			);
@@ -363,6 +442,71 @@
 			productReference = 1FCF2E5D3004EDC700BF1A91 /* Share with Nostur.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		FA13BEEF0000000000000001 /* NosturPerf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA13BEEF0000000000000007 /* Build configuration list for PBXNativeTarget "NosturPerf" */;
+			buildPhases = (
+				FA13BEEF0000000000000006 /* Sources */,
+				FA13BEEF0000000000000004 /* Frameworks */,
+				FA13BEEF0000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1FCEDD4E2D68915E00587618 /* Libraries */,
+				1FD94FD22D7A945300435BB0 /* Nostur */,
+				FA13BEEF0000000000000003 /* NosturPerf */,
+			);
+			name = NosturPerf;
+			packageProductDependencies = (
+				1F75257529962AA300477AF2 /* Nuke */,
+				1F75257729962AA300477AF2 /* NukeExtensions */,
+				1F75257929962AA300477AF2 /* NukeUI */,
+				1FC4D40A2997E58E004E88CD /* KeychainAccess */,
+				1F3E135329C89B9F00D076EA /* NukeVideo */,
+				1F006B0929D0A9BE0048C6DD /* Algorithms */,
+				1FB6E6F429E31C71008BE8A6 /* HTMLEntities */,
+				1F2F54E92A0236E500B6D7E4 /* Gifu */,
+				1F91D8F52A17C55F00C419A3 /* Collections */,
+				1F77AD0A2A42133000585E12 /* MarkdownUI */,
+				1F7B21902AE3D6C000CE972E /* NostrEssentials */,
+				1F747A0F2B3F1E9D0020F4A5 /* RepresentableKit */,
+				1FE8828A2B48E9DC00A903F0 /* NavigationBackport */,
+				1FC5834E2BDDBA5B000C3588 /* SwiftUIFlow */,
+				1FA97AA52C3F61480091446A /* LiveKit */,
+				1FA6D5522C5A6A90001C3FDB /* SwiftUIIntrospect */,
+				1F3C8B742D22D175008231A9 /* secp256k1 */,
+				1FEF2B2F2F01D6A40078188A /* SwiftCBOR */,
+			);
+			productName = NosturPerf;
+			productReference = FA13BEEF0000000000000002 /* NosturPerf.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FA13BEEF0000000000000015 /* NosturPerfUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA13BEEF000000000000001B /* Build configuration list for PBXNativeTarget "NosturPerfUITests" */;
+			buildPhases = (
+				FA13BEEF000000000000001A /* Sources */,
+				FA13BEEF0000000000000018 /* Frameworks */,
+				FA13BEEF0000000000000019 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FA13BEEF000000000000000D /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				FA13BEEF0000000000000017 /* NosturPerfUITests */,
+			);
+			name = NosturPerfUITests;
+			packageProductDependencies = (
+			);
+			productName = NosturPerfUITests;
+			productReference = FA13BEEF0000000000000016 /* NosturPerfUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -386,6 +530,9 @@
 					};
 					1FCF2E5C3004EDC700BF1A91 = {
 						CreatedOnToolsVersion = 26.6;
+					};
+					FA13BEEF0000000000000015 = {
+						TestTargetID = FA13BEEF0000000000000001;
 					};
 				};
 			};
@@ -460,6 +607,8 @@
 			targets = (
 				1FB448B92965F3D000038671 /* Nostur */,
 				1FC7A54329FA46F000645FEF /* Share selected text with Nostur */,
+				FA13BEEF0000000000000001 /* NosturPerf */,
+				FA13BEEF0000000000000015 /* NosturPerfUITests */,
 				1FBCD6112CAAB112008258C3 /* NosturTests */,
 				1FCF2E5C3004EDC700BF1A91 /* Share with Nostur */,
 			);
@@ -499,6 +648,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA13BEEF0000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA13BEEF0000000000000079 /* Assets.xcassets in Resources */,
+				FA13BEEF000000000000007A /* NosturIcon.icon in Resources */,
+				FA13BEEF000000000000007B /* Themes.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA13BEEF0000000000000019 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -530,6 +696,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA13BEEF0000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA13BEEF000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -548,6 +728,11 @@
 			isa = PBXTargetDependency;
 			target = 1FC7A54329FA46F000645FEF /* Share selected text with Nostur */;
 			targetProxy = 1FCFDDCC29FCC735005320B8 /* PBXContainerItemProxy */;
+		};
+		FA13BEEF000000000000000D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FA13BEEF0000000000000001 /* NosturPerf */;
+			targetProxy = FA13BEEF000000000000000C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1029,6 +1214,98 @@
 			};
 			name = Release;
 		};
+		FA13BEEF0000000000000008 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1F9D69D82A3077F400628460 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = NosturIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 5T4GDWX88Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nostur Perf";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.5;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = nostur.com.NosturPerf;
+				PRODUCT_MODULE_NAME = Nostur;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NOSTUR_PERF";
+				SWIFT_OBJC_BRIDGING_HEADER = "Nostur/ffmpeg/Nostur-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FA13BEEF0000000000000009 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1F9D69D82A3077F400628460 /* Config.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = NosturIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 5T4GDWX88Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Nostur Perf";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.5;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = nostur.com.NosturPerf;
+				PRODUCT_MODULE_NAME = Nostur;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NOSTUR_PERF";
+				SWIFT_OBJC_BRIDGING_HEADER = "Nostur/ffmpeg/Nostur-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		FA13BEEF000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 5T4GDWX88Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = nostur.com.NosturPerfUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = NosturPerf;
+			};
+			name = Debug;
+		};
+		FA13BEEF000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 5T4GDWX88Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = nostur.com.NosturPerfUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = NosturPerf;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1073,6 +1350,24 @@
 			buildConfigurations = (
 				1FCF2E693004EDC700BF1A91 /* Debug */,
 				1FCF2E6A3004EDC700BF1A91 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA13BEEF0000000000000007 /* Build configuration list for PBXNativeTarget "NosturPerf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA13BEEF0000000000000008 /* Debug */,
+				FA13BEEF0000000000000009 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA13BEEF000000000000001B /* Build configuration list for PBXNativeTarget "NosturPerfUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA13BEEF000000000000001C /* Debug */,
+				FA13BEEF000000000000001D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

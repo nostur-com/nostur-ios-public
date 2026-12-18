@@ -195,6 +195,10 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     private var sendAfterAuthSubject = PassthroughSubject<Void, Never>()
     
     public func connect(andSend: String? = nil, forceConnectionAttempt: Bool = false, reason: String = #function) {
+#if NOSTUR_PERF
+        // The benchmark replays signed relay frames at the parser boundary.
+        return
+#else
 #if DEBUG
         if (forceConnectionAttempt) {
             L.sockets.debug("connect(\(andSend != nil ? "andSend" : "")) forceConnectionAttempt: \(forceConnectionAttempt) (\(self.relayData.url)) -[LOG]-")
@@ -293,6 +297,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                 }
             }
         }
+#endif
     }
     
     public func sendAfterAuth() {

@@ -76,7 +76,11 @@ class DataProvider: ObservableObject {
         /// - Tag: persistentContainer
         let container = NSPersistentCloudKitContainer(name: "NosturCloud")
         
+#if NOSTUR_PERF
+        let defaultDirectoryURL = FeedBenchmark.storeDirectory
+#else
         let defaultDirectoryURL = NSPersistentContainer.defaultDirectoryURL()
+#endif
         
         // Create a store description for a local store
         let localStoreLocation = defaultDirectoryURL.appendingPathComponent("Nostur.sqlite")
@@ -104,7 +108,9 @@ class DataProvider: ObservableObject {
 #endif
             localStoreDescription.setOption(FileProtectionType.completeUntilFirstUserAuthentication as NSObject, forKey: NSPersistentStoreFileProtectionKey)
             cloudStoreDescription.setOption(FileProtectionType.completeUntilFirstUserAuthentication as NSObject, forKey: NSPersistentStoreFileProtectionKey)
+#if !NOSTUR_PERF
             cloudStoreDescription.cloudKitContainerOptions = NSPersistentCloudKitContainerOptions(containerIdentifier: "iCloud.com.nostur.data")
+#endif
         }
         
         // Update the container's list of store descriptions

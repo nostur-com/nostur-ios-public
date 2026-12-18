@@ -149,6 +149,9 @@ struct Repost: View {
             else {
                 KindResolver(nrPost: firstQuote, fullWidth: fullWidth, hideFooter: hideFooter, missingReplyTo: true, isReply: isReply, isDetail: isDetail, isEmbedded: embedded, connect: connect, forceAutoload: shouldForceAutoLoad)
                     .environment(\.repostMenuTarget, nrPost)
+#if NOSTUR_PERF
+                    .onAppear { FeedBenchmark.shared.record(.repost) }
+#endif
                     .padding(.horizontal, !embedded && firstQuote.kind == 30023 ? 10 : 0)
             }
         }

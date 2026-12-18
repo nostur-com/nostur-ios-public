@@ -4,3 +4,4 @@ Config.xcconfig
 # Local registered-device test packages and distribution settings
 .ota-builds/
 scripts/ota-config.json
+/perf-results/

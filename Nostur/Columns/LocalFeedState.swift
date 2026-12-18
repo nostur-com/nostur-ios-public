@@ -34,7 +34,11 @@ public struct LocalFeedState: Codable {
 public final class LocalFeedStateManager {
     
  
+#if NOSTUR_PERF
+    public static let shared = LocalFeedStateManager(initialStates: LocalFeedStates(localFeedStates: []))
+#else
     public static let shared = LocalFeedStateManager()
+#endif
     
     private let userDefaultsKey = "localFeedStates"
     // Writers stay on the main actor; maintenance reads value snapshots from

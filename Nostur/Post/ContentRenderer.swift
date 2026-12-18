@@ -101,6 +101,9 @@ struct ContentRenderer: View { // VIEW things
                         }
                         else {
                             KindResolver(nrPost: nrPost, fullWidth: fullWidth, hideFooter: true, isDetail: false, isEmbedded: true)
+#if NOSTUR_PERF
+                                .onAppear { FeedBenchmark.shared.record(.quote) }
+#endif
                                 .padding(.vertical, 10)
                         }
 

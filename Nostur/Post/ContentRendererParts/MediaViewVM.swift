@@ -207,6 +207,9 @@ class MediaViewVM: ObservableObject {
                     // Can't use withAnimation. Bug keeps sometimes stuck at loading %0
 //                    withAnimation(.smooth(duration: 0.15)) {
                         state = .image(ImageInfo(uiImage: response.image, realDimensions: response.container.sourceDimensions))
+#if NOSTUR_PERF
+                        FeedBenchmark.shared.decodedImage(loadURL)
+#endif
 //                    }
                 }
             }

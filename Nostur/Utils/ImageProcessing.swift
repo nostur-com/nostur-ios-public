@@ -392,6 +392,11 @@ class ImageProcessing {
 
     private static func makeLimitedDataLoader(byteLimit: Int) -> LimitedDataLoader {
         let configuration = DataLoader.defaultConfiguration
+#if NOSTUR_PERF
+        if ReplayImageProtocol.enabled {
+            configuration.protocolClasses = [ReplayImageProtocol.self] + (configuration.protocolClasses ?? [])
+        }
+#endif
         configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 60

@@ -2006,6 +2006,9 @@ struct NXPostsFeed: View {
         .introspect(.list, on: .iOS(.v16...)) { [weak vm] view in
             guard let vm else { return }
             vm.collectionView = view
+#if NOSTUR_PERF
+            FeedBenchmark.shared.attach(view, layout: layoutStabilizer, model: vm)
+#endif
             syncLayoutPostIDs()
             layoutStabilizer.attach(to: view)
             restorePreparedScrollPositionIfNeeded(in: view)
@@ -2335,6 +2338,9 @@ struct NXPostsFeed: View {
 #endif
 
     private func scrollToFirstUnread() {
+#if NOSTUR_PERF
+        FeedBenchmark.shared.beginUnreadTap()
+#endif
         syncLayoutPostIDs()
         guard !vmInner.isPerformingScrollToFirstUnread else {
 #if DEBUG
@@ -2701,6 +2707,9 @@ struct NXPostsFeed: View {
             }
             performIDCollectionUpdates(for: targetPost, vm: vm)
             performUnreadMarkingUpdates(for: targetPost, vm: vm)
+#if NOSTUR_PERF
+            FeedBenchmark.shared.landedOnUnread(targetPost.id)
+#endif
         }
         vmInner.isPerformingScrollToFirstUnread = false
         vmInner.updateIsAtTopSubject.send()

@@ -61,7 +61,7 @@ class AccountsState: ObservableObject {
 
     /// Share extension is iOS-only; do not write App Group state from Mac Catalyst.
     private static var isShareExtensionSharingEnabled: Bool {
-        #if targetEnvironment(macCatalyst)
+        #if targetEnvironment(macCatalyst) || NOSTUR_PERF
         false
         #else
         true

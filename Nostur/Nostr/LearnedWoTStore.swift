@@ -124,7 +124,9 @@ final class LearnedWoTStore: ObservableObject, @unchecked Sendable {
     }
 
     private static var hasCloudKitContainerEntitlement: Bool {
-#if targetEnvironment(macCatalyst) && DEBUG
+#if NOSTUR_PERF
+        return false
+#elseif targetEnvironment(macCatalyst) && DEBUG
         // Local Catalyst builds use ad-hoc signing and cannot access the
         // production CloudKit container. Constructing CKContainer traps before
         // it can report a recoverable error, so keep learned WoT local in Debug.
