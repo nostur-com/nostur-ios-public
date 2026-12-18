@@ -80,6 +80,18 @@ struct ThisDayColumnTests {
         #expect(opening(custom, row: "post")?.contains(custom.formatted(date: .long, time: .omitted)) == true)
     }
 
+    @Test func customAnniversaryKeepsDateAndAddsHashtag() throws {
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 12)))
+        let post = try #require(calendar.date(from: DateComponents(year: 2023, month: 12, day: 18, hour: 16)))
+        func opening(_ date: Date) -> String? {
+            ThisDaySelection.quoteOpening(for: date, postID: "post", rowID: "post", now: now, calendar: calendar)
+        }
+        let formatted = post.formatted(date: .long, time: .omitted)
+        #expect(opening(post) == String(localized: "From \(formatted)") + " #ThisDayOnNostr")
+        #expect(opening(post.addingTimeInterval(-86400))?.contains("#") == false)
+        #expect(opening(now)?.contains("#") == false)
+    }
+
     @MainActor
     @Test func openingDoesNotReplaceOrPersistOverAnExistingDraft() {
         let original = Drafts.shared.activeDocument

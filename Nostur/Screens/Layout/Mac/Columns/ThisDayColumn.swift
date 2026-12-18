@@ -19,11 +19,14 @@ enum ThisDaySelection: Codable, Equatable {
     static func quoteOpening(for date: Date, postID: String, rowID: String?,
                              now: Date = .now, calendar: Calendar = calendar) -> String? {
         guard rowID == postID else { return nil }
-        if calendar.isDate(date, inSameDayAs: Self.yearAgo.date(now: now, calendar: calendar)) {
-            return String(localized: "One year ago today") + " #ThisDayOnNostr"
-        }
+        let yearsAgo = calendar.component(.year, from: now) - calendar.component(.year, from: date)
+        let isAnniversary = yearsAgo > 0 && calendar.date(byAdding: .year, value: -yearsAgo, to: now)
+            .map { calendar.isDate(date, inSameDayAs: $0) } == true
         let formatted = date.formatted(date: .long, time: .omitted)
-        return String(localized: "From \(formatted)", comment: "Opening line of a quote post, followed by a calendar date")
+        let opening = isAnniversary && yearsAgo == 1
+            ? String(localized: "One year ago today")
+            : String(localized: "From \(formatted)", comment: "Opening line of a quote post, followed by a calendar date")
+        return isAnniversary ? opening + " #ThisDayOnNostr" : opening
     }
 
     static func fixed(_ date: Date, calendar: Calendar = calendar) -> Self {
