@@ -7,6 +7,29 @@ final class FeedReadHistoryTests: XCTestCase {
     private let otherProfile = String(repeating: "b", count: 64)
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    @TaskLocal private static var inDelegateCallback = false
+
+    @available(iOS 17.0, macCatalyst 17.0, *)
+    func testSyncDoesNotInheritDelegateContext() async {
+        await Self.$inDelegateCallback.withValue(true) {
+            for delay: UInt64 in [0, 1] {
+                let task = FeedReadSync.scheduleSync(after: delay) {
+                    XCTAssertFalse(Self.inDelegateCallback)
+                }
+                await task.value
+            }
+        }
+    }
+
+    @available(iOS 17.0, macCatalyst 17.0, *)
+    func testCancelledRetrySkipsSync() async {
+        let task = FeedReadSync.scheduleSync(after: 5) {
+            XCTFail("Cancelled retry started a sync")
+        }
+        task.cancel()
+        await task.value
+    }
+
     func testThreeDevicesConvergeAfterOfflineRestartAndDuplicateDelivery() throws {
         var devices = Array(repeating: FeedReadJournal(), count: 3)
         devices[0].record([id(1), id(2)], at: now)

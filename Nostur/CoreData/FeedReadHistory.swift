@@ -180,7 +180,7 @@ final class FeedReadHistory {
 
     func refresh() {
         guard let worker = resolveWorker() else { return }
-        Task { await worker.refresh() }
+        FeedReadSync.scheduleSync { await worker.refresh() }
     }
 
     func record(_ ids: [String]) {
@@ -476,11 +476,25 @@ actor FeedReadSync: CKSyncEngineDelegate {
         Task { @MainActor [publish] in publish(ids, prefixes, revision) }
     }
 
+    // CKSyncEngine traps if send/fetch inherits its delegate task context.
+    // Sleeping or hopping actors in a regular Task still carries that context.
+    @discardableResult
+    static func scheduleSync(
+        after seconds: UInt64 = 0,
+        operation: @escaping @Sendable () async -> Void
+    ) -> Task<Void, Never> {
+        Task.detached {
+            if seconds > 0 {
+                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            await operation()
+        }
+    }
+
     private func scheduleSend() {
         guard !stopped, engine != nil, sendTask == nil, retryTask == nil else { return }
-        sendTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            guard !Task.isCancelled else { return }
+        sendTask = Self.scheduleSync(after: 2) { [weak self] in
             await self?.sendPending()
         }
     }
@@ -506,9 +520,7 @@ actor FeedReadSync: CKSyncEngineDelegate {
         guard !stopped, retryTask == nil else { return }
         let delay = retryDelay
         retryDelay = min(delay * 2, 300)
-        retryTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
-            guard !Task.isCancelled else { return }
+        retryTask = Self.scheduleSync(after: delay) { [weak self] in
             await self?.retry()
         }
     }
