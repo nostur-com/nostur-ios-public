@@ -26,26 +26,7 @@ struct AddRemoveToListsheet: View {
     var body: some View {
         NXForm {
             ForEach(lists) { list in
-                HStack {
-                    if list.contactPubkeys.contains(nrContact.pubkey) {
-                        Image(systemName:  "checkmark.circle.fill")
-                            .foregroundColor(theme.accent)
-                    }
-                    else {
-                        Image(systemName:  "circle")
-                            .foregroundColor(Color.secondary)
-                    }
-                    ListRow(list: list, showPin: false)
-                        .foregroundColor(theme.accent)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if list.contactPubkeys.contains(nrContact.pubkey) {
-                        list.contactPubkeys.remove(nrContact.pubkey)
-                    }
-                    else {
-                        list.contactPubkeys.insert(nrContact.pubkey)
-                    }
+                ListMembershipRow(list: list, pubkey: nrContact.pubkey) {
                     if list.sharedList {
                         updatedSharedLists.insert(list)
                     }
@@ -112,6 +93,37 @@ struct AddRemoveToListsheet: View {
     }
 }
 
+
+struct ListMembershipRow: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject var list: CloudFeed
+    let pubkey: String
+    let onChange: () -> Void
+
+    var body: some View {
+        let isMember = list.contactPubkeys.contains(pubkey)
+        Button {
+            var members = list.contactPubkeys
+            if members.contains(pubkey) {
+                members.remove(pubkey)
+            } else {
+                members.insert(pubkey)
+            }
+            list.contactPubkeys = members
+            onChange()
+        } label: {
+            HStack {
+                Image(systemName: isMember ? "checkmark.circle.fill" : "circle")
+                    .foregroundColor(isMember ? theme.accent : .secondary)
+                    .accessibilityHidden(true)
+                ListRow(list: list, showPin: false)
+                    .foregroundColor(theme.accent)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(isMember ? .isSelected : [])
+    }
+}
 
 struct EnterNewListNameSheet: View {
     @Environment(\.dismiss) private var dismiss
