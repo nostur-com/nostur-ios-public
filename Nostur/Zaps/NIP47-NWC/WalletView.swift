@@ -18,8 +18,8 @@ final class WalletViewModel: ObservableObject {
     @Published var infoWarning: String?
     @Published var filter = ""
 
-    private var connection: NWCWalletClient.Connection?
-    private var encryption = "nip04"
+    private(set) var connection: NWCWalletClient.Connection?
+    private(set) var encryption = "nip04"
     private var offset = 0
     private var until = 0
     private var generation = UUID()
@@ -142,6 +142,7 @@ struct WalletView: View {
     @Environment(\.theme) private var theme
     @ObservedObject private var settings = SettingsStore.shared
     @StateObject private var model = WalletViewModel()
+    @State private var paymentWallet: PaymentWallet?
     @State private var showSettings = false
     @State private var showConnectionInfo = false
     @State private var selectedTransaction: NWCTransaction?
@@ -169,16 +170,26 @@ struct WalletView: View {
                 }
             } else {
                 Section {
-                    HStack(spacing: 16) {
-                        Image(systemName: "bolt.fill")
-                            .font(.title2)
-                            .foregroundStyle(theme.accent)
-                            .frame(width: 48, height: 48)
-                            .background(theme.accent.opacity(0.12), in: Circle())
-                        VStack(alignment: .leading, spacing: 5) {
+                    VStack(spacing: 18) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "bolt.fill").foregroundStyle(theme.accent)
+                            Text(model.walletName).font(.subheadline.weight(.medium)).lineLimit(1)
+                            Spacer()
+                            if model.balance != nil {
+                                Button { revealBalance.toggle() } label: {
+                                    Image(systemName: revealBalance ? "eye.slash" : "eye")
+                                        .frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(revealBalance ? "Hide balance" : "Show balance")
+                            }
+                        }
+                        .foregroundStyle(.secondary)
+                        VStack(spacing: 5) {
                             if let balance = model.balance {
                                 Text(revealBalance ? "\(NWCTransaction.formattedSats(Int64(balance))) sats" : "•••••• sats")
-                                    .font(.title.bold())
+                                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                                    .minimumScaleFactor(0.55).lineLimit(1)
                                 if revealBalance,
                                    let fiat = exchangeRate.formattedFiatValue(sats: Double(balance) / 1000, includeParentheses: false) {
                                     Text(fiat).foregroundStyle(.secondary)
@@ -189,14 +200,39 @@ struct WalletView: View {
                                 Text("Balance unavailable").font(.headline)
                             }
                         }
-                        Spacer()
-                        if model.balance != nil {
-                            Button { revealBalance.toggle() } label: {
-                                Image(systemName: revealBalance ? "eye.slash" : "eye")
+                        if model.methods.contains("pay_invoice"), let connection = model.connection {
+                            HStack(spacing: 12) {
+                                Button {
+                                    paymentWallet = PaymentWallet(connection: connection, encryption: model.encryption, name: model.walletName)
+                                } label: {
+                                    HStack {
+                                        Image(systemName: "arrow.up.right")
+                                        Text("Pay")
+                                    }
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, minHeight: 50)
+                                    .foregroundStyle(theme.listBackground)
+                                    .background(theme.primary, in: Capsule())
+                                }
+                                if !IS_CATALYST {
+                                    Button {
+                                        paymentWallet = PaymentWallet(connection: connection, encryption: model.encryption, name: model.walletName, startScanning: true)
+                                    } label: {
+                                        Image(systemName: "qrcode.viewfinder")
+                                            .font(.title2)
+                                            .frame(width: 54, height: 50)
+                                            .background(theme.primary.opacity(0.09), in: Capsule())
+                                    }
+                                    .accessibilityLabel("Scan QR")
+                                }
                             }
-                            .accessibilityLabel(revealBalance ? "Hide balance" : "Show balance")
+                            .buttonStyle(.plain)
+                            .padding(.top, 6)
                         }
                     }
+                    .padding(.bottom, 10)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
                     if let error = model.balanceError { Text(error).foregroundStyle(.secondary) }
                     if !model.loading && model.error == nil && !model.methods.contains("get_balance") {
                         Text("Balance is not available for this connection.").foregroundStyle(.secondary)
@@ -263,6 +299,14 @@ struct WalletView: View {
         .task(id: model.filter) { await model.refreshHistory() }
         .refreshable { await model.refresh() }
         .nosturNavigationDestination(isPresented: $showSettings) { ZapsSettings() }
+        .sheet(item: $paymentWallet) { wallet in
+            NBNavigationStack {
+                NWCPaymentSheet(wallet: wallet) {
+                    Task { await model.refresh() }
+                }
+            }
+            .environment(\.theme, theme)
+        }
         .sheet(isPresented: $showConnectionInfo) {
             NBNavigationStack {
                 WalletConnectionView(model: model, availableFeatures: availableFeatures)

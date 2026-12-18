@@ -17,6 +17,7 @@ struct NWCRequest: Codable {
         var offset: Int?
         var until: Int?
         var type: String?
+        var amount: Int64? // millisatoshis for an amountless invoice
         var invoice:String? //  "lnbc50n1..." // command-related data
     }
 }
