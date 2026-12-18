@@ -8608,6 +8608,9 @@
         }
       }
     },
+    "Amount in sats" : {
+
+    },
     "and %lld more" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12104,6 +12107,9 @@
         }
       }
     },
+    "Check your wallet activity before trying again. The payment may have gone through." : {
+
+    },
     "Checked" : {
       "localizations" : {
         "es" : {
@@ -12198,6 +12204,9 @@
           }
         }
       }
+    },
+    "Checking payment…" : {
+
     },
     "Checking profile on relays…" : {
       "localizations" : {
@@ -16256,6 +16265,9 @@
         }
       }
     },
+    "Could not fetch a Lightning invoice" : {
+
+    },
     "Could not fetch invoice" : {
       "comment" : "Error message",
       "localizations" : {
@@ -16367,6 +16379,12 @@
           }
         }
       }
+    },
+    "Could not open %@ for this invoice" : {
+
+    },
+    "Could not open a Lightning wallet" : {
+
     },
     "Could not parse JSON" : {
       "comment" : "Error message",
@@ -16593,6 +16611,9 @@
         }
       }
     },
+    "Could not sign the zap request" : {
+
+    },
     "Could not update badge" : {
       "localizations" : {
         "es" : {
@@ -16702,6 +16723,9 @@
           }
         }
       }
+    },
+    "Couldn’t get a payment request from this address." : {
+
     },
     "Couldn’t load all poll results. Try again." : {
       "localizations" : {
@@ -20746,6 +20770,9 @@
         }
       }
     },
+    "Enter a Lightning invoice, Lightning address or LNURL-pay code." : {
+
+    },
     "Enter a NIP-96 compatible media server address to host your images" : {
       "localizations" : {
         "es" : {
@@ -20767,6 +20794,9 @@
           }
         }
       }
+    },
+    "Enter a valid amount in whole sats." : {
+
     },
     "Enter a valid HTTPS address." : {
       "localizations" : {
@@ -20830,6 +20860,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voer een webadres in"
+          }
+        }
+      }
+    },
+    "Enter amount" : {
+
+    },
+    "Enter between %@ and %@ sats" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enter between %1$@ and %2$@ sats"
           }
         }
       }
@@ -21464,6 +21507,9 @@
           }
         }
       }
+    },
+    "Expires %@" : {
+
     },
     "Explore" : {
       "comment" : "Button to go to the Explore tab\nFeed title\nTab title for the Explore feed",
@@ -25928,6 +25974,9 @@
         }
       }
     },
+    "Invoice details" : {
+
+    },
     "Is bookmarked: %@" : {
       "localizations" : {
         "es" : {
@@ -27069,6 +27118,12 @@
           }
         }
       }
+    },
+    "Lightning address, invoice or LNURL" : {
+
+    },
+    "Lightning invoice" : {
+
     },
     "Lightning sound effect" : {
       "comment" : "Setting on settings screen",
@@ -32042,6 +32097,9 @@
         }
       }
     },
+    "No payment details on the clipboard." : {
+
+    },
     "No payments found." : {
       "localizations" : {
         "es" : {
@@ -34989,6 +35047,9 @@
         }
       }
     },
+    "Pay %@ sats" : {
+
+    },
     "Payment attempted" : {
       "localizations" : {
         "es" : {
@@ -35033,6 +35094,9 @@
         }
       }
     },
+    "Payment failed" : {
+
+    },
     "Payment mint announcement" : {
       "localizations" : {
         "es" : {
@@ -35054,6 +35118,12 @@
           }
         }
       }
+    },
+    "Payment sent" : {
+
+    },
+    "Payment unconfirmed" : {
+
     },
     "Payments" : {
       "localizations" : {
@@ -44459,6 +44529,9 @@
         }
       }
     },
+    "Review payment" : {
+
+    },
     "Revisit the posts and conversations that made your year on Nostr." : {
       "localizations" : {
         "es" : {
@@ -44950,6 +45023,9 @@
           }
         }
       }
+    },
+    "Scan a Lightning payment QR code" : {
+
     },
     "Scan a Nostr npub or nprofile QR code." : {
       "localizations" : {
@@ -50864,6 +50940,9 @@
         }
       }
     },
+    "The invoice amount doesn’t match the requested amount." : {
+
+    },
     "The media server did not authorize this upload. Check your server settings and try again." : {
       "localizations" : {
         "es" : {
@@ -51541,6 +51620,9 @@
         }
       }
     },
+    "The wallet changed. Close this sheet and start again." : {
+
+    },
     "The Zapped feed shows posts from anyone which are most zapped by people you follow in the last %lld hours" : {
       "localizations" : {
         "es" : {
@@ -52179,6 +52261,9 @@
           }
         }
       }
+    },
+    "This invoice has expired. Ask for a new one." : {
+
     },
     "This list is public" : {
       "localizations" : {
@@ -58803,6 +58888,9 @@
           }
         }
       }
+    },
+    "Your wallet may charge a routing fee." : {
+
     },
     "Your Web of Trust is still loading." : {
       "localizations" : {
