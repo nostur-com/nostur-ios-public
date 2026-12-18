@@ -8,8 +8,24 @@
 import SwiftUI
 import NavigationBackport
 
+// Scoped to one SwiftUI feed identity. A new date creates a new visit via .id(window).
+struct HotFeedAppearance {
+    private var checked = false
+
+    mutating func beginVisit() -> Bool {
+        guard !checked else { return false }
+        checked = true
+        return true
+    }
+
+    mutating func leaveFeed() {
+        checked = false
+    }
+}
+
 struct Hot: View {
     @Environment(\.theme) private var theme
+    var isColumn = false
     var chooseDate: (() -> Void)? = nil
     @ObservedObject var settings: SettingsStore = .shared
     @EnvironmentObject var hotVM: HotViewModel
@@ -19,15 +35,9 @@ struct Hot: View {
     @Weak private var collectionView: UICollectionView?    
     @Weak private var tableView: UITableView?
     
-    private var selectedTab: String {
-        get { UserDefaults.standard.string(forKey: "selected_tab") ?? "Main" }
-        set { setSelectedTab(newValue) }
-    }
-    
-    private var selectedSubTab: String {
-        get { UserDefaults.standard.string(forKey: "selected_subtab") ?? "Hot" }
-        set { setSelectedSubTab(newValue) }
-    }
+    @AppStorage("selected_tab") private var selectedTab = "Main"
+    @AppStorage("selected_subtab") private var selectedSubTab = "Hot"
+    @State private var appearance = HotFeedAppearance()
 
     /// Hot scrolls only on its own tab. A dated feed scrolls on the iPhone This day tab.
     private var showsThisFeed: Bool {
@@ -37,6 +47,10 @@ struct Hot: View {
         return selectedSubTab == "ThisDay"
     }
     
+    private var isSelected: Bool {
+        isColumn || (selectedTab == "Main" && showsThisFeed)
+    }
+
     var body: some View {
 #if DEBUG
         let _ = nxLogChanges(of: Self.self)
@@ -126,16 +140,21 @@ struct Hot: View {
         .onReceive(receiveNotification(.activeAccountChanged)) { _ in
             if hotVM.day != nil || hotVM.state == .ready { hotVM.reload() }
         }
-        .task {
-            guard hotVM.day != nil else { return }
-            // Let rapid previous/next taps settle before requesting a day from relays.
-            do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
+        .task(id: isSelected) {
+            guard isSelected else {
+                appearance.leaveFeed()
+                return
+            }
+            if hotVM.day != nil {
+                // A cancelled date change must not consume the first load.
+                do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
+            }
+            guard !Task.isCancelled, appearance.beginVisit() else { return }
             hotVM.load(speedTest: speedTest)
         }
-        .onAppear {
-            guard hotVM.day == nil else { return }
-            guard IS_DESKTOP_COLUMNS() || (selectedTab == "Main" && selectedSubTab == "Hot") else { return }
-            hotVM.load(speedTest: speedTest)
+        .onDisappear {
+            // A navigation push leaves the feed selected. A tab switch ends the visit.
+            if !isSelected { appearance.leaveFeed() }
         }
         .onReceive(receiveNotification(.scenePhaseActive)) { _ in
             guard hotVM.day == nil, !IS_CATALYST else { return }
@@ -145,10 +164,6 @@ struct Hot: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { // Reconnect delay
                 hotVM.load(speedTest: speedTest)
             }
-        }
-        .onChange(of: selectedSubTab) { newValue in
-            guard hotVM.day == nil, !IS_DESKTOP_COLUMNS() && newValue == "Hot" else { return }
-            hotVM.load(speedTest: speedTest) // didLoad is checked in .load() so no need here
         }
         .onReceive(receiveNotification(.showFeedToggles)) { _ in
             guard hotVM.day == nil else { return }

@@ -14,7 +14,7 @@ struct HotColumn: View {
     @State private var showSettings = false
     
     var body: some View {
-        Hot()
+        Hot(isColumn: true)
             .environmentObject(vm)
             .modifier { // need to hide glass bg in 26+
                 if #available(iOS 26.0, *) {

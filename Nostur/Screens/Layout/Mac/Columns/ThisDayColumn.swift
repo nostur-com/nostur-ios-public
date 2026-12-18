@@ -198,7 +198,7 @@ private struct ThisDayFeed: View {
     }
 
     var body: some View {
-        Hot(chooseDate: chooseDate)
+        Hot(isColumn: showsRefreshButton, chooseDate: chooseDate)
             .environmentObject(vm)
             .modifier { content in
                 if showsRefreshButton {

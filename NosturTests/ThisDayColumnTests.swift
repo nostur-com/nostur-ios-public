@@ -9,6 +9,20 @@ struct ThisDayColumnTests {
         return calendar
     }
 
+    @Test func detailReturnsSkipFreshnessChecksUntilFeedChanges() {
+        var visit = HotFeedAppearance()
+        let first = visit.beginVisit()
+        let afterDetail = visit.beginVisit()
+        visit.leaveFeed()
+        let afterTabSwitch = visit.beginVisit()
+        var newDate = HotFeedAppearance()
+        let afterDateChange = newDate.beginVisit()
+        #expect(first)
+        #expect(!afterDetail)
+        #expect(afterTabSwitch)
+        #expect(afterDateChange)
+    }
+
     @Test func exactLocalDay() {
         let day = ThisDaySelection.custom(year: 2025, month: 1, day: 1).window(calendar: calendar)
         #expect(day == 1735686000..<1735772400)
