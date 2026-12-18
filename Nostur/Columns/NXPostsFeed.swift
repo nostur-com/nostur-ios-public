@@ -543,7 +543,9 @@ final class NXFeedLayoutStabilizer: ObservableObject {
                     stableSamples = 0
                 }
                 previousOffset = currentOffset
-                if stableSamples >= 3 { break }
+                // A stationary, aligned target needs only one quiet interval.
+                // Keep the longer settling window for estimated or shifting rows.
+                if stableSamples >= 3 || (stableSamples == 1 && isItemAtVisibleTop(id: id)) { break }
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
         }
