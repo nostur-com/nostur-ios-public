@@ -26,6 +26,39 @@ final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
         }
     }
 
+    // Generate once during fixture setup. Only fetching, decoding, resizing
+    // and displaying the JPEGs should contribute to the measured workload.
+    private static let avatars: [Data] = (0..<12).map { index in
+        let side: CGFloat = [256, 512, 768][index % 3]
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: side, height: side)
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.88) { renderer in
+            let context = renderer.cgContext
+            var seed = UInt32(index + 1)
+            for y in 0..<64 {
+                for x in 0..<64 {
+                    seed = seed &* 1664525 &+ 1013904223
+                    let hue = CGFloat(index) / 12 + CGFloat(x + y) / 300
+                    let brightness = 0.55 + CGFloat(seed >> 24) / 640
+                    context.setFillColor(UIColor(hue: hue.truncatingRemainder(dividingBy: 1),
+                                                 saturation: 0.75, brightness: brightness, alpha: 1).cgColor)
+                    renderer.fill(CGRect(x: CGFloat(x) * side / 64, y: CGFloat(y) * side / 64,
+                                         width: side / 64, height: side / 64))
+                }
+            }
+            context.setFillColor(UIColor.white.cgColor)
+            context.fillEllipse(in: CGRect(x: side * 0.31, y: side * 0.17, width: side * 0.38, height: side * 0.38))
+            context.fillEllipse(in: CGRect(x: side * 0.13, y: side * 0.6, width: side * 0.74, height: side * 0.8))
+        }
+    }
+
+    static func avatar(_ index: Int) -> String {
+        precondition(avatars.indices.contains(index))
+        return mixedURL("avatar/\(index).jpg")
+    }
+
     static func mixedURL(_ path: String) -> String {
         "https://\(host)/\(session)/\(path)"
     }
@@ -59,12 +92,18 @@ final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocolDidFinishLoading(self)
             return
         }
-        guard let url = request.url, let index = Int(url.deletingLastPathComponent().lastPathComponent),
-              Self.images.indices.contains(index) else {
+        guard let url = request.url else { return }
+        let bytes: Data
+        if url.path.contains("/avatar/"), let index = Int(url.deletingPathExtension().lastPathComponent),
+           Self.avatars.indices.contains(index) {
+            bytes = Self.avatars[index]
+        } else if let index = Int(url.deletingLastPathComponent().lastPathComponent),
+                  Self.images.indices.contains(index) {
+            bytes = Self.images[index]
+        } else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
-        let bytes = Self.images[index]
         let response = URLResponse(url: url, mimeType: "image/jpeg", expectedContentLength: bytes.count,
                                    textEncodingName: nil)
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

@@ -1,5 +1,6 @@
 """Run the signed Following benchmark on the reference iPhone."""
 import argparse
+import base64
 import contextlib
 import datetime
 import hashlib
@@ -19,6 +20,7 @@ RESULTS = Path("perf-results")
 NONINTERACTIVE = {"stdin": subprocess.DEVNULL, "start_new_session": True}
 SCENARIOS = {"mixed": "testMixedDuringImports", "unread": "testNextUnread",
              "media": "testMediaDuringImports", "scroll": "testFollowingDuringImports"}
+AUTO = ("auto-quick", "auto-stress")
 TESTS = {**SCENARIOS, "quick": "testQuick"}
 BUILD_RECORD = RESULTS / "release-build.json"
 os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_SSH_COMMAND="ssh -o BatchMode=yes",
@@ -82,15 +84,19 @@ def extract_metrics(tests, quick=False):
 
 
 def render(report, baseline):
-    quick = report["environment"]["scenario"] == "quick"
+    quick = report["environment"]["scenario"] in (*AUTO, "quick")
     lines = [report["run"], "Single sample. Confirm changes with --suite." if quick else
              "Five samples per metric. Median [min, max]."]
+    if "avatars" in report:
+        lines.append(f'Distinct profile images shown: {report["avatars"]}')
+    if "socialViews" in report:
+        lines.append("Appeared: " + ", ".join(report["socialViews"]))
     if baseline:
         lines.append("Compared with " + baseline["run"])
         if not comparable(report["environment"], baseline["environment"]):
             raise ValueError("Device, OS, Xcode or workload changed. Use --baseline to start a new series.")
         if report["environment"] != baseline["environment"]:
-            lines.append("Comparing the unchanged full scenario across reviewed harness extensions.")
+            lines.append("Comparing the unchanged XCTest scenario across reviewed harness extensions.")
         if report["metrics"].keys() != baseline["metrics"].keys():
             raise ValueError("Metric set changed. Inspect metrics.json before updating the baseline.")
     else:
@@ -120,7 +126,8 @@ def render(report, baseline):
 
 
 def save_report(directory, report, replace):
-    reference = directory.parent / "baseline.json"
+    # Earlier baseline.json runs used solid fallback circles. Preserve them.
+    reference = directory.parent / "baseline-social.json"
     baseline = None
     if reference.exists() and not replace:
         baseline = json.loads(reference.read_text())
@@ -139,9 +146,13 @@ def save_report(directory, report, replace):
 def build_record(version, settings):
     targets = json.loads(output("xcodebuild", *settings, "-showBuildSettings", "-json"))
     products = Path(next(t["buildSettings"]["BUILT_PRODUCTS_DIR"] for t in targets if t["target"] == "NosturPerf"))
+    return fingerprint(version, products)
+
+
+def fingerprint(version, products):
     binaries = ("NosturPerf.app/NosturPerf",
                 "NosturPerfUITests-Runner.app/PlugIns/NosturPerfUITests.xctest/NosturPerfUITests")
-    return dict(version=version, xcode=output("xcodebuild", "-version"),
+    return dict(version=version, products=str(products), xcode=output("xcodebuild", "-version"),
                 binaries={name: hashlib.sha256((products / name).read_bytes()).hexdigest() for name in binaries})
 
 
@@ -149,7 +160,7 @@ def workload_id(scenario="unread"):
     workload = hashlib.sha256()
     for path in sorted([*Path("NosturPerf").glob("*.swift"), *Path("NosturPerfUITests").glob("*.swift")]):
         workload.update(path.read_bytes())
-    if scenario in ("mixed", "quick"):
+    if scenario in ("mixed", "quick", *AUTO):
         workload.update(Path("NosturPerf/ride.mp4").read_bytes())
     return workload.hexdigest()
 
@@ -157,9 +168,10 @@ def workload_id(scenario="unread"):
 def comparable(current, reference):
     if current == reference:
         return True
-    # Reviewed harness extensions preserve the full scenarios. Quick uses
+    # Reviewed harness extensions preserve the XCTest scenarios. Autonomous uses
     # exact matches only. Any further fixture edit requires another review.
     plain = {
+        "4ba5234c9af10936882e8e5f9db600ed89afc4eaf5a7dc15e1a2033ab6f1ac29",
         "b59181c2a84504e2e0e073138a639671dc4b948cadc9800be6f5e6fef50755ca",
         "0be134fdd163ea651e6467f99d7c5dd4de90d924cee152322cdb5d5043d0fdc0",
     }
@@ -170,7 +182,12 @@ def comparable(current, reference):
         },
         "scroll": plain,
         "media": plain,
+        "quick": {
+            "676eb9c57bb262c38706a7c8406c8416853045d1a61042bcea47cb87a1ba4943",
+            "d3e3c2237706636afb1a08cf4c10f0dcf694828bf22d8070131cff2d3cf9b72b",
+        },
         "mixed": {
+            "d3e3c2237706636afb1a08cf4c10f0dcf694828bf22d8070131cff2d3cf9b72b",
             "e9ab8de86e2e929f17daea8e6a0cfdc4ac642f9c09fc4722a8984c1303904c59",
             "676eb9c57bb262c38706a7c8406c8416853045d1a61042bcea47cb87a1ba4943",
         },
@@ -274,13 +291,117 @@ def build_and_test(command, directory):
         print("Missing provisioning profile. Retrying automatic signing once…", flush=True)
 
 
+def decode_console(console):
+    data = bytearray()
+    size = None
+    for line in console.splitlines():
+        if line.startswith("NOSTUR_ERROR "):
+            raise ValueError(line)
+        if line.startswith("NOSTUR_DATA "):
+            _, offset, chunk = line.split()
+            if int(offset) != len(data):
+                raise ValueError("Missing or duplicate benchmark data")
+            data.extend(base64.b64decode(chunk, validate=True))
+        if line.startswith("NOSTUR_END "):
+            size = int(line.split()[1])
+    if not data or len(data) != size:
+        raise ValueError("No complete benchmark result")
+    return json.loads(data)
+
+
+def autonomous_metrics(raw, stress):
+    if not 4 <= raw.get("avatars", 0) <= 12:
+        raise ValueError("Missing or incomplete profile image coverage")
+    if not {"likes", "replies", "sats", "nested"}.issubset(raw.get("socialViews", [])):
+        raise ValueError("Missing engagement counts or nested reply")
+    if raw["stress"] != stress or raw["imports"] != (480 if stress else 48) or raw["images"] < 4:
+        raise ValueError("Wrong or incomplete replay")
+    phases = raw["phases"]
+    if phases != ["unread", "scroll", "verify", "post", "back", "profile", "back", "note", "back"]:
+        raise ValueError("Incomplete navigation")
+    scroll = [row for row in raw["samples"] if phases[row[2]] == "scroll"]
+    # Imports and estimated row heights can rebase contentOffset by thousands
+    # of points. Require sustained movement within the driver's 50 ms step cap.
+    max_step = (2600 if stress else 1400) * .05 + 1
+    steps = [abs(a[3] - b[3]) for a, b in zip(scroll, scroll[1:])]
+    if sum(step for step in steps if step <= max_step) < (120 if stress else 8) * 900:
+        raise ValueError("Insufficient continuous scroll movement")
+    gaps = [row[1] / 1000 for row in scroll]
+    if not gaps or sum(gaps) < (119000 if stress else 7500):
+        raise ValueError("Incomplete scroll")
+    metrics = {}
+
+    def add(key, name, unit, value):
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("Invalid measurement " + key)
+        metrics[key] = dict(name=name, unit=unit, median=value, low=value, high=value)
+
+    add("NextUnread.duration", "Unread landing", "s", raw["jump"])
+    add("callback.rate", "Scroll callbacks", "Hz", 1000 * len(gaps) / sum(gaps))
+    add("p95", "Scroll gap p95", "ms", sorted(gaps)[math.ceil(len(gaps) * .95) - 1])
+    add("worst", "Longest scroll gap", "ms", max(gaps))
+    add("slow", "Scroll gaps over 33.3 ms", "count", sum(x > 33.3 for x in gaps))
+    add("stalls", "Session gaps over 250 ms", "count", sum(row[1] > 250000 for row in raw["samples"]))
+    for route in ("post", "profile", "note"):
+        add(route, route.capitalize() + " push to feed disappearance", "s", raw["pushes"][route])
+    add("NosturPerf.time", "CPU", "s", raw["cpu"])
+    add("physical_peak", "Peak RSS", "kB", raw["peak"] / 1000)
+    return metrics
+
+
+def run_autonomous(udid, scenario, record, directory, replace):
+    stress = scenario == "auto-stress"
+    app = Path(record["products"]) / "NosturPerf.app"
+    log = directory / "device.log"
+
+    def device(command, timeout, arguments=()):
+        result = subprocess.run(["xcrun", "devicectl", "--timeout", str(timeout), "device",
+                                 *command, "--device", udid, *arguments], capture_output=True, text=True,
+                                errors="replace", timeout=timeout + 5, **NONINTERACTIVE)
+        with log.open("a") as stream:
+            stream.write(result.stdout + result.stderr)
+        if result.returncode:
+            error = next((line for line in result.stdout.splitlines() if "NOSTUR_ERROR" in line), "")
+            raise ValueError(f"{error or result.stderr[-500:]} See {log}")
+        return result.stdout
+
+    print("Installing verified Release app…", flush=True)
+    device(["install", "app", str(app)], 45)
+    print("Launching autonomous replay…", flush=True)
+    # Separate app flags with -- so devicectl cannot parse them as short options.
+    args = ["-benchmarkAuto", "-benchmarkQuick", "-benchmarkMixed", "-benchmarkUnread"]
+    if stress:
+        args.append("-benchmarkStress")
+    console = device(["process", "launch", "--terminate-existing", "--console"], 190 if stress else 55,
+                     ["nostur.com.NosturPerf", "--", *args])
+    try:
+        raw = decode_console(console)
+    except ValueError as error:
+        raise ValueError(f"{error}. See {log}") from error
+    (directory / "timeline.json").write_text(json.dumps(raw) + "\n")
+    metrics = autonomous_metrics(raw, stress)
+    if source_version() != record["version"]:
+        raise ValueError("Sources changed during measurement. Retry.")
+    environment = dict(scenario=scenario, device=udid, model="iPhone 13 Pro Max", os=raw["os"],
+                       xcode=record["xcode"], workload=workload_id(scenario))
+    report = dict(run=directory.name, environment=environment, metrics=metrics,
+                  imports=raw["imports"], images=raw["images"], avatars=raw["avatars"],
+                  socialViews=raw["socialViews"], distance=raw["distance"])
+    return report, save_report(directory, report, replace)
+
+
 def run_scenario(udid, scenario, no_build, replace):
     version = source_version()
     settings = ["-project", "Nostur.xcodeproj", "-scheme", "NosturPerf",
                 "-configuration", "Release", "-destination", f"platform=iOS,id={udid}",
                 "-disableAutomaticPackageResolution"]
     if no_build:
-        if not BUILD_RECORD.exists() or json.loads(BUILD_RECORD.read_text()) != build_record(version, settings):
+        record = json.loads(BUILD_RECORD.read_text()) if BUILD_RECORD.exists() else {}
+        if scenario in AUTO:
+            valid = "products" in record and record == fingerprint(version, Path(record["products"]))
+        else:
+            valid = record and record == build_record(version, settings)
+        if not valid:
             raise ValueError("Missing or stale Release build. Run without --no-build first.")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     directory = RESULTS / scenario / f"{stamp}-{version}"
@@ -294,7 +415,10 @@ def run_scenario(udid, scenario, no_build, replace):
         build_and_test(["xcodebuild", "build-for-testing", *settings, "-enableCodeCoverage", "NO"], build)
         if source_version() != version:
             raise ValueError("Sources changed during build. Retry.")
-        BUILD_RECORD.write_text(json.dumps(build_record(version, settings), indent=2))
+        record = build_record(version, settings)
+        BUILD_RECORD.write_text(json.dumps(record, indent=2))
+    if scenario in AUTO:
+        return run_autonomous(udid, scenario, record, directory, replace)
     print("xcodebuild test-without-building", flush=True)
     command = ["xcodebuild", "test-without-building", *settings,
                "-parallel-testing-enabled", "NO", "-enableCodeCoverage", "NO",
@@ -328,9 +452,15 @@ def compact(report, baseline):
     parts = [report["environment"]["scenario"]]
     if baseline is None:
         parts.append("new baseline")
+    if "avatars" in report:
+        parts.append(f'{report["avatars"]} distinct avatars')
     # Keep console output short and ordered regardless of xcresult ordering.
     fields = [
         ("NextUnread.duration", "jump", 1000, "ms"),
+        ("callback.rate", "callbacks", 1, "Hz"),
+        ("worst", "max scroll gap", 1, "ms"),
+        ("slow", "gaps >33.3ms", 1, ""),
+        ("stalls", "session gaps >250ms", 1, ""),
         ("animation.frame.rate", "scroll", 1, "fps"),
         ("animation.hitch.number", "scroll hitches", 1, ""),
         ("Hitch-NosturPerf.number", "app hitches", 1, ""),
@@ -354,7 +484,7 @@ def compact(report, baseline):
                     worse = metric["high"] < old["low"]
                 else:
                     worse = metric["low"] > old["high"]
-                if worse and report["environment"]["scenario"] != "quick":
+                if worse and report["environment"]["scenario"] in SCENARIOS:
                     entry += " WORSE"
             parts.append(entry)
             break
@@ -369,10 +499,14 @@ def main():
                         help="Run the last matching Release build without compiling")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--suite", action="store_true", help="Run all scenarios with one build and a short report")
-    selection.add_argument("--quick", dest="scenario", action="store_const", const="quick",
+    selection.add_argument("--quick", dest="scenario", action="store_const", const="auto-quick",
                            help="One measured unread jump and mixed scroll with imports (default)")
-    selection.add_argument("--scenario", choices=TESTS, help="Run an individual benchmark")
-    parser.set_defaults(scenario="quick")
+    selection.add_argument("--stress", dest="scenario", action="store_const", const="auto-stress",
+                           help="Autonomous two-minute mixed scroll with 480 imports")
+    selection.add_argument("--xctest", dest="scenario", action="store_const", const="quick",
+                           help="Validate quick mode with XCTest gestures and hitch metrics")
+    selection.add_argument("--scenario", choices=TESTS, help="Run an individual XCTest benchmark")
+    parser.set_defaults(scenario="auto-quick")
     args = parser.parse_args()
     if args.suite and args.baseline:
         parser.error("Replace references one scenario at a time with --scenario NAME --baseline.")
@@ -386,11 +520,11 @@ def main():
         directory = RESULTS / args.scenario / report["run"]
         with (directory / "summary.txt").open("a") as summary:
             print(timing, file=summary)
-        if args.scenario == "quick":
+        if args.scenario in ("quick", *AUTO):
             line = compact(report, baseline)
             print(line)
-            (RESULTS / "latest-quick.txt").write_text(
-                line + "\n" + timing + f"\nquick/{report['run']}/summary.txt\n")
+            (RESULTS / f"latest-{args.scenario}.txt").write_text(
+                line + "\n" + timing + f"\n{args.scenario}/{report['run']}/summary.txt\n")
         print(timing)
         return
     RESULTS.mkdir(exist_ok=True)

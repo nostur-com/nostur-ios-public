@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import unittest
@@ -10,11 +11,24 @@ import run
 class RunnerTests(unittest.TestCase):
     def test_only_reviewed_unread_workload_is_compatible(self):
         old = dict(scenario="unread", device="phone", workload="1c3c8970af66dad6cb1db3fc1ccaf6c739a7f716b9f8c40ab80de3bae72e5548")
-        new = dict(old, workload=run.workload_id())
+        new = dict(old, workload="4ba5234c9af10936882e8e5f9db600ed89afc4eaf5a7dc15e1a2033ab6f1ac29")
+        self.assertFalse(run.comparable(dict(old, workload=run.workload_id()), old))
         self.assertTrue(run.comparable(new, old))
         self.assertFalse(run.comparable(dict(new, device="other"), old))
         self.assertFalse(run.comparable(dict(new, workload="changed"), old))
         self.assertFalse(run.comparable(dict(new, scenario="media"), dict(old, scenario="media")))
+
+    def test_preserve_no_avatar_baselines(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / "trial"
+            directory.mkdir()
+            legacy = directory.parent / "baseline.json"
+            legacy.write_text("original")
+            report = dict(run="trial", environment=dict(scenario="auto-quick"), metrics={}, avatars=12)
+            self.assertIsNone(run.save_report(directory, report, False))
+            self.assertEqual(run.save_report(directory, report, False), report)
+            self.assertEqual(legacy.read_text(), "original")
+            self.assertIn("12 distinct avatars", run.compact(report, None))
 
     def test_no_build_only_runs_tests(self):
         with tempfile.TemporaryDirectory() as root:
@@ -65,20 +79,62 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("max 2", run.compact(report, None))
 
     def test_quick_is_default_and_has_separate_timing_report(self):
-        for flags in ([], ["--quick"], ["--scenario", "quick"]):
+        for flags, mode in [([], "auto-quick"), (["--quick"], "auto-quick"), (["--stress"], "auto-stress"),
+                            (["--xctest"], "quick"), (["--scenario", "quick"], "quick")]:
             with tempfile.TemporaryDirectory() as root, patch.object(run, "RESULTS", Path(root)), \
                     patch.object(run, "device_id", return_value="phone"), \
                     patch.object(run, "run_scenario") as execute, \
                     patch("sys.argv", ["run.py", "--no-build", *flags]):
-                directory = Path(root) / "quick" / "sample"
+                directory = Path(root) / mode / "sample"
                 directory.mkdir(parents=True)
-                execute.return_value = (dict(run="sample", environment=dict(scenario="quick"), metrics={}), None)
+                execute.return_value = (dict(run="sample", environment=dict(scenario=mode), metrics={}), None)
                 run.main()
-                execute.assert_called_once_with("phone", "quick", True, False)
+                execute.assert_called_once_with("phone", mode, True, False)
                 self.assertIn("Elapsed (no build)", (directory / "summary.txt").read_text())
-                self.assertIn("quick/sample", (Path(root) / "latest-quick.txt").read_text())
+                self.assertIn(f"{mode}/sample", (Path(root) / f"latest-{mode}.txt").read_text())
                 self.assertFalse((Path(root) / "latest-suite.txt").exists())
         self.assertNotIn("quick", run.SCENARIOS)
+
+    def test_autonomous_console_requires_complete_ordered_data(self):
+        chunk = base64.b64encode(b'{"a":1}').decode()
+        line = f"NOSTUR_DATA 0 {chunk}\n"
+        self.assertEqual(run.decode_console(f"other\n{line}NOSTUR_END 7"), {"a": 1})
+        for bad in [line, line + line, line + "NOSTUR_END 9", "NOSTUR_ERROR inactive"]:
+            with self.assertRaises(ValueError):
+                run.decode_console(bad)
+
+    def test_autonomous_metrics_require_full_workload(self):
+        raw = dict(stress=False, avatars=12, socialViews=["likes", "replies", "sats", "nested"],
+                   images=6, imports=48, jump=.4, cpu=2, peak=100000000,
+                   phases=["unread", "scroll", "verify", "post", "back", "profile", "back", "note", "back"],
+                   pushes=dict(post=.5, profile=.4, note=.3),
+                   samples=[[i * 10000, 10000, 1, i * 14] for i in range(1, 801)] + [[8300000, 300000, 3, 0]])
+        metrics = run.autonomous_metrics(raw, False)
+        self.assertEqual(metrics["callback.rate"]["median"], 100)
+        self.assertEqual(metrics["stalls"]["median"], 1)
+        self.assertEqual(metrics["slow"]["median"], 0)
+        for changes in [dict(socialViews=["likes", "replies", "sats"]), dict(avatars=3), dict(avatars=13), dict(imports=47), dict(images=1), dict(samples=[]), dict(samples=[[0, 10000, 1, 0]] * 800),
+                        dict(phases=[]), dict(jump=float("nan"))]:
+            with self.assertRaises(ValueError):
+                run.autonomous_metrics(dict(raw, **changes), False)
+        with self.assertRaises(ValueError):
+            run.autonomous_metrics(raw, True)
+
+    def test_autonomous_no_build_skips_xcode_and_rejects_stale_binary(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "release-build.json"
+            record = dict(version="same", products=root)
+            path.write_text(json.dumps(record))
+            with patch.object(run, "RESULTS", Path(root)), patch.object(run, "BUILD_RECORD", path), \
+                    patch.object(run, "source_version", return_value="same"), \
+                    patch.object(run, "fingerprint", return_value=record) as fingerprint, \
+                    patch.object(run, "build_and_test") as build, patch.object(run, "run_autonomous") as launch:
+                run.run_scenario("phone", "auto-quick", True, False)
+                fingerprint.return_value = dict(record, version="different")
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    run.run_scenario("phone", "auto-quick", True, False)
+                launch.assert_called_once()
+                build.assert_not_called()
 
     def test_quick_requires_both_signposts_and_hitches(self):
         metrics = [dict(identifier=key, displayName=key, unitOfMeasurement="s", measurements=[0.4])

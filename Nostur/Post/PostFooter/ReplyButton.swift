@@ -41,6 +41,11 @@ struct ReplyButton: View {
                 }
                 .overlay(alignment: .leading) {
                     AnimatedNumber(number: footerAttributes.repliesCount)
+#if NOSTUR_PERF
+                        .onAppear {
+                            if footerAttributes.repliesCount > 0 { FeedBenchmark.shared.recordSocial("replies") }
+                        }
+#endif
                         .opacity(footerAttributes.repliesCount == 0 ? 0 : 1.0)
                         .frame(width: 26)
                         .offset(x: 18, y: -1)

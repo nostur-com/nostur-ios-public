@@ -305,8 +305,13 @@ struct NestedReplyRow: View {
                 animatedPFP
             }
         }
+#if NOSTUR_PERF
+        .onAppear {
+            if node.depth > 0 { FeedBenchmark.shared.recordSocial("nested") }
+        }
+#endif
     }
-    
+
     private var postBlock: some View {
         // Keep the Box flush with the children container below it. A VStack
         // spacing here creates a real gap between bodySpine (on the Box) and

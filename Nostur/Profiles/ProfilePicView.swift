@@ -185,6 +185,9 @@ struct InnerPFP: View {
                                     .resizable()
                                     .interpolation(.none)
                                     .frame(width: size, height: size)
+#if NOSTUR_PERF
+                                    .onAppear { FeedBenchmark.shared.avatarAppeared(url) }
+#endif
                             }
                         }
                         else { color }

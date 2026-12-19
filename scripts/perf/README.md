@@ -2,20 +2,51 @@
 
 From the repository root, connect one paired, unlocked iPhone 13 Pro Max with Developer Mode enabled. Use a cool phone with Low Power Mode off. Signing and package access must already work in Xcode.
 
-## Quick check (default)
+## What these numbers cover
+
+Each scenario uses 12 signed author profiles with distinct local JPEG pictures at 256, 512 or 768 pixels. URLs change per launch and repeat within the run. The normal profile pipeline fetches, decodes, crops, resizes and caches them. A run requires at least four distinct loaded profile images to appear. Avatar appearances are separate from post image decodes. Older `baseline.json` files used fallback circles and remain untouched. Compare new runs only with the matching `baseline-social.json`.
+
+The initial store includes 120 signed reactions and 40 branching conversations with two direct replies and one nested reply each. Every third root has cached zap totals. Runs check that nonzero like, reply and sat amounts appeared. Autonomous runs also require a nested reply to appear in post detail. This is a rendering workload. It does not send money, verify zap receipts or test live engagement updates. Signed interactions are seeded before timing and are separate from the 48 or 480 incoming feed events.
+
+| Area | Exercised | Outside this workload |
+|---|---|---|
+| Feed | Following, 240 initial posts, repeated authors and four short text templates | Long multilingual posts, large follow graphs, deep threads, inline Following replies, late parents, live footer count and reply-avatar updates |
+| Images | Local JPEG responses, link cards and a video first frame in mixed mode | Remote latency, failure and retry, animated avatars, streaming playback, many unique cold-cache authors |
+| Incoming data | Signed frames through parser, importer, SQLite and feed updates | WebSocket connections, reconnects, multi-relay duplicates, large existing stores and CloudKit sync |
+| Navigation | Unread landing, direct pushes and returns in autonomous mode | Destination content readiness, real tab switching, Notifications, composer and background activity |
+| Timing | Display-link callback intervals during driven scrolling, separate XCTest drag metrics | Autonomous scrolling does not set UIKit finger tracking or deceleration flags. It cannot certify smooth real gestures. |
+
+Setup and initial screen stabilization precede measurement. A successful image appearance can include a cache hit. Neither counts nor callback intervals measure first-pixel delivery. The standalone benchmark app does not load a personal account or a normal app session.
+
+## Autonomous quick check (default)
 
 ```sh
 scripts/perf/start.sh
 scripts/perf/start.sh --no-build
 ```
 
-The first command builds and tests. The second runs the same check without compiling. You can also specify `--quick`. Leave the phone awake and untouched.
+Run the first command once after changes. It builds the Release app and validation target. The second verifies the receipt, reinstalls the app and runs it directly with CoreDevice. Both run without starting XCTest. Leave the phone awake and untouched. The benchmark disables auto-lock while running and exits after exporting data. A locked phone, pairing problem or iOS authorization prompt can still block remote launches.
+
+- Default or `--quick` restores two unread posts, jumps once and scrolls the actual collection view for eight seconds with 48 signed imports.
+- `scripts/perf/start.sh --stress --no-build` scrolls for 120 seconds, reversing at feed boundaries, with 480 signed imports in batches of six every 1.4 seconds.
+
+Both require the correct unread ID, alignment and count, sufficient movement, all six mixed post types, image decodes, database imports and feed delivery. They then push a post, profile and imported note by ID and return to Following after each. Push times end when Following disappears. They do not measure destination content readiness or exercise the Notifications tab. Non-nominal thermal state, low power or inactivity during sampling invalidates the run.
+
+Read `perf-results/latest-auto-quick.txt` or `perf-results/latest-auto-stress.txt` for the latest successful comparison and wall time. Each mode maintains its own baseline. The run folder includes a summary, report and `timeline.json`. Each sample records elapsed microseconds, callback interval in microseconds, phase index and vertical offset in points (zero outside scrolling). CPU covers the measured session and peak RSS covers the process lifetime. CADisplayLink gaps are signals of main-thread delays. Use XCTest to validate real gesture deceleration, rendered frame rate and hitch metrics. Never compare the two series directly.
+
+## XCTest quick validation
+
+```sh
+scripts/perf/start.sh --xctest --no-build
+```
+
+The original `--scenario quick` selects this same validation. iOS may require on-device automation approval.
 
 Quick mode runs one measured sample after XCTest warm-up. In one app session it restores two unread posts, jumps to the next unread post, checks its ID and remaining count, then performs four faster drags through the mixed feed. It checks all six content types across the session and verifies the 48 signed imports triggered by the first drag. App-wide metrics span navigation and scrolling.
 
-The first successful run creates `perf-results/quick/baseline.json`. Read `perf-results/latest-quick.txt` for the latest successful comparison and elapsed time including device discovery, optional compilation and result export. One sample can flag a problem but cannot establish a trend. Confirm it with a full scenario.
+The first successful run creates `perf-results/quick/baseline-social.json`. Read `perf-results/latest-quick.txt` for the latest successful comparison and elapsed time including device discovery, optional compilation and result export. One sample can flag a problem but cannot establish a trend. Confirm it with a full scenario.
 
-## Full measurements
+## Full XCTest measurements
 
 ```sh
 scripts/perf/start.sh --suite
@@ -29,7 +60,7 @@ The suite runs the four original five-sample scenarios, reusing one build. The s
 
 Run without `--no-build` after source, product or toolchain changes or when migrating from a log-only build. The runner closes stdin and disables Git prompts. It exits if Xcode reports a locked destination.
 
-Each scenario gets its own first successful reference in `perf-results/<scenario>/baseline.json`. Use `--baseline` only for intentional replacement. Inspect the five-sample ranges, individual measurements in `metrics.json`, and hitch counts even when the median is zero. Repeat noisy results before keeping a change. Revert changes that introduce hitches or consistently worsen duration or resource use. A hitch-free run does not rule out hangs elsewhere.
+Each scenario gets its own first successful reference in `perf-results/<scenario>/baseline-social.json`. Use `--baseline` only for intentional replacement. Inspect the five-sample ranges, individual measurements in `metrics.json`, and hitch counts even when the median is zero. Repeat noisy results before keeping a change. Revert changes that introduce hitches or consistently worsen duration or resource use. A hitch-free run does not rule out hangs elsewhere.
 
 - **unread** starts with 20 unread posts and verifies eight consecutive landings. NextUnread measures the app's navigation interval, excluding XCTest input overhead.
 - **scroll** verifies eight drags and 48 signed text events replayed in six-event bursts every 250 ms.

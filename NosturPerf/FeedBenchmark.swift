@@ -51,6 +51,8 @@ private struct BenchmarkScreen: View {
                                 .environment(\.availableHeight, geometry.size.height)
                         }
                         .navigationBarHidden(true)
+                        .onAppear { benchmark.showingFeed = true }
+                        .onDisappear { benchmark.showingFeed = false }
                     }
                 }
                 .environmentObject(Themes.default)
@@ -62,10 +64,13 @@ private struct BenchmarkScreen: View {
         }
         .task {
             do {
+                if AutonomousRun.enabled { UIApplication.shared.isIdleTimerDisabled = true }
                 config = try await benchmark.prepare()
                 account = AccountsState.shared.loggedInAccount
                 await benchmark.waitForFeed()
+                if AutonomousRun.enabled { try await benchmark.run(path: $path) }
             } catch {
+                if AutonomousRun.enabled { AutonomousRun.fail(error) }
                 benchmark.status = "Setup failed \(error)"
             }
         }
@@ -78,6 +83,8 @@ final class FeedBenchmark: NSObject, ObservableObject {
     nonisolated static let storeDirectory = FileManager.default.temporaryDirectory
         .appendingPathComponent("FollowingBenchmark", isDirectory: true)
     @Published var status = "Preparing Following"
+    var showingFeed = false
+    private var landedAt = 0.0
     private weak var layout: NXFeedLayoutStabilizer?
     private weak var model: NXColumnViewModel?
     private weak var list: UICollectionView?
@@ -90,6 +97,19 @@ final class FeedBenchmark: NSObject, ObservableObject {
     private let timing = OSLog(subsystem: "nostur.com.NosturPerf", category: "Navigation")
     private var landedIDs = [String]()
     private var decoded = Set<URL>()
+    private(set) var socialViews = Set<String>()
+    func recordSocial(_ name: String) {
+        socialViews.insert(name)
+    }
+
+    private var hasSocialFooter: Bool {
+        ["likes", "replies", "sats"].allSatisfy(socialViews.contains)
+    }
+    private(set) var avatarURLs = Set<URL>()
+    func avatarAppeared(_ url: URL) {
+        guard url.host == ReplayImageProtocol.host, url.path.contains("/avatar/") else { return }
+        avatarURLs.insert(url)
+    }
 
     enum Rendered: String, CaseIterable {
         case article, video, single, grid, quote, repost
@@ -131,6 +151,8 @@ final class FeedBenchmark: NSObject, ObservableObject {
         let feed = CloudFeed.reconciledAccountFeed(type: .following, accountPubkey: account.publicKey,
                                                     accountName: "Benchmark", context: context).feed
         feed.continue = true
+        // Keep thread descendants out of the restored unread sequence.
+        feed.repliesEnabled = false
         try context.save()
         let subscriptionID = feed.subscriptionId
         initialIDs = fixture.posts.map(\.id)
@@ -147,7 +169,15 @@ final class FeedBenchmark: NSObject, ObservableObject {
             for event in fixture.originals {
                 _ = Event.saveEvent(event: event, context: background)
             }
-            for event in fixture.posts {
+            for (index, event) in fixture.posts.enumerated() {
+                let post = Event.saveEvent(event: event, context: background)
+                // Replay cached zap aggregates. No wallet, invoice or payment.
+                if index.isMultiple(of: 3) {
+                    post.zapsCount = Int64(1 + index % 7)
+                    post.zapTally = post.zapsCount * Int64(21 + index * 3)
+                }
+            }
+            for event in fixture.interactions {
                 _ = Event.saveEvent(event: event, context: background)
             }
             try background.save()
@@ -206,6 +236,7 @@ final class FeedBenchmark: NSObject, ObservableObject {
     func landedOnUnread(_ id: String) {
         guard testingUnread else { return }
         os_signpost(.end, log: timing, name: "NextUnread", signpostID: .exclusive)
+        landedAt = CACurrentMediaTime()
         landedIDs.append(id)
     }
 
@@ -219,9 +250,13 @@ final class FeedBenchmark: NSObject, ObservableObject {
         dragStartY = list.contentOffset.y
         dragCount += 1
         guard dragCount == 1 else { return }
+        replay()
+    }
+
+    private func replay() {
         Task.detached { [relay, frames] in
             for (index, frame) in frames.enumerated() {
-                if index.isMultiple(of: 6) { try? await Task.sleep(nanoseconds: ReplayImageProtocol.enabled ? 800_000_000 : 250_000_000) }
+                if index.isMultiple(of: 6) { try? await Task.sleep(nanoseconds: AutonomousRun.stress ? 1_400_000_000 : (ReplayImageProtocol.enabled ? 800_000_000 : 250_000_000)) }
                 MessageParser.shared.socketReceivedMessage(text: frame, relayUrl: relay.url, client: relay)
             }
         }
@@ -229,6 +264,14 @@ final class FeedBenchmark: NSObject, ObservableObject {
 
     // Only queried after XCTest stops measuring.
     func verify() {
+        guard hasSocialFooter else {
+            status = "Incomplete social footer: \(socialViews.sorted())"
+            return
+        }
+        guard avatarURLs.count >= 4 else {
+            status = "Only \(avatarURLs.count) distinct profile images appeared"
+            return
+        }
         if quick {
             guard landedIDs == [initialIDs[unreadStart - 1]] else {
                 status = "Unexpected quick unread landing"
@@ -254,25 +297,70 @@ final class FeedBenchmark: NSObject, ObservableObject {
             status = "Only \(decoded.count) distinct images decoded during scroll"
             return
         }
-        let ids = incomingIDs
         Task {
-            let context = bg()
-            for _ in 0..<40 {
-                let count = await context.perform {
-                    let request = Event.fetchRequest()
-                    request.predicate = NSPredicate(format: "id IN %@", ids)
-                    return (try? context.count(for: request)) ?? 0
-                }
-                let hasNewPosts = model?.hasHeldNewerPosts == true ||
-                    model?.currentNRPostsOnScreen.contains(where: { ids.contains($0.id) }) == true
-                if count == ids.count && hasNewPosts {
-                    status = "Verified \(count) imports"
-                    return
-                }
-                try? await Task.sleep(nanoseconds: 250_000_000)
-            }
-            status = "Incomplete import"
+            status = await verifiedImports() ? "Verified \(incomingIDs.count) imports" : "Incomplete import"
         }
+    }
+
+    private func verifiedImports() async -> Bool {
+        let ids = incomingIDs
+        let context = bg()
+        for _ in 0..<40 {
+            let count = await context.perform {
+                let request = Event.fetchRequest()
+                request.predicate = NSPredicate(format: "id IN %@", ids)
+                return (try? context.count(for: request)) ?? 0
+            }
+            let hasNewPosts = model?.hasHeldNewerPosts == true ||
+                model?.currentNRPostsOnScreen.contains(where: { ids.contains($0.id) }) == true
+            if count == ids.count && hasNewPosts {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return false
+    }
+
+    func run(path: Binding<NBNavigationPath>) async throws {
+        guard ready, let list, let model, let post = model.currentNRPostsOnScreen.first,
+              showingFeed, list.window != nil else { throw "Feed unavailable: \(status)" }
+        let run = AutonomousRun()
+        run.start()
+        defer { run.stop() }
+        sendNotification(.shouldScrollToFirstUnread)
+        try await run.wait("unread") { !self.landedIDs.isEmpty }
+        guard landedIDs == [initialIDs[unreadStart - 1]], model.vmInner.unreadState.unreadCount == 1,
+              layout?.isItemAtVisibleTop(id: landedIDs[0]) == true else { throw "Incorrect unread landing" }
+        let jump = landedAt - run.origin
+        replay()
+        try await run.scroll(list)
+        let missing = Rendered.allCases.filter { !rendered.contains($0) }
+        guard hasSocialFooter else { throw "Incomplete social footer: \(socialViews.sorted())" }
+        guard avatarURLs.count >= 4 else { throw "Only \(avatarURLs.count) distinct profile images appeared" }
+        guard missing.isEmpty, decoded.count >= 4 else { throw "Missing media \(missing), decoded \(decoded.count)" }
+        guard await verifiedImports() else { throw "Incomplete import" }
+
+        for route in ["post", "profile", "note"] {
+            run.phase = route
+            let start = CACurrentMediaTime()
+            switch route {
+            case "post": path.wrappedValue.append(post)
+            case "profile": path.wrappedValue.append(post.contact)
+            default: path.wrappedValue.append(NotePath(id: incomingIDs[0]))
+            }
+            try await run.wait(route) { !self.showingFeed }
+            run.pushes[route] = CACurrentMediaTime() - start
+            if route == "post" {
+                try await run.wait("nested reply in detail") { self.socialViews.contains("nested") }
+            }
+            try await Task.sleep(nanoseconds: 450_000_000)
+            guard path.wrappedValue.count == 1 else { throw "Unexpected stack depth" }
+            run.phase = "back"
+            path.wrappedValue.removeLast(1)
+            try await run.wait("return") { self.showingFeed && self.list?.window != nil }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        try run.finish(jump: jump, imports: incomingIDs.count, images: decoded.count)
     }
 }
 
@@ -282,6 +370,7 @@ private struct FollowingFixture: Sendable {
     let originals: [NEvent]
     let posts: [NEvent]
     let burst: [NEvent]
+    let interactions: [NEvent]
 
     init() throws {
         let now = Int(Date().timeIntervalSince1970)
@@ -294,7 +383,7 @@ private struct FollowingFixture: Sendable {
             return try event.sign(key)
         }
         profiles = try authors.indices.map {
-            try signed($0, now - 86400, "{\"name\":\"Rider \($0 + 1)\"}", kind: .setMetadata)
+            try signed($0, now - 86400, "{\"name\":\"Rider \($0 + 1)\",\"picture\":\"\(ReplayImageProtocol.avatar($0))\"}", kind: .setMetadata)
         }
         let snippets = [
             "The wind changed just before the bridge. 🌤️",
@@ -303,10 +392,31 @@ private struct FollowingFixture: Sendable {
             "Back on the coast. The dunes are full of birds this morning. " +
                 "We left the bikes at the lighthouse and walked the last stretch along the beach."
         ]
+        // Save signed reactions and branching conversations through the normal
+        // event handlers. Each sixth root has two direct replies and a child.
+        func discussion(_ roots: [NEvent], start: Int) throws -> [NEvent] {
+            var events = [NEvent]()
+            for (index, root) in roots.enumerated() where index.isMultiple(of: 2) {
+                let time = start - index * 30
+                let author = NostrTag(["p", root.publicKey])
+                let target = NostrTag(["e", root.id])
+                events.append(try signed(index + 1, time + 1, "+", kind: .reaction, tags: [target, author]))
+                guard index.isMultiple(of: 6) else { continue }
+                let thread = NostrTag(["e", root.id, "", "root"])
+                let first = try signed(index + 2, time + 2, "Was the ferry running today?", tags: [thread, author])
+                events.append(first)
+                events.append(try signed(index + 3, time + 3, "The detour by the old bridge is lovely too.", tags: [thread, author]))
+                events.append(try signed(index, time + 4, "Yes, every half hour until sunset.", tags: [
+                    thread, NostrTag(["e", first.id, "", "reply"]), NostrTag(["p", first.publicKey])
+                ]))
+            }
+            return events
+        }
         if ReplayImageProtocol.mixed {
             // Distinct, older originals keep quote/repost lookups local and
             // prevent feed deduplication from collapsing unrelated rows.
-            let sources = try (0..<96).map { index in
+            let count = AutonomousRun.stress ? 480 : 48
+            let sources = try (0..<((240 + count) / 3)).map { index in
                 try signed(index + 1, now - 86400 - index, "Route \(index + 1). " + snippets[index % snippets.count])
             }
             func mixedPost(_ index: Int, _ timestamp: Int) throws -> NEvent {
@@ -333,14 +443,16 @@ private struct FollowingFixture: Sendable {
                 }
             }
             originals = sources
-            posts = try (0..<240).map { try mixedPost($0, now - 120 - $0 * 30) }
-            burst = try (0..<48).map { try mixedPost(240 + $0, now - 48 + $0) }
+            posts = try (0..<240).map { try mixedPost($0, now - max(120, count + 72) - $0 * 30) }
+            interactions = try discussion(posts, start: now - max(120, count + 72))
+            burst = try (0..<count).map { try mixedPost(240 + $0, now - count + $0) }
             return
         }
         originals = []
         posts = try (0..<240).map { index in
             try signed(index, now - 120 - index * 30, "Ride \(index + 1) · " + snippets[index % snippets.count] + ReplayImageProtocol.suffix(index))
         }
+        interactions = try discussion(posts, start: now - 120)
         burst = try (0..<48).map { index in
             try signed(index, now - 48 + index, "Update \(index + 1) · " + snippets[index % snippets.count] + ReplayImageProtocol.suffix(240 + index))
         }

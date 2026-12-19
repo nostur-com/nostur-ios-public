@@ -61,6 +61,9 @@ struct ZapButton: View {
                 .layoutPriority(footerAttributes.zapsCount == 0 ? -1 : 3)
                 .opacity(footerAttributes.zapTally != 0 ? 1.0 : 0)
                 .onAppear {
+#if NOSTUR_PERF
+                    if footerAttributes.zapTally > 0 { FeedBenchmark.shared.recordSocial("sats") }
+#endif
                     if footerAttributes.zapTallyString == "" && footerAttributes.zapTally != 0 {
                         footerAttributes.loadTallyString(footerAttributes.zapTally)
                     }

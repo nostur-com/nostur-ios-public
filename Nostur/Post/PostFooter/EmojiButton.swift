@@ -43,6 +43,11 @@ struct EmojiButton: View {
             emojiOrLikeButton
                 .overlay(alignment: .leading) {
                     AnimatedNumber(number: footerAttributes.likesCount)
+#if NOSTUR_PERF
+                        .onAppear {
+                            if footerAttributes.likesCount > 0 { FeedBenchmark.shared.recordSocial("likes") }
+                        }
+#endif
                         .opacity(footerAttributes.likesCount == 0 ? 0 : 1)
                         .frame(width: 26)
                         .offset(x: 18)
