@@ -378,3 +378,49 @@ final class NXFeedIndexMappingTests: XCTestCase {
         )
     }
 }
+
+extension NXFeedIndexMappingTests {
+    func testBatchLookupRoundTripsAcrossHeadersEmptySectionsAndPartialUpdates() {
+        for counts in [[0], [8], [0, 1, 0, 6, 2], [1, 2, 0, 5], [1, 0, 1, 1, 1, 1, 1]] {
+            for itemCount in 0...10 {
+                for leading in 0...1 {
+                    for trailing in [0, 2] {
+                        let mapping = NXFeedIndexMapping(sectionCounts: counts, itemCount: itemCount,
+                                                         leadingNonPostRows: leading, trailingNonPostRows: trailing)
+                        let expected = Dictionary(uniqueKeysWithValues: (0..<itemCount).compactMap { index in
+                            NXFeedIndexMapping.indexPath(forItemIndex: index, sectionCounts: counts,
+                                                        itemCount: itemCount, leadingNonPostRows: leading,
+                                                        trailingNonPostRows: trailing).map { ($0, index) }
+                        })
+                        for section in counts.indices {
+                            for item in 0...counts[section] {
+                                let path = IndexPath(item: item, section: section)
+                                XCTAssertEqual(mapping.itemIndex(for: path), expected[path])
+                            }
+                        }
+                        XCTAssertNil(mapping.itemIndex(for: IndexPath(item: 0, section: counts.count)))
+                    }
+                }
+            }
+        }
+    }
+
+    func testTopEdgeSkipsChromeAndMissingFramesAndKeepsFirstTie() {
+        let mapping = NXFeedIndexMapping(sectionCounts: [1, 6, 2], itemCount: 5,
+                                         leadingNonPostRows: 1, trailingNonPostRows: 2)
+        let paths = [IndexPath(item: 0, section: 0), IndexPath(item: 1, section: 2)] +
+            [0, 3, 5, 1, 4, 2].map { IndexPath(item: $0, section: 1) }
+        let frames: [Int: CGFloat] = [1: 0, 2: 90, 3: 150, 4: 90]
+        func anchor(_ top: CGFloat) -> Int? {
+            mapping.topEdgePost(in: paths, visibleTopY: top) { path in
+                XCTAssertEqual(path.section, 1)
+                XCTAssertGreaterThan(path.item, 0)
+                return frames[path.item].map { CGRect(x: 0, y: $0, width: 390, height: 100) }
+            }?.index
+        }
+        XCTAssertEqual(anchor(95), 3)
+        XCTAssertEqual(anchor(-50), 0)
+        XCTAssertEqual(anchor(149.5), 2)
+        XCTAssertNil(anchor(250))
+    }
+}

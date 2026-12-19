@@ -47,7 +47,8 @@ class NRContentElementBuilder {
                     elements: result
                 )
                 let matchString = (input as NSString).substring(with: matchRange)
-                let pathExtension = URL(string: matchString)?.pathExtension.lowercased() ?? ""
+                let parsedURL = URL(string: matchString)
+                let pathExtension = parsedURL?.pathExtension.lowercased() ?? ""
                 
                 if !nonMatch.isEmpty {
                     result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:nonMatch, primaryColor: primaryColor)))
@@ -56,14 +57,14 @@ class NRContentElementBuilder {
                 // Use the final extension, not a suffix earlier in the filename
                 // or query (for example, an MP4 named .gif.mp4).
                 if matchString.hasPrefix("blossom:") {
-                    if BlossomURI(matchString) != nil, let url = URL(string: matchString) {
+                    if BlossomURI(matchString) != nil, let url = parsedURL {
                         appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id))
                     } else {
                         result.append(.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text: matchString, primaryColor: primaryColor)))
                     }
                 }
                 else if Self.imageFileExtensions.contains(pathExtension) {
-                    if let url = URL(string: matchString) {
+                    if let url = parsedURL {
                         let iMeta: iMetaInfo? = findImeta(fastTags, url: matchString)
                         appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? []))
                     }
@@ -72,7 +73,7 @@ class NRContentElementBuilder {
                     }
                 }
                 else if Self.videoFileExtensions.contains(pathExtension) {
-                    if let url = URL(string: matchString) {
+                    if let url = parsedURL {
                         let iMeta: iMetaInfo? = findImeta(fastTags, url: matchString)
                         result.append(ContentElement.video(MediaContent(url: url, dimensions: iMeta?.size, blurHash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile)))
                     }
@@ -80,8 +81,8 @@ class NRContentElementBuilder {
                         result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:matchString, primaryColor: primaryColor)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.otherUrlsPattern).isEmpty {
-                    if let url = URL(string: matchString) {
+                else if matchString.hasRegexMatch(Self.otherUrlsPattern) {
+                    if let url = parsedURL {
                         let iMeta = findImeta(fastTags, url: matchString)
                         if iMeta?.mimeType?.hasPrefix("image/") == true {
                             appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? []))
@@ -98,39 +99,30 @@ class NRContentElementBuilder {
                         result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:matchString, primaryColor: primaryColor)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.npubPattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.npubPattern) {
                     let match = matchString.replacingOccurrences(of: "\n", with: "")
                                             .replacingOccurrences(of: "@", with: "")
                     result.append(ContentElement.npub1(match))
                 }
-                else if !matchString.matchingStrings(regex: isPreviewContext ? Self.previewNotePattern : Self.notePattern).isEmpty {
+                else if matchString.hasRegexMatch(isPreviewContext ? Self.previewNotePattern : Self.notePattern) {
                     let match = matchString.replacingOccurrences(of: "nostr:", with: "")
                                             .replacingOccurrences(of: "@", with: "")
                     result.append(ContentElement.note1(match))
                 }
-                else if !matchString.matchingStrings(regex: Self.previewImagePlaceholder).isEmpty {
-                    let m = matchString.matchingStrings(regex: Self.previewImagePlaceholder)
-                    if let index = Int(m[0][1]) {
-                        if let p = previewImages[safe: index] {
-                            result.append(ContentElement.postPreviewImage(p))
-                        }
+                else if let value = matchString.firstCapture(Self.previewImagePlaceholder) {
+                    if let index = Int(value), let preview = previewImages[safe: index] {
+                        result.append(ContentElement.postPreviewImage(preview))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.previewVideoPlaceholder).isEmpty {
-                    let m = matchString.matchingStrings(regex: Self.previewVideoPlaceholder)
-                    if let index = Int(m[0][1]) {
-                        if let p = previewVideos[safe: index] {
-                            result.append(ContentElement.postPreviewVideo(p))
-                        }
+                else if let value = matchString.firstCapture(Self.previewVideoPlaceholder) {
+                    if let index = Int(value), let preview = previewVideos[safe: index] {
+                        result.append(ContentElement.postPreviewVideo(preview))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.codePattern).isEmpty {
-                    let m = matchString.matchingStrings(regex: Self.codePattern)
-                    if let code = m[0][safe: 1] {
-                        result.append(ContentElement.code(code))
-                    }
+                else if let code = matchString.firstCapture(Self.codePattern) {
+                    result.append(ContentElement.code(code))
                 }
-                else if !matchString.matchingStrings(regex: isPreviewContext ? Self.previewNeventPattern : Self.neventPattern).isEmpty {
+                else if matchString.hasRegexMatch(isPreviewContext ? Self.previewNeventPattern : Self.neventPattern) {
                     do {
                         let match = matchString.replacingOccurrences(of: "nostr:", with: "")
                                                 .replacingOccurrences(of: "@", with: "")
@@ -143,7 +135,7 @@ class NRContentElementBuilder {
                         result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:matchString, primaryColor: primaryColor)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: isPreviewContext ? Self.previewNaddrPattern : Self.naddrPattern).isEmpty {
+                else if matchString.hasRegexMatch(isPreviewContext ? Self.previewNaddrPattern : Self.naddrPattern) {
                     do {
                         let match = matchString.replacingOccurrences(of: "nostr:", with: "")
                                                 .replacingOccurrences(of: "@", with: "")
@@ -156,7 +148,7 @@ class NRContentElementBuilder {
                         result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:matchString, primaryColor: primaryColor)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.nprofilePattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.nprofilePattern) {
                     do {
                         let match = matchString.replacingOccurrences(of: "\n", with: "")
                                                 .replacingOccurrences(of: "@", with: "")
@@ -168,10 +160,10 @@ class NRContentElementBuilder {
                         result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:matchString, primaryColor: primaryColor)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.lightningInvoicePattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.lightningInvoicePattern) {
                     result.append(ContentElement.lnbc(matchString))
                 }
-                else if !matchString.matchingStrings(regex: Self.cashuTokenPattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.cashuTokenPattern) {
                     result.append(ContentElement.cashu(matchString))
                 }
                 else {
@@ -223,17 +215,17 @@ class NRContentElementBuilder {
                 
                 result.append(ContentElement.md(NRTextParser.shared.parseMD(event, text:nonMatch)))
                 
-                if !matchString.matchingStrings(regex: Self.npubPattern).isEmpty {
+                if matchString.hasRegexMatch(Self.npubPattern) {
                     let match = matchString.replacingOccurrences(of: "\n", with: "")
                                             .replacingOccurrences(of: "@", with: "")
                     result.append(ContentElement.npub1(match))
                 }
-                else if !matchString.matchingStrings(regex: Self.notePattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.notePattern) {
                     let match = matchString.replacingOccurrences(of: "nostr:", with: "")
                                             .replacingOccurrences(of: "@", with: "")
                     result.append(ContentElement.note1(match))
                 }
-                else if !matchString.matchingStrings(regex: Self.neventPattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.neventPattern) {
                     do {
                         let match = matchString.replacingOccurrences(of: "nostr:", with: "")
                                                 .replacingOccurrences(of: "@", with: "")
@@ -246,7 +238,7 @@ class NRContentElementBuilder {
                         result.append(ContentElement.md(NRTextParser.shared.parseMD(event, text:matchString)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.naddrPattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.naddrPattern) {
                     do {
                         let match = matchString.replacingOccurrences(of: "nostr:", with: "")
                                                 .replacingOccurrences(of: "@", with: "")
@@ -259,7 +251,7 @@ class NRContentElementBuilder {
                         result.append(ContentElement.md(NRTextParser.shared.parseMD(event, text:matchString)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.nprofilePattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.nprofilePattern) {
                     do {
                         let match = matchString.replacingOccurrences(of: "\n", with: "")
                                                 .replacingOccurrences(of: "@", with: "")
@@ -271,17 +263,14 @@ class NRContentElementBuilder {
                         result.append(ContentElement.md(NRTextParser.shared.parseMD(event, text:matchString)))
                     }
                 }
-                else if !matchString.matchingStrings(regex: Self.lightningInvoicePattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.lightningInvoicePattern) {
                     result.append(ContentElement.lnbc(matchString))
                 }
-                else if !matchString.matchingStrings(regex: Self.cashuTokenPattern).isEmpty {
+                else if matchString.hasRegexMatch(Self.cashuTokenPattern) {
                     result.append(ContentElement.cashu(matchString))
                 }
-                else if !matchString.matchingStrings(regex: Self.codePattern).isEmpty {
-                    let m = matchString.matchingStrings(regex: Self.codePattern)
-                    if let code = m[0][safe: 1] {
-                        result.append(ContentElement.code(code))
-                    }
+                else if let code = matchString.firstCapture(Self.codePattern) {
+                    result.append(ContentElement.code(code))
                 }
                 else {
                     result.append(ContentElement.md(NRTextParser.shared.parseMD(event, text:matchString)))
@@ -637,6 +626,8 @@ func iMetaFromFastTag(_ fastTag: FastTag) -> iMetaInfo? {
 
 // NIP-54
 func findImetaFromUrl(_ url: String) -> iMetaInfo? {
+    // Dimensions are the only URL metadata consumed here.
+    guard url.contains("dim=") else { return nil }
     let splits = url.split(separator: "#", maxSplits: 1)
     guard let metaParams = splits.last else { return nil }
     let metaSplits = metaParams.split(separator: "&")

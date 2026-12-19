@@ -9,6 +9,17 @@ import Foundation
 import UIKit
 import Nuke
 
+private func prefetchPosts(at paths: [IndexPath], sectionCounts: [Int], posts: [NRPost], leadingRows: Int) -> [NRPost] {
+    let mapping = NXFeedIndexMapping(
+        sectionCounts: sectionCounts, itemCount: posts.count,
+        leadingNonPostRows: leadingRows, trailingNonPostRows: NXFeedIndexMapping.paginationRowCount
+    )
+    return paths.compactMap { path in
+        guard let index = mapping.itemIndex(for: path) else { return nil }
+        return posts[index]
+    }
+}
+
 class NXPostsFeedPrefetcher: NSObject, UICollectionViewDataSourcePrefetching {
         
     weak var columnViewModel: NXColumnViewModel?
@@ -21,12 +32,8 @@ class NXPostsFeedPrefetcher: NSObject, UICollectionViewDataSourcePrefetching {
         let imageRequestTargetSize = imageRequestTargetSize
         
         let counts = (0..<collectionView.numberOfSections).map { collectionView.numberOfItems(inSection: $0) }
-        let postsForIndexPaths = indexPaths.compactMap { path -> NRPost? in
-            guard let index = NXFeedIndexMapping.itemIndex(for: path, sectionCounts: counts,
-                itemCount: nrPosts.count, leadingNonPostRows: columnViewModel.feedLeadingNonPostRowCount,
-                trailingNonPostRows: NXFeedIndexMapping.paginationRowCount) else { return nil }
-            return nrPosts[index]
-        }
+        let postsForIndexPaths = prefetchPosts(at: indexPaths, sectionCounts: counts, posts: nrPosts,
+                                               leadingRows: columnViewModel.feedLeadingNonPostRowCount)
         guard !postsForIndexPaths.isEmpty else { return }
         
         bg().perform { [weak columnViewModel] in
@@ -137,12 +144,8 @@ class NXPostsFeedPrefetcher: NSObject, UICollectionViewDataSourcePrefetching {
         let imageRequestTargetSize = imageRequestTargetSize
         
         let counts = (0..<collectionView.numberOfSections).map { collectionView.numberOfItems(inSection: $0) }
-        let postsForIndexPaths = indexPaths.compactMap { path -> NRPost? in
-            guard let index = NXFeedIndexMapping.itemIndex(for: path, sectionCounts: counts,
-                itemCount: nrPosts.count, leadingNonPostRows: columnViewModel.feedLeadingNonPostRowCount,
-                trailingNonPostRows: NXFeedIndexMapping.paginationRowCount) else { return nil }
-            return nrPosts[index]
-        }
+        let postsForIndexPaths = prefetchPosts(at: indexPaths, sectionCounts: counts, posts: nrPosts,
+                                               leadingRows: columnViewModel.feedLeadingNonPostRowCount)
         guard !postsForIndexPaths.isEmpty else { return }
         
         bg().perform { [weak columnViewModel] in
@@ -231,12 +234,8 @@ class NXPostsFeedTablePrefetcher: NSObject, UITableViewDataSourcePrefetching {
         let imageRequestTargetSize = imageRequestTargetSize
         
         let counts = (0..<tableView.numberOfSections).map { tableView.numberOfRows(inSection: $0) }
-        let postsForIndexPaths = indexPaths.compactMap { path -> NRPost? in
-            guard let index = NXFeedIndexMapping.itemIndex(for: path, sectionCounts: counts,
-                itemCount: nrPosts.count, leadingNonPostRows: columnViewModel.feedLeadingNonPostRowCount,
-                trailingNonPostRows: NXFeedIndexMapping.paginationRowCount) else { return nil }
-            return nrPosts[index]
-        }
+        let postsForIndexPaths = prefetchPosts(at: indexPaths, sectionCounts: counts, posts: nrPosts,
+                                               leadingRows: columnViewModel.feedLeadingNonPostRowCount)
         guard !postsForIndexPaths.isEmpty else { return }
         
         bg().perform { [weak columnViewModel] in
@@ -347,12 +346,8 @@ class NXPostsFeedTablePrefetcher: NSObject, UITableViewDataSourcePrefetching {
         let imageRequestTargetSize = imageRequestTargetSize
         
         let counts = (0..<tableView.numberOfSections).map { tableView.numberOfRows(inSection: $0) }
-        let postsForIndexPaths = indexPaths.compactMap { path -> NRPost? in
-            guard let index = NXFeedIndexMapping.itemIndex(for: path, sectionCounts: counts,
-                itemCount: nrPosts.count, leadingNonPostRows: columnViewModel.feedLeadingNonPostRowCount,
-                trailingNonPostRows: NXFeedIndexMapping.paginationRowCount) else { return nil }
-            return nrPosts[index]
-        }
+        let postsForIndexPaths = prefetchPosts(at: indexPaths, sectionCounts: counts, posts: nrPosts,
+                                               leadingRows: columnViewModel.feedLeadingNonPostRowCount)
         guard !postsForIndexPaths.isEmpty else { return }
         
         bg().perform { [weak columnViewModel] in

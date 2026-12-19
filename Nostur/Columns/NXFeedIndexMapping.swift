@@ -8,7 +8,7 @@
 
 import Foundation
 
-enum NXFeedIndexMapping {
+struct NXFeedIndexMapping {
     // Tail sentinel and the permanently allocated loading row in NXPostsFeed.
     static let paginationRowCount = 2
 
@@ -25,20 +25,48 @@ enum NXFeedIndexMapping {
         leadingNonPostRows: Int = 0,
         trailingNonPostRows: Int = 0
     ) -> Int? {
-        guard itemCount > 0, sectionCounts.indices.contains(indexPath.section) else { return nil }
-        guard indexPath.item >= 0, indexPath.item < sectionCounts[indexPath.section] else { return nil }
+        NXFeedIndexMapping(sectionCounts: sectionCounts, itemCount: itemCount,
+                           leadingNonPostRows: leadingNonPostRows, trailingNonPostRows: trailingNonPostRows)
+            .itemIndex(for: indexPath)
+    }
 
-        // This runs for each visible cell on every scroll sample. Count rows
-        // by section without allocating an index path for every post.
-        let flatIndex = sectionCounts.prefix(indexPath.section).reduce(0, +) + indexPath.item
-        guard flatIndex < sectionCounts.reduce(0, +) - trailingNonPostRows else { return nil }
-        let postIndex = flatIndex - postStart(
-            sectionCounts: sectionCounts,
-            itemCount: itemCount,
-            leadingNonPostRows: leadingNonPostRows,
-            trailingNonPostRows: trailingNonPostRows
-        )
-        return (0..<itemCount).contains(postIndex) ? postIndex : nil
+    private let sectionEnds: [Int]
+    private let firstPost: Int
+    private let endOfPosts: Int
+
+    /// Snapshot one UIKit callback. Never reuse offsets after a list update.
+    init(sectionCounts: [Int], itemCount: Int, leadingNonPostRows: Int = 0, trailingNonPostRows: Int = 0) {
+        if sectionCounts.count <= 1 {
+            sectionEnds = sectionCounts
+        } else {
+            var end = 0
+            sectionEnds = sectionCounts.map { count in
+                end += count
+                return end
+            }
+        }
+        firstPost = Self.postStart(sectionCounts: sectionCounts, itemCount: itemCount,
+                                   leadingNonPostRows: leadingNonPostRows, trailingNonPostRows: trailingNonPostRows)
+        endOfPosts = min(firstPost + itemCount, (sectionEnds.last ?? 0) - trailingNonPostRows)
+    }
+
+    func itemIndex(for path: IndexPath) -> Int? {
+        let section = path.section
+        guard sectionEnds.indices.contains(section), path.item >= 0 else { return nil }
+        let start = section == 0 ? 0 : sectionEnds[section - 1]
+        guard path.item < sectionEnds[section] - start else { return nil }
+        let row = start + path.item
+        return row >= firstPost && row < endOfPosts ? row - firstPost : nil
+    }
+
+    func topEdgePost(in paths: [IndexPath], visibleTopY: CGFloat,
+                     frame: (IndexPath) -> CGRect?) -> (index: Int, frame: CGRect)? {
+        var anchor = NXFeedViewport.TopEdge(visibleTopY: visibleTopY)
+        for path in paths {
+            guard let index = itemIndex(for: path), let rect = frame(path) else { continue }
+            anchor.consider(index: index, frame: rect)
+        }
+        return anchor.selected
     }
 
     /// Inverse of `itemIndex(for:sectionCounts:itemCount:leadingNonPostRows:)`.
@@ -431,19 +459,33 @@ enum NXFeedViewport {
         visibleTopY: CGFloat,
         tolerance: CGFloat = 0.5
     ) -> Int? {
-        guard !itemFrames.isEmpty else { return nil }
-
-        let crossing = itemFrames.indices.filter { index in
-            let frame = itemFrames[index]
-            return frame.minY <= visibleTopY + tolerance && frame.maxY > visibleTopY + tolerance
+        var anchor = TopEdge(visibleTopY: visibleTopY, tolerance: tolerance)
+        for (index, frame) in itemFrames.enumerated() {
+            anchor.consider(index: index, frame: frame)
         }
-        if let index = crossing.max(by: { itemFrames[$0].minY < itemFrames[$1].minY }) {
-            return index
-        }
+        return anchor.selected?.index
+    }
 
-        return itemFrames.indices
-            .filter { itemFrames[$0].minY > visibleTopY - tolerance }
-            .min(by: { itemFrames[$0].minY < itemFrames[$1].minY })
+    /// UIKit supplies visible paths in arbitrary order. Prefer the lowest
+    /// crossing row, or the nearest row below a gap. Keep the first tie.
+    struct TopEdge {
+        let visibleTopY: CGFloat
+        var tolerance: CGFloat = 0.5
+        private(set) var selected: (index: Int, frame: CGRect)?
+        private(set) var crosses = false
+
+        mutating func consider(index: Int, frame: CGRect) {
+            let edge = visibleTopY + tolerance
+            if frame.minY <= edge && frame.maxY > edge {
+                if !crosses || frame.minY > (selected?.frame.minY ?? -.infinity) {
+                    selected = (index, frame)
+                    crosses = true
+                }
+            } else if !crosses && frame.minY > visibleTopY - tolerance,
+                      frame.minY < (selected?.frame.minY ?? .infinity) {
+                selected = (index, frame)
+            }
+        }
     }
 
     /// Distance from the visible content top (below the current top inset) to the row.

@@ -22,6 +22,11 @@ class NRTextParser { // TEXT things
     private var attributes: [NSAttributedString.Key: NSObject]
     private var lastColor = Themes.default.theme.primary
     private let emptyString = NSAttributedString(string: "")
+    // Keep Markdown delimiters, entities, control characters, auto-links
+    // (including www.example.com) and Nostr expansions on the full path.
+    private static let markupOrReference = try! NSRegularExpression(
+        pattern: ##"[\x00-\x09\x0B-\x1F*_~`\[\]<>\\&@:#|$^]|\.(?=\S)|naddr1"##
+    )
     private let nxEmptyString = AttributedString("")
     
     private init() { 
@@ -50,6 +55,16 @@ class NRTextParser { // TEXT things
         
         if text == "\n" || text == "" {
             return AttributedStringWithPs(input: text, nxOutput: nxEmptyString, pTags: [], event: event)
+        }
+
+        if Self.markupOrReference.firstMatch(in: text, range: NSRange(location: 0, length: text.utf16.count)) == nil {
+            // Match the trailing tap target and newline handling used below.
+            let plain = (text.hasSuffix("\n") ? String(text.dropLast()) : text) + " "
+            return AttributedStringWithPs(
+                input: text, nxOutput: AttributedString(plain),
+                output: NSAttributedString(string: plain, attributes: attributes),
+                pTags: [], event: event
+            )
         }
 
         // Remove image links + Handle naddr1...
@@ -85,8 +100,9 @@ class NRTextParser { // TEXT things
         let hasCustomEmoji = NIP30CustomEmoji.containsRenderableShortcode(in: newerTextWithPs.text, emojiMap: emojiMap)
 
         do {
-            let matches = NRTextParser.htRegex.matches(in: newerTextWithPs.text, options: [], range: NSRange(location: 0, length: newerTextWithPs.text.utf16.count))
-            if matches.count > 0 || hasCustomEmoji {
+            let hasIcon = newerTextWithPs.text.contains("#") &&
+                Self.htRegex.firstMatch(in: newerTextWithPs.text, range: NSRange(location: 0, length: newerTextWithPs.text.utf16.count)) != nil
+            if hasIcon || hasCustomEmoji {
                 let mutableAttributedString = try NSMutableAttributedString(markdown: newerTextWithPs.text, options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace))
                 
                 mutableAttributedString.addNIP30CustomEmojis(emojiMap: emojiMap)
@@ -177,10 +193,10 @@ class NRTextParser { // TEXT things
         var pTags = [Ptag]()
         var eTags = [String]()
         var newText = text
-        let codeRanges = Self.markdownCodeNSRanges(in: text)
-
-        let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
+        let nsRange = NSRange(location: 0, length: text.utf16.count)
         let matches = NEvent.indexedMentionRegex15.matches(in: text, options: [], range: nsRange)
+        guard !matches.isEmpty else { return TextWithPs(text: text, pTags: []) }
+        let codeRanges = Self.markdownCodeNSRanges(in: text)
 
         for match in matches.prefix(150).reversed() { // 100 limit for sanity
             let entireMatchRange = match.range(at: 0)
@@ -226,13 +242,15 @@ class NRTextParser { // TEXT things
     
     // NIP-27 handle nostr:npub or nostr:nprofile
     private func parseUserMentions(event: Event? = nil, text: String, plainText: Bool = false) -> TextWithPs {
+        let nsRange = NSRange(location: 0, length: text.utf16.count)
+        let matches = Self.npubNprofRegex.matches(in: text, range: nsRange)
+        guard !matches.isEmpty else { return TextWithPs(text: text, pTags: []) }
+        let codeRanges = Self.markdownCodeNSRanges(in: text)
         var replacedString = text
-        let nsRange = NSRange(replacedString.startIndex..<replacedString.endIndex, in: replacedString)
-        let codeRanges = Self.markdownCodeNSRanges(in: replacedString)
         var pTags = [Ptag]()
 
         var sanityIndex = 0
-        for match in Self.npubNprofRegex.matches(in: replacedString, range: nsRange).reversed() {
+        for match in matches.reversed() {
             if sanityIndex > 600 { break }
             sanityIndex += 1
             if Self.intersectsCodeRange(match.range, codeRanges: codeRanges) {
@@ -362,6 +380,7 @@ class NRTextParser { // TEXT things
     }
     
     private static func markdownCodeRanges(in string: String) -> [Range<String.Index>] {
+        guard string.contains("`") else { return [] }
         var ranges: [Range<String.Index>] = []
         var index = string.startIndex
         

@@ -598,14 +598,15 @@ class NXColumnViewModel: ObservableObject {
             vmInner.holdUnreadAboveReadingPost = false
         }
         guard case .posts(let posts) = viewState else { return false }
-        let visibleIds = currentVisiblePostIds()
+        let viewport = visiblePostSnapshot()
+        guard viewport.ids.contains(nrPost.id) else { return false }
         guard NXUnreadAppearance.shouldConsumeAppearance(
             appearedID: nrPost.id,
             postIDs: posts.map(\.id),
-            topEdgeID: currentTopEdgePostID(),
+            topEdgeID: viewport.topEdgeID ?? vmInner.readingPostID,
             readingID: vmInner.readingPostID,
             holdUnreadAboveReadingPost: vmInner.holdUnreadAboveReadingPost,
-            visibleIDs: visibleIds,
+            visibleIDs: viewport.ids,
             isPreparingRestore: vmInner.isPreparingForScrollRestore,
             isPerformingScroll: vmInner.isPerformingScroll,
             isPerformingUnreadScroll: vmInner.isPerformingScrollToFirstUnread
@@ -1238,8 +1239,15 @@ class NXColumnViewModel: ObservableObject {
 
     @MainActor
     private func currentVisiblePostIds() -> Set<String> {
-        guard case .posts(let posts) = viewState else { return [] }
-        guard let scrollView: UIScrollView = collectionView ?? tableView else { return [] }
+        visiblePostSnapshot().ids
+    }
+
+    // One geometry pass keeps the unread boundary and visibility check on
+    // the same layout snapshot, even during self-sizing and incoming inserts.
+    @MainActor
+    private func visiblePostSnapshot() -> (ids: Set<String>, topEdgeID: String?) {
+        guard case .posts(let posts) = viewState else { return ([], nil) }
+        guard let scrollView: UIScrollView = collectionView ?? tableView else { return ([], nil) }
 
         let indexPaths: [IndexPath]
         let sectionCounts: [Int]
@@ -1250,10 +1258,21 @@ class NXColumnViewModel: ObservableObject {
             indexPaths = tableView.indexPathsForVisibleRows ?? []
             sectionCounts = (0..<tableView.numberOfSections).map { tableView.numberOfRows(inSection: $0) }
         } else {
-            return []
+            return ([], nil)
         }
 
-        return Set(indexPaths.compactMap { indexPath in
+        let mapping = NXFeedIndexMapping(
+            sectionCounts: sectionCounts, itemCount: posts.count,
+            leadingNonPostRows: feedLeadingNonPostRowCount,
+            trailingNonPostRows: NXFeedIndexMapping.paginationRowCount
+        )
+        let y = scrollView.contentOffset.y
+        let height = scrollView.bounds.height
+        let inset = scrollView.adjustedContentInset
+        var edge = NXFeedViewport.TopEdge(visibleTopY: y + inset.top)
+        var ids = Set<String>()
+        for indexPath in indexPaths {
+            guard let itemIndex = mapping.itemIndex(for: indexPath) else { continue }
             let frame: CGRect?
             if let collectionView {
                 frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame
@@ -1262,23 +1281,15 @@ class NXColumnViewModel: ObservableObject {
             } else {
                 frame = nil
             }
-            guard let frame,
-                  NXFeedViewport.isPostVisible(
-                    frame: frame,
-                    contentOffsetY: scrollView.contentOffset.y,
-                    viewportHeight: scrollView.bounds.height,
-                    insetTop: scrollView.adjustedContentInset.top,
-                    insetBottom: scrollView.adjustedContentInset.bottom
-                  ) else { return nil }
-            guard let itemIndex = NXFeedIndexMapping.itemIndex(
-                for: indexPath,
-                sectionCounts: sectionCounts,
-                itemCount: posts.count,
-                leadingNonPostRows: feedLeadingNonPostRowCount,
-                trailingNonPostRows: NXFeedIndexMapping.paginationRowCount
-            ), posts.indices.contains(itemIndex) else { return nil }
-            return posts[itemIndex].id
-        })
+            guard let frame else { continue }
+            edge.consider(index: itemIndex, frame: frame)
+            if NXFeedViewport.isPostVisible(frame: frame, contentOffsetY: y, viewportHeight: height,
+                                            insetTop: inset.top, insetBottom: inset.bottom) {
+                ids.insert(posts[itemIndex].id)
+            }
+        }
+        let topEdgeID = scrollView.window == nil ? nil : edge.selected.map { posts[$0.index].id }
+        return (ids, topEdgeID)
     }
 
     @MainActor
@@ -1302,33 +1313,24 @@ class NXColumnViewModel: ObservableObject {
         }
 
         let top = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
-        let candidates: [(Int, CGRect)] = indexPaths.compactMap { indexPath in
-            guard let itemIndex = NXFeedIndexMapping.itemIndex(
-                for: indexPath, sectionCounts: sectionCounts, itemCount: posts.count,
-                leadingNonPostRows: feedLeadingNonPostRowCount,
-                trailingNonPostRows: NXFeedIndexMapping.paginationRowCount
-            ) else { return nil }
-            let frame: CGRect?
+        let mapping = NXFeedIndexMapping(
+            sectionCounts: sectionCounts, itemCount: posts.count,
+            leadingNonPostRows: feedLeadingNonPostRowCount,
+            trailingNonPostRows: NXFeedIndexMapping.paginationRowCount
+        )
+        guard let anchor = mapping.topEdgePost(in: indexPaths, visibleTopY: top, frame: { indexPath in
             if let collectionView {
-                frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame
+                return collectionView.layoutAttributesForItem(at: indexPath)?.frame
             } else if let tableView,
                       tableView.numberOfSections > indexPath.section,
                       tableView.numberOfRows(inSection: indexPath.section) > indexPath.row {
-                frame = tableView.rectForRow(at: indexPath)
-            } else {
-                frame = nil
+                return tableView.rectForRow(at: indexPath)
             }
-            guard let frame else { return nil }
-            return (itemIndex, frame)
-        }
-        guard let anchorIndex = NXFeedViewport.topEdgeAnchorIndex(
-            itemFrames: candidates.map(\.1),
-            visibleTopY: top
-        ),
-              let anchor = candidates[safe: anchorIndex] else {
+            return nil
+        }) else {
             return allowReadingFallback ? vmInner.readingPostID : nil
         }
-        return posts[anchor.0].id
+        return posts[anchor.index].id
     }
 
     @MainActor

@@ -222,3 +222,35 @@ struct IMetaContentElementTests {
         #expect(text.input == input)
     }
 }
+
+extension IMetaContentElementTests {
+    @Test func mediaDimensionsInURLFragmentsStillApply() {
+        let url = "https://example.com/image.jpg"
+        #expect(findImetaFromUrl(url) == nil)
+        #expect(findImetaFromUrl(url + "#x=abc&dim=1920x1080")?.size == CGSize(width: 1920, height: 1080))
+        #expect(findImetaFromUrl(url + "#dim=invalid") == nil)
+    }
+
+    @Test func classificationPreservesCapturesAndPreviewRules() {
+        let builder = NRContentElementBuilder.shared
+        let code = "café 🦉\nlet count = 42"
+        let note = "note1" + String(repeating: "q", count: 58)
+        let npub = "npub1" + String(repeating: "q", count: 58)
+        let inputs: [(String, ContentElement)] = [
+            ("```" + code + "```", .code(code)),
+            ("\n@" + npub, .npub1(npub)),
+            ("nostr:" + note, .note1(note)),
+            ("cashuAfixture", .cashu("cashuAfixture"))
+        ]
+        for (input, expected) in inputs {
+            for preview in [false, true] {
+                let (elements, _, _) = builder.buildElements(input: input, fastTags: [], isPreviewContext: preview)
+                #expect(elements == [expected])
+            }
+        }
+        let bare = builder.buildElements(input: note, fastTags: [])
+        #expect(bare.0 == [.note1(note)])
+        let preview = builder.buildElements(input: note, fastTags: [], isPreviewContext: true)
+        #expect(!preview.0.contains(.note1(note)))
+    }
+}

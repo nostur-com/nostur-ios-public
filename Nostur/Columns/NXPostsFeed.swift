@@ -1434,19 +1434,13 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         // A banner or footer can cross the top edge without representing a post.
         // Filter it before selecting the anchor, rather than falling back to a
         // remembered post after selecting a non-post row.
-        let candidates = indexPaths.compactMap { path -> (id: String, frame: CGRect)? in
-            guard let index = NXFeedIndexMapping.itemIndex(
-                for: path, sectionCounts: counts, itemCount: itemIDs.count,
-                leadingNonPostRows: leadingNonPostRowCount,
-                trailingNonPostRows: trailingNonPostRowCount
-            ), let id = itemIDs[safe: index],
-                  let frame = itemFrame(at: path, in: scrollView) else { return nil }
-            return (id, frame)
-        }
-        guard let anchorIndex = NXFeedViewport.topEdgeAnchorIndex(
-            itemFrames: candidates.map(\.frame), visibleTopY: top
-        ), let anchor = candidates[safe: anchorIndex] else { return nil }
-        let id = anchor.id
+        let mapping = NXFeedIndexMapping(
+            sectionCounts: counts, itemCount: itemIDs.count,
+            leadingNonPostRows: leadingNonPostRowCount, trailingNonPostRows: trailingNonPostRowCount
+        )
+        guard let anchor = mapping.topEdgePost(in: indexPaths, visibleTopY: top, frame: {
+            itemFrame(at: $0, in: scrollView)
+        }), let id = itemIDs[safe: anchor.index] else { return nil }
         let visibleTopOffset = NXFeedViewport.offsetFromVisibleTop(
             itemMinY: anchor.frame.minY,
             contentOffsetY: scrollView.contentOffset.y,
