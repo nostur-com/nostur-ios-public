@@ -20,12 +20,18 @@ struct NXListRow<Content: View>: View {
     @State private var didAppearOnce = false
     
     var body: some View {
-        content
-            .overlay {
-                if !didAppearOnce {
-                    appearanceTracker
-                }
+        // Keep this single-child stack. It gives List one row per feedRowID
+        // even when PostOrThread switches branches. Removing it can make
+        // SwiftUI inspect offscreen content during prepends. Recheck with
+        // scripts/perf/start.sh --stress before changing this boundary.
+        VStack(spacing: 0) {
+            content
+        }
+        .overlay {
+            if !didAppearOnce {
+                appearanceTracker
             }
+        }
     }
 
     @ViewBuilder
