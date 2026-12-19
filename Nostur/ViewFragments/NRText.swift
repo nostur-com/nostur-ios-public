@@ -65,7 +65,7 @@ private final class NIP30InlineEmojiOverlayView: UIView {
     private let url: URL
     private var contentView: UIView?
     private var loadTask: Task<Void, Never>?
-    private static let cache = NSCache<NSString, NSData>()
+    private static let cache = NSCache<NSString, NIP30EmojiPayload>()
 
     init(url: URL) {
         self.url = url
@@ -96,30 +96,30 @@ private final class NIP30InlineEmojiOverlayView: UIView {
     private func loadAndRender() {
         let key = url.absoluteString as NSString
         if let cached = Self.cache.object(forKey: key) {
-            render(Data(referencing: cached))
+            render(cached)
             return
         }
 
         loadTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let (data, _) = try await ImageProcessing.shared.emoji.data(
+                let (data, response) = try await ImageProcessing.shared.emoji.data(
                     for: ImageRequest(url: self.url)
                 )
                 guard !Task.isCancelled else { return }
-                guard ProfileImageSafety.isSafeAnimatedImage(data, policy: .emoji) else { return }
-                Self.cache.setObject(data as NSData, forKey: key)
+                guard let emoji = await NIP30EmojiPayload.prepare(data, response: response), !Task.isCancelled else { return }
+                Self.cache.setObject(emoji, forKey: key)
                 await MainActor.run {
-                    self.render(data)
+                    self.render(emoji)
                 }
             }
             catch { }
         }
     }
 
-    private func render(_ data: Data) {
+    private func render(_ emoji: NIP30EmojiPayload) {
         let rect = bounds.isEmpty ? CGRect(x: 0, y: 0, width: 18, height: 18) : bounds
-        if isAnimatedWebPData(data) {
+        if let data = emoji.data, isAnimatedWebPData(data) {
             let webpView = WebPAnimatedImageView(frame: rect)
             webpView.prepareForAnimation(withWebPData: data)
             webpView.startAnimatingWebP()
@@ -127,7 +127,7 @@ private final class NIP30InlineEmojiOverlayView: UIView {
             return
         }
 
-        if data.count >= 6 {
+        if let data = emoji.data, data.count >= 6 {
             let header = Array(data.prefix(6))
             if header == [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] || header == [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] {
                 let gifView = GIFImageView(frame: rect)
@@ -139,7 +139,7 @@ private final class NIP30InlineEmojiOverlayView: UIView {
             }
         }
 
-        if let image = UIImage(data: data) {
+        if let image = emoji.preview ?? emoji.data.flatMap({ UIImage(data: $0) }) {
             let imageView = UIImageView(frame: rect)
             imageView.image = image
             imageView.contentMode = .scaleAspectFit

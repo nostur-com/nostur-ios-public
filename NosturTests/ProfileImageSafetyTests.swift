@@ -373,6 +373,31 @@ final class ProfileImageSafetyTests: XCTestCase {
         XCTAssertFalse(ProfileImageSafety.isSafeImageDimensions(strip, policy: .banner))
     }
 
+    func testEmojiPlaybackThrough300Frames() async throws {
+        let data = try makeGIF(width: 2, height: 2, frameCount: 300)
+        let emoji = await NIP30EmojiPayload.prepare(data, response: nil)
+        XCTAssertEqual(emoji?.data, data)
+    }
+
+    func testEmojiFallsBackToFirstFrameWhenAnimationExceedsBudget() async throws {
+        for (size, frames) in [(2, 301), (300, 280)] {
+            let data = try makeGIF(width: size, height: size, frameCount: frames)
+            for previewSize in [nil, 48] as [Int?] {
+                let emoji = await NIP30EmojiPayload.prepare(data, response: nil, previewSize: previewSize)
+                XCTAssertNil(emoji?.data)
+                let preview = try XCTUnwrap(emoji?.preview)
+                XCTAssertNil(preview.images)
+                XCTAssertLessThanOrEqual(preview.size.width, CGFloat(previewSize ?? 128))
+            }
+        }
+    }
+
+    func testEmojiFallbackRejectsOversizedFrames() async throws {
+        let data = try makeGIF(width: 1025, height: 1, frameCount: 2)
+        let emoji = await NIP30EmojiPayload.prepare(data, response: nil)
+        XCTAssertNil(emoji)
+    }
+
     private func makeGIF(width: Int, height: Int, frameCount: Int = 1) throws -> Data {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let context = try XCTUnwrap(CGContext(

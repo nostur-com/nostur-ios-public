@@ -143,7 +143,6 @@ struct NIP30EmojiImage: View {
     
     private static let gifHeader87a: [UInt8] = [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]
     private static let gifHeader89a: [UInt8] = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
-    private static let maxEmojiBytes = ImageProcessing.EMOJI_DOWNLOAD_SIZE_LIMIT
     
     private var isAnimatedWebP: Bool {
         guard let data else { return false }
@@ -185,21 +184,21 @@ struct NIP30EmojiImage: View {
     }
     
     private func loadEmojiData() async {
-        guard data == nil, !loadFailed else { return }
+        guard data == nil, staticImage == nil, !loadFailed else { return }
         do {
             let request = ImageRequest(url: url)
             let (data, response) = try await ImageProcessing.shared.emoji.data(for: request)
-            guard Self.isValidEmojiPayload(data: data, response: response) else {
+            let pixelSize = max(Int(size * UIScreen.main.scale * 2), 1)
+            guard let emoji = await NIP30EmojiPayload.prepare(data, response: response, previewSize: pixelSize) else {
                 await MainActor.run {
                     self.loadFailed = true
                 }
                 return
             }
 
-            let preview = await Self.makeThumbnailPreview(from: data, pointSize: size)
             await MainActor.run {
-                self.data = data
-                self.staticImage = preview
+                self.data = emoji.data
+                self.staticImage = emoji.preview
                 self.onLoadedBytes?(data.count)
             }
         }
@@ -210,32 +209,47 @@ struct NIP30EmojiImage: View {
         }
     }
 
-    private static func isValidEmojiPayload(data: Data, response: URLResponse?) -> Bool {
-        guard !data.isEmpty, data.count <= maxEmojiBytes else { return false }
+}
+
+final class NIP30EmojiPayload {
+    let data: Data?
+    let preview: UIImage?
+
+    private init(data: Data?, preview: UIImage?) {
+        self.data = data
+        self.preview = preview
+    }
+
+    // Inline overlays only need a preview when playback exceeds the animation budget.
+    static func prepare(_ data: Data, response: URLResponse?, previewSize: Int? = nil) async -> NIP30EmojiPayload? {
+        guard !data.isEmpty, data.count <= ImageProcessing.EMOJI_DOWNLOAD_SIZE_LIMIT else { return nil }
 
         if let httpResponse = response as? HTTPURLResponse,
            let mimeType = httpResponse.mimeType?.lowercased() {
             let isImage = mimeType.hasPrefix("image/")
             let isBinaryOctetStream = mimeType == "application/octet-stream"
-            if !isImage && !isBinaryOctetStream { return false }
+            if !isImage && !isBinaryOctetStream { return nil }
         }
 
-        return ProfileImageSafety.isSafeAnimatedImage(data, policy: .emoji)
-    }
-
-    private static func makeThumbnailPreview(from data: Data, pointSize: CGFloat) async -> UIImage? {
-        let screenScale = UIScreen.main.scale
-        return await Task.detached(priority: .utility) { () -> UIImage? in
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-            let pixelSize = max(Int(pointSize * screenScale * 2.0), 1)
+        return await Task.detached(priority: .utility) { () -> NIP30EmojiPayload? in
+            let canPlay = ProfileImageSafety.isSafeAnimatedImage(data, policy: .emoji)
+            if canPlay && previewSize == nil {
+                return NIP30EmojiPayload(data: data, preview: nil)
+            }
+            // Never hand an over-budget animation to an animated image decoder.
+            guard canPlay || ProfileImageSafety.isSafeImageDimensions(data, policy: .emoji),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let pixelSize = previewSize ?? 128
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceShouldCacheImmediately: false,
                 kCGImageSourceThumbnailMaxPixelSize: pixelSize
             ]
-            guard let imageRef = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-            return UIImage(cgImage: imageRef)
+            let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+                .map { UIImage(cgImage: $0) }
+            guard canPlay || preview != nil else { return nil }
+            return NIP30EmojiPayload(data: canPlay ? data : nil, preview: preview)
         }.value
     }
 }

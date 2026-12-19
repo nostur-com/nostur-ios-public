@@ -62,7 +62,7 @@ enum ProfileImageSafety {
         static let emoji = Policy(
             maximumDimension: 1_024,
             maximumPixelCount: 1_048_576,
-            maximumAnimatedFrameCount: 100,
+            maximumAnimatedFrameCount: 300,
             maximumAnimatedPixelCount: 25_000_000
         )
     }
