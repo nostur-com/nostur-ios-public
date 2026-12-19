@@ -4,6 +4,7 @@ import UIKit
 /// fresh cache keys, while all posts still use the real decoder and resize path.
 final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
     static let mixed = ProcessInfo.processInfo.arguments.contains("-benchmarkMixed")
+    static let gifStress = ProcessInfo.processInfo.arguments.contains("-benchmarkGIFStress")
     static let enabled = mixed || ProcessInfo.processInfo.arguments.contains("-benchmarkMedia")
     static let host = "media.nostur.invalid"
     private static let session = UUID().uuidString
@@ -56,6 +57,9 @@ final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
 
     static func avatar(_ index: Int) -> String {
         precondition(avatars.indices.contains(index))
+        if mixed && (gifStress || index % 3 == 0) {
+            return mixedURL("avatar/\(index).gif")
+        }
         return mixedURL("avatar/\(index).jpg")
     }
 
@@ -94,7 +98,9 @@ final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
         }
         guard let url = request.url else { return }
         let bytes: Data
-        if url.path.contains("/avatar/"), let index = Int(url.deletingPathExtension().lastPathComponent),
+        if url.pathExtension == "gif" {
+            bytes = url.path.contains("/avatar/") ? ReplayGIF.avatar : ReplayGIF.post
+        } else if url.path.contains("/avatar/"), let index = Int(url.deletingPathExtension().lastPathComponent),
            Self.avatars.indices.contains(index) {
             bytes = Self.avatars[index]
         } else if let index = Int(url.deletingLastPathComponent().lastPathComponent),
@@ -104,7 +110,7 @@ final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
-        let response = URLResponse(url: url, mimeType: "image/jpeg", expectedContentLength: bytes.count,
+        let response = URLResponse(url: url, mimeType: url.pathExtension == "gif" ? "image/gif" : "image/jpeg", expectedContentLength: bytes.count,
                                    textEncodingName: nil)
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: bytes)

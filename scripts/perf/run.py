@@ -20,7 +20,8 @@ RESULTS = Path("perf-results")
 NONINTERACTIVE = {"stdin": subprocess.DEVNULL, "start_new_session": True}
 SCENARIOS = {"mixed": "testMixedDuringImports", "unread": "testNextUnread",
              "media": "testMediaDuringImports", "scroll": "testFollowingDuringImports"}
-AUTO = ("auto-quick", "auto-stress")
+AUTO = ("auto-quick", "auto-stress", "gif-stress")
+MIXED = ("mixed", "quick", *AUTO)
 TESTS = {**SCENARIOS, "quick": "testQuick"}
 BUILD_RECORD = RESULTS / "release-build.json"
 os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_SSH_COMMAND="ssh -o BatchMode=yes",
@@ -89,6 +90,9 @@ def render(report, baseline):
              "Five samples per metric. Median [min, max]."]
     if "avatars" in report:
         lines.append(f'Distinct profile images shown: {report["avatars"]}')
+    if "gifPlayback" in report:
+        gifs = report["gifPlayback"]
+        lines.append(f'Animated GIF views: {gifs["avatar"]} avatars, {gifs["post"]} posts')
     if "socialViews" in report:
         lines.append("Appeared: " + ", ".join(report["socialViews"]))
     if baseline:
@@ -127,7 +131,8 @@ def render(report, baseline):
 
 def save_report(directory, report, replace):
     # Earlier baseline.json runs used solid fallback circles. Preserve them.
-    reference = directory.parent / "baseline-social.json"
+    name = "baseline-gif.json" if report["environment"]["scenario"] in MIXED else "baseline-social.json"
+    reference = directory.parent / name
     baseline = None
     if reference.exists() and not replace:
         baseline = json.loads(reference.read_text())
@@ -160,7 +165,7 @@ def workload_id(scenario="unread"):
     workload = hashlib.sha256()
     for path in sorted([*Path("NosturPerf").glob("*.swift"), *Path("NosturPerfUITests").glob("*.swift")]):
         workload.update(path.read_bytes())
-    if scenario in ("mixed", "quick", *AUTO):
+    if scenario in MIXED:
         workload.update(Path("NosturPerf/ride.mp4").read_bytes())
     return workload.hexdigest()
 
@@ -309,7 +314,12 @@ def decode_console(console):
     return json.loads(data)
 
 
-def autonomous_metrics(raw, stress):
+def autonomous_metrics(raw, stress, gif_heavy=False):
+    playback = raw.get("gifPlayback", {})
+    minimum = 10 if gif_heavy else 1
+    if raw.get("gifHeavy") is not gif_heavy or any(
+            type(playback.get(role)) is not int or playback[role] < minimum for role in ("avatar", "post")):
+        raise ValueError("Wrong GIF workload or incomplete on-screen playback")
     if not 4 <= raw.get("avatars", 0) <= 12:
         raise ValueError("Missing or incomplete profile image coverage")
     if not {"likes", "replies", "sats", "nested"}.issubset(raw.get("socialViews", [])):
@@ -350,7 +360,8 @@ def autonomous_metrics(raw, stress):
 
 
 def run_autonomous(udid, scenario, record, directory, replace):
-    stress = scenario == "auto-stress"
+    stress = scenario in ("auto-stress", "gif-stress")
+    gif_heavy = scenario == "gif-stress"
     app = Path(record["products"]) / "NosturPerf.app"
     log = directory / "device.log"
 
@@ -372,6 +383,8 @@ def run_autonomous(udid, scenario, record, directory, replace):
     args = ["-benchmarkAuto", "-benchmarkQuick", "-benchmarkMixed", "-benchmarkUnread"]
     if stress:
         args.append("-benchmarkStress")
+    if gif_heavy:
+        args.append("-benchmarkGIFStress")
     console = device(["process", "launch", "--terminate-existing", "--console"], 190 if stress else 55,
                      ["nostur.com.NosturPerf", "--", *args])
     try:
@@ -379,14 +392,14 @@ def run_autonomous(udid, scenario, record, directory, replace):
     except ValueError as error:
         raise ValueError(f"{error}. See {log}") from error
     (directory / "timeline.json").write_text(json.dumps(raw) + "\n")
-    metrics = autonomous_metrics(raw, stress)
+    metrics = autonomous_metrics(raw, stress, gif_heavy)
     if source_version() != record["version"]:
         raise ValueError("Sources changed during measurement. Retry.")
     environment = dict(scenario=scenario, device=udid, model="iPhone 13 Pro Max", os=raw["os"],
                        xcode=record["xcode"], workload=workload_id(scenario))
     report = dict(run=directory.name, environment=environment, metrics=metrics,
                   imports=raw["imports"], images=raw["images"], avatars=raw["avatars"],
-                  socialViews=raw["socialViews"], distance=raw["distance"])
+                  gifPlayback=raw["gifPlayback"], socialViews=raw["socialViews"], distance=raw["distance"])
     return report, save_report(directory, report, replace)
 
 
@@ -454,6 +467,9 @@ def compact(report, baseline):
         parts.append("new baseline")
     if "avatars" in report:
         parts.append(f'{report["avatars"]} distinct avatars')
+    if "gifPlayback" in report:
+        gifs = report["gifPlayback"]
+        parts.append(f'Animated GIF views: {gifs["avatar"]} avatars, {gifs["post"]} posts')
     # Keep console output short and ordered regardless of xcresult ordering.
     fields = [
         ("NextUnread.duration", "jump", 1000, "ms"),
@@ -503,6 +519,8 @@ def main():
                            help="One measured unread jump and mixed scroll with imports (default)")
     selection.add_argument("--stress", dest="scenario", action="store_const", const="auto-stress",
                            help="Autonomous two-minute mixed scroll with 480 imports")
+    selection.add_argument("--gif-stress", dest="scenario", action="store_const", const="gif-stress",
+                           help="Two minutes with all GIF avatars, half GIF posts and 480 imports")
     selection.add_argument("--xctest", dest="scenario", action="store_const", const="quick",
                            help="Validate quick mode with XCTest gestures and hitch metrics")
     selection.add_argument("--scenario", choices=TESTS, help="Run an individual XCTest benchmark")

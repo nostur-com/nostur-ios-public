@@ -24,9 +24,13 @@ class RunnerTests(unittest.TestCase):
             directory.mkdir()
             legacy = directory.parent / "baseline.json"
             legacy.write_text("original")
+            social = directory.parent / "baseline-social.json"
+            social.write_text("previous")
             report = dict(run="trial", environment=dict(scenario="auto-quick"), metrics={}, avatars=12)
             self.assertIsNone(run.save_report(directory, report, False))
             self.assertEqual(run.save_report(directory, report, False), report)
+            self.assertEqual(social.read_text(), "previous")
+            self.assertTrue((directory.parent / "baseline-gif.json").exists())
             self.assertEqual(legacy.read_text(), "original")
             self.assertIn("12 distinct avatars", run.compact(report, None))
 
@@ -80,7 +84,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_quick_is_default_and_has_separate_timing_report(self):
         for flags, mode in [([], "auto-quick"), (["--quick"], "auto-quick"), (["--stress"], "auto-stress"),
-                            (["--xctest"], "quick"), (["--scenario", "quick"], "quick")]:
+                            (["--gif-stress"], "gif-stress"), (["--xctest"], "quick"), (["--scenario", "quick"], "quick")]:
             with tempfile.TemporaryDirectory() as root, patch.object(run, "RESULTS", Path(root)), \
                     patch.object(run, "device_id", return_value="phone"), \
                     patch.object(run, "run_scenario") as execute, \
@@ -104,7 +108,7 @@ class RunnerTests(unittest.TestCase):
                 run.decode_console(bad)
 
     def test_autonomous_metrics_require_full_workload(self):
-        raw = dict(stress=False, avatars=12, socialViews=["likes", "replies", "sats", "nested"],
+        raw = dict(stress=False, gifHeavy=False, gifPlayback=dict(avatar=3, post=1), avatars=12, socialViews=["likes", "replies", "sats", "nested"],
                    images=6, imports=48, jump=.4, cpu=2, peak=100000000,
                    phases=["unread", "scroll", "verify", "post", "back", "profile", "back", "note", "back"],
                    pushes=dict(post=.5, profile=.4, note=.3),
@@ -113,12 +117,21 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(metrics["callback.rate"]["median"], 100)
         self.assertEqual(metrics["stalls"]["median"], 1)
         self.assertEqual(metrics["slow"]["median"], 0)
-        for changes in [dict(socialViews=["likes", "replies", "sats"]), dict(avatars=3), dict(avatars=13), dict(imports=47), dict(images=1), dict(samples=[]), dict(samples=[[0, 10000, 1, 0]] * 800),
+        for changes in [dict(gifHeavy=True), dict(gifPlayback={}), dict(gifPlayback=dict(avatar=1, post=0)),
+                        dict(gifPlayback=dict(avatar=0, post=1)), dict(socialViews=["likes", "replies", "sats"]), dict(avatars=3), dict(avatars=13), dict(imports=47), dict(images=1), dict(samples=[]), dict(samples=[[0, 10000, 1, 0]] * 800),
                         dict(phases=[]), dict(jump=float("nan"))]:
             with self.assertRaises(ValueError):
                 run.autonomous_metrics(dict(raw, **changes), False)
         with self.assertRaises(ValueError):
             run.autonomous_metrics(raw, True)
+
+        heavy = dict(raw, stress=True, gifHeavy=True, imports=480, gifPlayback=dict(avatar=10, post=10),
+                     samples=[[i * 10000, 10000, 1, i * 26] for i in range(1, 12001)])
+        run.autonomous_metrics(heavy, True, True)
+        with self.assertRaises(ValueError):
+            run.autonomous_metrics(dict(heavy, gifPlayback=dict(avatar=9, post=10)), True, True)
+        with self.assertRaises(ValueError):
+            run.autonomous_metrics(heavy, True)
 
     def test_autonomous_no_build_skips_xcode_and_rejects_stale_binary(self):
         with tempfile.TemporaryDirectory() as root:

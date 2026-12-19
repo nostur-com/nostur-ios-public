@@ -11,6 +11,9 @@ struct PerformanceApp: App {
         precondition(Bundle.main.bundleIdentifier == "nostur.com.NosturPerf")
         UserDefaults.standard.removePersistentDomain(forName: "nostur.com.NosturPerf")
         UserDefaults.standard.set(false, forKey: SettingsStore.Keys.appWideSeenTrackeriCloud)
+        if ReplayImageProtocol.mixed {
+            UserDefaults.standard.set(true, forKey: SettingsStore.Keys.animatedPFPenabled)
+        }
         let folder = FeedBenchmark.storeDirectory
         do {
             if FileManager.default.fileExists(atPath: folder.path) {
@@ -240,6 +243,8 @@ final class FeedBenchmark: NSObject, ObservableObject {
         landedIDs.append(id)
     }
 
+    private var playbackTimer: Timer?
+
     @objc private func dragged(_ gesture: UIPanGestureRecognizer) {
         guard (!testingUnread || quick), status == "Ready", let list else { return }
         if gesture.state == .ended {
@@ -247,6 +252,13 @@ final class FeedBenchmark: NSObject, ObservableObject {
             return
         }
         guard gesture.state == .began else { return }
+        if ReplayImageProtocol.mixed && playbackTimer == nil {
+            let timer = Timer(timeInterval: 0.04, repeats: true) { _ in
+                MainActor.assumeIsolated { GIFPlayback.shared.check() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            playbackTimer = timer
+        }
         dragStartY = list.contentOffset.y
         dragCount += 1
         guard dragCount == 1 else { return }
@@ -264,6 +276,11 @@ final class FeedBenchmark: NSObject, ObservableObject {
 
     // Only queried after XCTest stops measuring.
     func verify() {
+        playbackTimer?.invalidate()
+        if ReplayImageProtocol.mixed && !GIFPlayback.shared.passed {
+            status = "Missing GIF playback: \(GIFPlayback.shared.verified)"
+            return
+        }
         guard hasSocialFooter else {
             status = "Incomplete social footer: \(socialViews.sorted())"
             return
@@ -334,6 +351,7 @@ final class FeedBenchmark: NSObject, ObservableObject {
         let jump = landedAt - run.origin
         replay()
         try await run.scroll(list)
+        guard GIFPlayback.shared.passed else { throw "Missing GIF playback: \(GIFPlayback.shared.verified)" }
         let missing = Rendered.allCases.filter { !rendered.contains($0) }
         guard hasSocialFooter else { throw "Incomplete social footer: \(socialViews.sorted())" }
         guard avatarURLs.count >= 4 else { throw "Only \(avatarURLs.count) distinct profile images appeared" }
@@ -413,6 +431,9 @@ private struct FollowingFixture: Sendable {
             return events
         }
         if ReplayImageProtocol.mixed {
+            _ = ReplayGIF.avatar
+            _ = ReplayGIF.post
+            let cycle = ReplayImageProtocol.gifStress ? 12 : 7
             // Distinct, older originals keep quote/repost lookups local and
             // prevent feed deduplication from collapsing unrelated rows.
             let count = AutonomousRun.stress ? 480 : 48
@@ -421,20 +442,25 @@ private struct FollowingFixture: Sendable {
             }
             func mixedPost(_ index: Int, _ timestamp: Int) throws -> NEvent {
                 let text = "Ride \(index + 1) · " + snippets[index % snippets.count] + "\n"
-                switch index % 6 {
+                // Keep all six original post kinds, then one or six GIFs per cycle.
+                let slot = (index + cycle - 2) % cycle
+                if slot >= 6 {
+                    return try signed(index, timestamp, text + ReplayImageProtocol.mixedURL("motion/\(index).gif"))
+                }
+                switch slot {
                 case 0:
                     return try signed(index, timestamp, text + ReplayImageProtocol.photo("single", index))
                 case 1:
                     return try signed(index, timestamp, text + ReplayImageProtocol.mixedURL("article/\(index)"))
                 case 2:
-                    let source = sources[index / 6 * 2]
+                    let source = sources[index / cycle * 2]
                     guard let note = note1(source.id) else { throw "Invalid quote ID" }
                     return try signed(index, timestamp, text + "nostr:" + note,
                                       tags: [NostrTag(["q", source.id]), NostrTag(["p", source.publicKey])])
                 case 3:
                     return try signed(index, timestamp, text + ReplayImageProtocol.mixedURL("clip/\(index).mp4"))
                 case 4:
-                    let source = sources[index / 6 * 2 + 1]
+                    let source = sources[index / cycle * 2 + 1]
                     return try signed(index, timestamp, source.eventJson(), kind: .repost,
                                       tags: [NostrTag(["e", source.id]), NostrTag(["p", source.publicKey])])
                 default:

@@ -50,6 +50,7 @@ final class AutonomousRun: NSObject {
             interrupted = true
         }
         if let list {
+            GIFPlayback.shared.check()
             let y = list.contentOffset.y
             let lower = list.bounds.height - list.adjustedContentInset.top
             let upper = list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom
@@ -88,6 +89,7 @@ final class AutonomousRun: NSObject {
         let report: [String: Any] = [
             "os": ProcessInfo.processInfo.operatingSystemVersionString, "stress": Self.stress,
             "jump": jump, "imports": imports, "images": images, "distance": distance,
+            "gifPlayback": GIFPlayback.shared.verified, "gifHeavy": ReplayImageProtocol.gifStress,
             "socialViews": FeedBenchmark.shared.socialViews.sorted(),
             "avatars": FeedBenchmark.shared.avatarURLs.count,
             "cpu": end.cpu - cpuStart, "peak": end.peak, "pushes": pushes,

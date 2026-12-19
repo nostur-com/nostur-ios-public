@@ -212,6 +212,9 @@ struct InnerPFP: View {
                                     }
         
                                     GIFImage(data: gifData, isPlaying: .constant(true))
+#if NOSTUR_PERF
+                                        .onAppear { FeedBenchmark.shared.avatarAppeared(url) }
+#endif
 //                                        .scaledToFit()
 //                                        .withoutAnimation()
                                 }

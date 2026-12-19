@@ -122,6 +122,9 @@ public struct GIFImage: View {
      }
 
      static func dismantleUIView(_ imageView: GIFImageView, coordinator: Coordinator) {
+#if NOSTUR_PERF
+         GIFPlayback.shared.remove(imageView)
+#endif
          imageView.prepareForReuse()
          coordinator.subscriptions.removeAll()
      }
@@ -138,6 +141,9 @@ public struct GIFImage: View {
      private func configureAnimation(for imageView: GIFImageView) {
          switch source {
          case .data(let data):
+#if NOSTUR_PERF
+             GIFPlayback.shared.track(imageView, data: data)
+#endif
              imageView.prepareForAnimation(withGIFData: data, loopCount: maxLoopCount)
          case .url(let url):
              imageView.prepareForAnimation(withGIFURL: url, loopCount: maxLoopCount)
