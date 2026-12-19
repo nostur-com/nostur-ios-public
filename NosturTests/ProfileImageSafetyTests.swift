@@ -157,6 +157,35 @@ final class ProfileImageSafetyTests: XCTestCase {
     }
 
     @MainActor
+    func testTallPostDetailRetainsWidthAfterFeedPreview() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 515, height: 3840)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jpg")
+        try XCTUnwrap(image.jpegData(compressionQuality: 0.9)).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let pipeline = ImageProcessing.shared.content
+        let preview = makeImageRequest(url, overrideLowDataMode: true, targetSize: CGSize(width: 400, height: 700))
+        let thumbnail = try await pipeline.imageTask(with: preview).response
+        XCTAssertLessThan(try XCTUnwrap(thumbnail.image.cgImage).width, 515)
+
+        let width: CGFloat = 600
+        let limit = MediaFrameLayout.detailMaxHeight(for: width)
+        let target = MediaFrameLayout.requestTargetSize(availableWidth: width, maxHeight: limit, resizeToDecodedAspect: true, feedTarget: CGSize(width: 400, height: 700))
+        let detail = makeImageRequest(url, overrideLowDataMode: true, targetSize: target)
+        let response = try await pipeline.imageTask(with: detail).response
+        XCTAssertEqual(response.image.cgImage?.width, 515)
+        XCTAssertEqual(response.image.cgImage?.height, 3840)
+        let layout = MediaFrameLayout(availableWidth: width, aspect: size.width / size.height, placeholderAspect: 4 / 3, maxHeight: limit, contentMode: .fit)
+        XCTAssertEqual(layout.contentMode, .fit)
+        XCTAssertEqual(layout.height, width * 3840 / 515, accuracy: 0.01)
+    }
+
+    @MainActor
     func testGalleryUpgradesCachedFeedImageToOriginalPixels() async throws {
         // Same canvas as the reported screenshot; use local data to avoid network dependence.
         let source = try XCTUnwrap(CGImageSourceCreateWithData(try makeGIF(width: 2028, height: 1100) as CFData, nil))

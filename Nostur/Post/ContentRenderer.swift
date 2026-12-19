@@ -232,12 +232,14 @@ struct ContentRenderer: View { // VIEW things
         //                    Color.red
         //                        .frame(height: 30)
         //                        .debugDimensions("ContentRenderer.availableWidth \(availableWidth)", alignment: .topLeading)
+                            let imageWidth = availableWidth + (fullWidth ? 20 : 0)
                             MediaContentView(
                                 galleryItem: galleryItem,
-                                availableWidth: availableWidth + (fullWidth ? +20 : 0),
+                                availableWidth: imageWidth,
                                 placeholderAspect: 4/3,
-                                maxHeight: isDetail ? 4000 : DIMENSIONS.MAX_MEDIA_ROW_HEIGHT,
+                                maxHeight: isDetail ? MediaFrameLayout.detailMaxHeight(for: imageWidth) : DIMENSIONS.MAX_MEDIA_ROW_HEIGHT,
                                 contentMode: .fit,
+                                resizeToDecodedAspect: isDetail,
                                 galleryItems: nrPost.galleryItems,
                                 autoload: shouldAutoload,
                                 isNSFW: nrPost.isNSFW,

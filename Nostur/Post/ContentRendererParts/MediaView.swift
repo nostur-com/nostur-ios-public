@@ -33,6 +33,17 @@ struct MediaFrameLayout {
         }
     }
 
+    // Allow long infographics up to 8:1 even in wider desktop columns.
+    static func detailMaxHeight(for width: CGFloat) -> CGFloat {
+        max(4000, width * 8)
+    }
+
+    static func requestTargetSize(availableWidth: CGFloat, maxHeight: CGFloat, resizeToDecodedAspect: Bool, feedTarget: CGSize?) -> CGSize? {
+        // A screen-height aspect-fit request discards horizontal detail in tall images.
+        guard resizeToDecodedAspect else { return feedTarget }
+        return CGSize(width: max(1, availableWidth), height: max(1, maxHeight))
+    }
+
     static func aspect(for dimensions: CGSize?) -> CGFloat? {
         guard let dimensions,
               dimensions.width.isFinite, dimensions.height.isFinite,
@@ -136,7 +147,7 @@ struct MediaPlaceholder: View {
     }
 
     private var keepsPlaceholderHeight: Bool {
-        // Keep feed rows stable. Article detail can grow to show the entire image.
+        // Keep feed rows stable. Detail can grow to show the entire image.
         !resizeToDecodedAspect && !fullScreen && contentMode == .fit && MediaFrameLayout.aspect(for: galleryItem.dimensions) == nil
     }
     
@@ -157,13 +168,12 @@ struct MediaPlaceholder: View {
     private var height: CGFloat { layout.height }
 
     private var imageRequestTargetSize: CGSize? {
-        if fullScreen {
-            return CGSize(
-                width: max(1, availableWidth),
-                height: max(1, maxHeight)
-            )
-        }
-        return feedImageRequestTargetSize
+        MediaFrameLayout.requestTargetSize(
+            availableWidth: availableWidth,
+            maxHeight: maxHeight,
+            resizeToDecodedAspect: resizeToDecodedAspect || fullScreen,
+            feedTarget: feedImageRequestTargetSize
+        )
     }
     
     private func fullScreenGallery(imageInfo: ImageInfo? = nil, gifInfo: GifInfo? = nil) -> some View {
