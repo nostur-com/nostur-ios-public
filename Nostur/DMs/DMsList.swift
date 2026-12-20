@@ -60,8 +60,7 @@ struct DMsInnerList: View {
                                     .onTapGesture {
                                         // mark as read
                                         push(DMConversation(dmState: dmState, parentDMsVM: vm))
-                                        dmState.markRead()
-                                        vm.updateUnreadsCount()
+                                        vm.markAsRead(dmState)
                                     }
                                 }
                             }
@@ -80,8 +79,7 @@ struct DMsInnerList: View {
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         push(DMConversation(dmState: dmState, parentDMsVM: vm))
-                                        dmState.markRead()
-                                        vm.updateUnreadsCount()
+                                        vm.markAsRead(dmState)
                                     }
                                 }
                                 

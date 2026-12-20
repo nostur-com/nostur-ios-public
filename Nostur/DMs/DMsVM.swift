@@ -648,17 +648,21 @@ class DMsVM: ObservableObject, Equatable, Hashable {
     }
 
     @MainActor
+    func markAsRead(_ conversation: CloudDMState) {
+        conversation.markRead()
+        publishLocalReads()
+    }
+
+    @MainActor
     public func markAcceptedAsRead() {
-        objectWillChange.send()
         for dmState in conversationRows {
             dmState.markRead()
         }
-        self.updateUnreadsCount()
+        publishLocalReads()
     }
 
     @MainActor
     public func markRequestsAsRead() {
-        objectWillChange.send()
         for dmState in requestRows {
             dmState.markRead()
         }
@@ -667,9 +671,27 @@ class DMsVM: ObservableObject, Equatable, Hashable {
                 dmState.markRead()
             }
         }
-        self.updateUnreadsCount()
+        publishLocalReads()
     }
 
+    // The Dock and detached columns can observe different models for the same
+    // account. Publish the cached totals before waiting for an importer recount.
+    @MainActor
+    private func publishLocalReads() {
+        refreshCachedTotals()
+        for model in Self.liveInstances.values.compactMap(\.value)
+            where model !== self && model.accountPubkey == accountPubkey {
+            model.refreshCachedTotals()
+        }
+    }
+
+    @MainActor
+    private func refreshCachedTotals() {
+        unreadUpdateGeneration += 1
+        unread = conversationRows.reduce(0) { $0 + $1.cachedViewUnread }
+        unreadNewRequestsCount = requestRows.reduce(0) { $0 + $1.cachedViewUnread }
+        updateUnreadsCount()
+    }
 
     public func reloadConversations() { _reloadConversations.send() }
     private var _reloadConversations = PassthroughSubject<Void, Never>()

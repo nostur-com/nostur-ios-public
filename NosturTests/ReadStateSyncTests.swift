@@ -228,6 +228,71 @@ final class ReadStateSyncTests: XCTestCase {
         XCTAssertEqual(persisted.lastSeenPostCreatedAt, account.lastSeenPostCreatedAt)
     }
 
+    func testDMWithFastSenderClockStaysReadWithoutHidingNextMessage() async throws {
+        let context = try makeContext()
+        let conversation = makeConversation(context)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        conversation.markedReadAt_ = now.addingTimeInterval(-60)
+        func addMessage(_ id: String, kind: Int64, created: Int64, imported: TimeInterval) {
+            let message = Event(context: context)
+            message.id = String(repeating: id, count: 64)
+            message.kind = kind
+            message.pubkey = otherKey
+            message.created_at = Int64(now.timeIntervalSince1970) + created
+            message.insertedAt = now.addingTimeInterval(imported)
+            message.groupId = conversation.conversationId
+        }
+        addMessage("1", kind: 14, created: 120, imported: -1)
+        try context.save()
+        let before = await conversation.getUnread(in: context)
+        XCTAssertEqual(before, 1)
+        conversation.markRead(at: now)
+        XCTAssertEqual(conversation.cachedViewUnread, 0)
+        XCTAssertEqual(conversation.markedReadAt_, now)
+        let after = await conversation.getUnread(in: context)
+        XCTAssertEqual(after, 0)
+
+        addMessage("2", kind: 4, created: 1, imported: 2)
+        addMessage("3", kind: 14, created: -120, imported: 3)
+        try context.save()
+        let next = await conversation.getUnread(in: context)
+        XCTAssertEqual(next, 1)
+    }
+
+    func testDMReadUpdatesRowAndTotalsWhileImporterIsBusy() async throws {
+        let context = try makeContext()
+        let first = makeConversation(context)
+        let second = makeConversation(context)
+        let request = makeConversation(context)
+        first.cachedViewUnread = 1
+        second.cachedViewUnread = 2
+        request.cachedViewUnread = 3
+        let model = DMsVM(accountPubkey: ourKey)
+        model.conversationRows = [first, second]
+        model.requestRows = [request]
+        model.unread = 3
+        model.unreadNewRequestsCount = 3
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        await withCheckedContinuation { (started: CheckedContinuation<Void, Never>) in
+            bg().perform {
+                started.resume()
+                _ = release.wait(timeout: .now() + 5)
+            }
+        }
+        let began = Date()
+        model.markAsRead(first)
+        XCTAssertEqual(first.cachedViewUnread, 0)
+        XCTAssertEqual(model.unread, 2)
+        XCTAssertEqual(model.unreadNewRequestsCount, 3)
+        model.markAcceptedAsRead()
+        XCTAssertEqual(model.unread, 0)
+        XCTAssertEqual(model.unreadNewRequestsCount, 3)
+        model.markRequestsAsRead()
+        XCTAssertEqual(model.unreadNewRequestsCount, 0)
+        XCTAssertLessThan(Date().timeIntervalSince(began), 0.1)
+    }
+
     func testLateDMRecountUsesNewReadPositionAndKeepsNewMessagesUnread() async throws {
         let context = try makeContext()
         let conversation = makeConversation(context)

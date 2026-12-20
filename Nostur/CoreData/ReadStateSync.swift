@@ -122,6 +122,7 @@ extension CloudDMState {
     func markRead(at date: Date = .now) {
         guard date > (markedReadAt_ ?? .distantPast), let context = managedObjectContext else { return }
         markedReadAt_ = date
+        cachedViewUnread = 0
         // Do not queue read progress behind the importer or the general save debounce.
         context.perform {
             guard context.hasChanges else { return }

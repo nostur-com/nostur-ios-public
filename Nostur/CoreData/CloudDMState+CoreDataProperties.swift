@@ -171,9 +171,14 @@ extension CloudDMState: Identifiable {
             let unreadSince = markedReadAt_ ?? .distantPast
             let count: Int = await eventContext.perform {
                 let request = Event.fetchRequest()
+                // A sender's clock can run ahead. A DM already imported when we
+                // read the conversation stays read without advancing the synced
+                // cursor into the future. Older rows may have the model default.
+                let missingImportDate = Date(timeIntervalSinceReferenceDate: -978332400)
                 request.predicate = NSPredicate(
-                    format: "kind IN %@ AND groupId == %@ AND pubkey != %@ AND created_at > %f",
-                    [4, 14], conversationId, accountPubkey, unreadSince.timeIntervalSince1970
+                    format: "kind IN %@ AND groupId == %@ AND pubkey != %@ AND created_at > %lld AND (insertedAt > %@ OR insertedAt == %@)",
+                    [4, 14], conversationId, accountPubkey, Int64(unreadSince.timeIntervalSince1970),
+                    unreadSince as NSDate, missingImportDate as NSDate
                 )
                 return (try? eventContext.count(for: request)) ?? 0
             }

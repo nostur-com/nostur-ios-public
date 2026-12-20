@@ -1328,7 +1328,7 @@ class ConversionVM: ObservableObject {
     
     @MainActor
     public func markAsRead() {
-        self.dmState?.markRead()
+        if let dmState { parentDMsVM.markAsRead(dmState) }
     }
 
     private func sendWrappedEventToDMRelays(_ wrappedEvent: NostrEssentials.Event, relays: Set<String>) {
