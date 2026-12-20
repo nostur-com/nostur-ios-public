@@ -273,19 +273,12 @@ class Importer {
                             guard let privKey = AccountManager.shared.getPrivateKeyHex(pubkey: targetPubkey), let keys = try? NostrEssentials.Keys(privateKeyHex: privKey) else { continue }
                             
                 
-                            // Unwrap then handle rumor like normal event
-                            var (rumor, _) = try unwrapGift(event.toNostrEssentialsEvent(), ourKeys: keys)
-                            
-                            if rumor.id == nil { // some clients don't add rumor id, but we need them
-                                rumor.id = rumor.fallbackId()
-                            }
-                            
-                            // Do we support the rumor kind?
+                            // Unwrap, recompute the rumor id, and clear any rumor signature.
+                            let rumor = try unwrapInboundDM(event.toNostrEssentialsEvent(), ourKeys: keys)
+
                             guard SUPPORTED_RUMOR_KINDS.contains(rumor.kind) else { continue }
-                            
-                            // check if rumor id matches computed id and sig should be empty
                             guard rumor.isRumor() else { continue }
-                            
+
                             let rumorId = rumor.fallbackId()
 
                             // A locally saved DM rumor can later come back from relays inside a self-wrap.
@@ -444,19 +437,12 @@ class Importer {
                             guard let privKey = AccountManager.shared.getPrivateKeyHex(pubkey: targetPubkey), let keys = try? NostrEssentials.Keys(privateKeyHex: privKey) else { continue }
                             
                 
-                            // Unwrap then handle rumor like normal event
-                            var (rumor, _) = try unwrapGift(event.toNostrEssentialsEvent(), ourKeys: keys)
-                            
-                            if rumor.id == nil { // some clients don't add rumor id, but we need them
-                                rumor.id = rumor.fallbackId()
-                            }
+                            // Unwrap, recompute the rumor id, and clear any rumor signature.
+                            let rumor = try unwrapInboundDM(event.toNostrEssentialsEvent(), ourKeys: keys)
 
-                            // Do we support the rumor kind?
                             guard SUPPORTED_RUMOR_KINDS.contains(rumor.kind) else { continue }
-                            
-                            // check if rumor id matches computed id and sig should be empty
                             guard rumor.isRumor() else { continue }
-                            
+
                             let rumorId = rumor.fallbackId()
 
                             // A locally saved DM rumor can later come back from relays inside a self-wrap.
