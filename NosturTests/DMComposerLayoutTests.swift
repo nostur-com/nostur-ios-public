@@ -5,12 +5,20 @@ import UIKit
 
 @MainActor
 struct DMComposerLayoutTests {
-    @Test func dmReturnSendsInsteadOfInsertingNewline() async throws {
+    #if !targetEnvironment(macCatalyst)
+    @Test(arguments: [false, true])
+    func softwareReturnInsertsNewline(liveChat: Bool) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         var submitCount = 0
-        let host = UIHostingController(rootView: EditorLayoutProbe(
-            onSubmit: { submitCount += 1 }
-        ))
+        let submit = { submitCount += 1 }
+        let host = UIHostingController(rootView: Group {
+            if liveChat {
+                ChatInputField(message: .constant("Hi"), startWithFocus: false,
+                               highlightMentions: true, onSubmit: submit)
+            } else {
+                EditorLayoutProbe(onSubmit: submit)
+            }
+        })
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
         window.rootViewController = host
@@ -19,24 +27,23 @@ struct DMComposerLayoutTests {
         try await Task.sleep(nanoseconds: 50_000_000)
         host.view.layoutIfNeeded()
         let editor = try #require(findEditor(in: host.view))
-        #expect(editor.returnKeyType == .send)
-        let acceptsNewline = editor.delegate?.textView?(
-            editor,
-            shouldChangeTextIn: NSRange(location: (editor.text as NSString).length, length: 0),
-            replacementText: "\n"
-        )
-        #expect(acceptsNewline == false)
-        #expect(submitCount == 1)
+        #expect(editor.returnKeyType == .default)
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        editor.insertText("\n")
+        #expect(editor.text == "Hi\n")
+        #expect(submitCount == 0)
     }
+    #endif
 
-    @Test func liveChatReturnStillSends() {
+    @Test func hardwareReturnSends() {
         var submitCount = 0
         let editor = MentionHighlightingTextView(
             text: .constant("Hi"),
             attributedText: nil,
             height: .constant(36),
             accentColor: .systemBlue,
-            onSubmit: { submitCount += 1 }
+            onSubmit: { submitCount += 1 },
+            returnModifiersOverride: { (shift: false, command: false) }
         )
         let acceptsNewline = editor.makeCoordinator().textView(
             UITextView(),
@@ -207,7 +214,6 @@ struct DMComposerLayoutTests {
 }
 
 private struct EditorLayoutProbe: View {
-    var submitsOnReturn: Bool = true
     var onSubmit: (() -> Void)? = nil
     @State private var text = "Hi"
     @State private var height: CGFloat = 36
@@ -222,8 +228,7 @@ private struct EditorLayoutProbe: View {
                 attributedText: nil,
                 height: $height,
                 accentColor: .systemBlue,
-                onSubmit: onSubmit,
-                submitsOnReturn: submitsOnReturn
+                onSubmit: onSubmit
             )
             .frame(maxWidth: .infinity)
             .frame(height: min(height, 120))

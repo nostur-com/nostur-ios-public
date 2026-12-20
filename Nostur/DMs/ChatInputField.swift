@@ -44,7 +44,7 @@ struct ChatInputField: View {
                     .padding(.trailing, 40)
                     .background(Color.clear)
                     .focused($focusedField, equals: .message)
-                    .submitLabel(.send)
+                    .submitLabel(IS_CATALYST ? .send : .return)
                     .onSubmit {
                         if let onSubmit {
                             onSubmit()
@@ -72,7 +72,7 @@ struct ChatInputField: View {
                     .labelStyle(.iconOnly)
                     .tint(theme.accent)
                     .fontWeightBold()
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(.return, modifiers: .command)
                     .disabled(message.isEmpty)
                     .onSubmit {
                         if let onSubmit {
@@ -156,7 +156,6 @@ struct MentionHighlightingTextView: UIViewRepresentable {
     @Binding var height: CGFloat
     let accentColor: UIColor
     let onSubmit: (() -> Void)?
-    var submitsOnReturn: Bool = true
     /// Tests inject this. The app reads the hardware Shift and Command keys.
     var returnModifiersOverride: (() -> (shift: Bool, command: Bool))? = nil
     var onPasteMedia: ((NSItemProvider, UTType) -> Void)? = nil
@@ -185,7 +184,7 @@ struct MentionHighlightingTextView: UIViewRepresentable {
         textView.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
         textView.textContainer.lineFragmentPadding = 5
         textView.textContainer.widthTracksTextView = true
-        textView.returnKeyType = submitsOnReturn ? .send : .default
+        textView.returnKeyType = IS_CATALYST ? .send : .default
         textView.tintColor = accentColor
         if #available(iOS 17.0, *) {
             textView.inlinePredictionType = .default
@@ -195,7 +194,7 @@ struct MentionHighlightingTextView: UIViewRepresentable {
 
     func updateUIView(_ textView: UITextView, context: Context) {
         context.coordinator.parent = self
-        textView.returnKeyType = submitsOnReturn ? .send : .default
+        textView.returnKeyType = IS_CATALYST ? .send : .default
         (textView as? MediaPasteTextView)?.onPasteMedia = onPasteMedia
         context.coordinator.syncFocus(of: textView)
         context.coordinator.applyExternalTextIfNeeded(to: textView)
@@ -290,19 +289,12 @@ struct MentionHighlightingTextView: UIViewRepresentable {
             shouldChangeTextIn range: NSRange,
             replacementText replacement: String
         ) -> Bool {
-            // Return sends. Shift+Return inserts a newline. A pasted block that
-            // merely contains a newline is not a Return keypress.
-            if replacement == "\n" || replacement == "\r" {
-                let modifiers = returnModifiers(for: textView)
-                if modifiers.shift && !modifiers.command {
-                    return true
-                }
-                // Command+Return belongs to the Send button shortcut.
-                if modifiers.command {
-                    return false
-                }
-                if parent.submitsOnReturn {
-                    // Keep the caret through the send, the draft clear, and the scroll.
+            // Only a physical Return key submits. Let UIKit insert software
+            // keyboard returns and pasted newlines as ordinary draft text.
+            if (replacement == "\n" || replacement == "\r"),
+               let modifiers = hardwareReturnModifiers(for: textView) {
+                if modifiers.command { return false } // Handled by the Send shortcut.
+                if !modifiers.shift {
                     holdFocus()
                     parent.onSubmit?()
                     return false
@@ -315,17 +307,14 @@ struct MentionHighlightingTextView: UIViewRepresentable {
             return true
         }
 
-        private func returnModifiers(for textView: UITextView) -> (shift: Bool, command: Bool) {
+        private func hardwareReturnModifiers(for textView: UITextView) -> (shift: Bool, command: Bool)? {
             if let returnModifiersOverride = parent.returnModifiersOverride {
                 return returnModifiersOverride()
             }
             #if targetEnvironment(macCatalyst)
             return HardwareKeyboard.flags()
             #else
-            if let modifiers = (textView as? MediaPasteTextView)?.hardwareReturnModifiers {
-                return modifiers
-            }
-            return (shift: false, command: false)
+            return (textView as? MediaPasteTextView)?.hardwareReturnModifiers
             #endif
         }
 
