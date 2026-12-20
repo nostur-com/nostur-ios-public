@@ -196,6 +196,9 @@ extension AppView {
             #if DEBUG
             RefreshDiagnostics.background()
             #endif
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                ImageProcessing.trimForBackground()
+            }
             if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
                 FeedReadHistory.shared.flush()
             }

@@ -216,6 +216,28 @@ class ImageProcessing {
     static let BANNER_SIZE_MB = IS_CATALYST ? 500 : 250
     
     static public let shared = ImageProcessing()
+
+    // Avoid constructing pipelines (and opening disk caches) on background-only launches.
+    private static let trimNotification = Notification.Name("Nostur.trimImages")
+    static func trimForBackground() {
+        NotificationCenter.default.post(name: trimNotification, object: nil)
+    }
+
+    @objc private func trimImages(_ notification: Notification) {
+        contentPrefetcher.stopPrefetching()
+        pfpPrefetcher.stopPrefetching()
+        let budgets = [(content, 6), (pfp, 4), (banner, 1), (communities, 1),
+                       (badges, 0), (emoji, 1), (contentLoadAnyway, 0), (video, 0)]
+        let caches = budgets.compactMap { pipeline, mib in
+            (pipeline.configuration.imageCache as? ImageCache).map { ($0, mib * 1_048_576) }
+        }
+        DispatchQueue.global(qos: .utility).async {
+            for (cache, budget) in caches { cache.trim(toCost: budget) }
+            #if DEBUG
+            RefreshDiagnostics.trimmed()
+            #endif
+        }
+    }
     
     var pfp: ImagePipeline
     var banner: ImagePipeline
@@ -368,6 +390,7 @@ class ImageProcessing {
         
         pfpPrefetcher = ImagePrefetcher(pipeline: pfp)
         pfpPrefetcher.priority = .high
+        NotificationCenter.default.addObserver(self, selector: #selector(trimImages(_:)), name: Self.trimNotification, object: nil)
 
         // Retire the separate cache created by the initial BUD-10 build.
         // File-system cleanup must not delay startup or image requests.
