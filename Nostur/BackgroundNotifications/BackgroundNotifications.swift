@@ -20,6 +20,10 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     }
     
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
+        #if DEBUG
+        RefreshDiagnostics.launch()
+        #endif
+
         // Wire notification delegate
         UNUserNotificationCenter.current().delegate = self
 

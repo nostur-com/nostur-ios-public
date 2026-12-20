@@ -151,6 +151,9 @@ extension AppView {
     static func handleNewScenePhase(_ newScenePhase: ScenePhase) {
         switch newScenePhase {
         case .active:
+            #if DEBUG
+            RefreshDiagnostics.active()
+            #endif
             if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
                 FeedReadHistory.shared.refresh()
             }
@@ -190,6 +193,9 @@ extension AppView {
             
             
         case .background:
+            #if DEBUG
+            RefreshDiagnostics.background()
+            #endif
             if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
                 FeedReadHistory.shared.flush()
             }

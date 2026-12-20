@@ -236,6 +236,7 @@ final class FeedActionDebugLog: ObservableObject {
             : firstRenderEntries.map(\.line).joined(separator: "\n")
         return """
         Feed action log: \(feedName)
+        \(RefreshDiagnostics.report)
         \(Self.environmentReport)
         \(measurementTitle.capitalized): \(firstRenderReport)
         First-render trace:
@@ -388,6 +389,9 @@ struct FeedActionDebugOverlay: View {
             }
 
             firstRenderView
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Text(RefreshDiagnostics.summary).lineLimit(2)
+            }
 
             Text("NOW  \(currentState())")
                 .foregroundStyle(.cyan)
