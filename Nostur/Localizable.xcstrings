@@ -3136,6 +3136,9 @@
         }
       }
     },
+    "%lld interactions" : {
+
+    },
     "%lld issues" : {
 
     },
@@ -5946,6 +5949,9 @@
         }
       }
     },
+    "A snapshot of another post is being saved." : {
+
+    },
     "A source capped one timestamp. Some history remains unresolved." : {
       "localizations" : {
         "es" : {
@@ -8547,6 +8553,9 @@
           }
         }
       }
+    },
+    "Also include replies, reposts, quotes, reactions, zaps and their authors." : {
+
     },
     "Always allow" : {
       "localizations" : {
@@ -13281,6 +13290,9 @@
           }
         }
       }
+    },
+    "Choosing a save option downloads a copy to this device." : {
+
     },
     "Choosing your standout posts and people." : {
       "localizations" : {
@@ -21515,6 +21527,9 @@
         }
       }
     },
+    "Expand player" : {
+
+    },
     "Expired" : {
       "comment" : "Button of an expired lightning invoice (disabled)",
       "localizations" : {
@@ -25361,6 +25376,9 @@
         }
       }
     },
+    "Imported" : {
+
+    },
     "Imported archive. Media and completeness are supplied by the archive creator." : {
 
     },
@@ -25541,6 +25559,9 @@
           }
         }
       }
+    },
+    "Include media, quoted posts, profiles and profile pictures." : {
+
     },
     "Include Nostur caption when sharing posts" : {
       "comment" : "Setting on settings screen",
@@ -26237,6 +26258,9 @@
           }
         }
       }
+    },
+    "Keep any snapshots already saved." : {
+
     },
     "Keep downloaded files" : {
       "localizations" : {
@@ -34749,9 +34773,6 @@
         }
       }
     },
-    "Other snapshots" : {
-
-    },
     "Other websites and accounts keep their own choices." : {
       "localizations" : {
         "es" : {
@@ -35061,6 +35082,9 @@
           }
         }
       }
+    },
+    "Pause" : {
+
     },
     "Pause collection" : {
       "localizations" : {
@@ -36311,6 +36335,9 @@
           }
         }
       }
+    },
+    "Play" : {
+
     },
     "Play sound automatically" : {
       "localizations" : {
@@ -40917,7 +40944,7 @@
       }
     },
     "Refresh" : {
-      "comment" : "Toolbar action to refresh the emoji feed\nToolbar action to refresh the gallery feed\nToolbar action to refresh the For You feed\nToolbar action to refresh the zapped feed",
+      "comment" : "Toolbar action to refresh the For You feed\nToolbar action to refresh the emoji feed\nToolbar action to refresh the gallery feed\nToolbar action to refresh the zapped feed",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -44856,10 +44883,10 @@
         }
       }
     },
-    "Save a local copy from your relays and download media and profile pictures, including from other authors. Off keeps saved copies." : {
+    "Save a snapshot from a post menu or open a Nostur ZIP archive." : {
 
     },
-    "Save a snapshot from a post menu or open a Nostur ZIP archive." : {
+    "Save another snapshot" : {
 
     },
     "Save profile badges" : {
@@ -44952,16 +44979,6 @@
     },
     "Saved %@" : {
 
-    },
-    "Saved %@ with %lld issues. Open Snapshots for details." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Saved %1$@ with %2$lld issues. Open Snapshots for details."
-          }
-        }
-      }
     },
     "Saved history is kept" : {
       "localizations" : {
@@ -53246,6 +53263,7 @@
       }
     },
     "Time-out while loading hot feed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -54887,6 +54905,9 @@
         }
       }
     },
+    "Untitled" : {
+
+    },
     "Unverified zaps" : {
       "comment" : "List of unverified zaps",
       "localizations" : {
@@ -55785,6 +55806,9 @@
         }
       }
     },
+    "View all snapshots" : {
+
+    },
     "View history" : {
 
     },
@@ -55834,9 +55858,6 @@
           }
         }
       }
-    },
-    "View snapshots" : {
-
     },
     "viewState: %@" : {
       "extractionState" : "stale",
@@ -56923,6 +56944,9 @@
           }
         }
       }
+    },
+    "What to save" : {
+
     },
     "What's happening?" : {
       "comment" : "Placeholder text for typing a new post",
