@@ -822,6 +822,8 @@ struct OverlayPlayer: View {
                                 }
                             }
                         }
+                        .opacity(vm.viewMode == .audioOnlyBar ? 0 : 1)
+                        .allowsHitTesting(vm.viewMode != .audioOnlyBar)
                         .introspect(.navigationStack, on: .iOS(.v16...)) {
                             $0.viewControllers.forEach { controller in
                                 controller.view.backgroundColor = .clear
@@ -836,7 +838,7 @@ struct OverlayPlayer: View {
                             if vm.viewMode == .overlay {
                                 overlayControls
                             }
-                            else if vm.viewMode == .audioOnlyBar {
+                            else if vm.viewMode == .audioOnlyBar, !AudioOnlyBar.usesTabAccessory {
                                 AudioOnlyBar()
                             }
                         }
@@ -1805,7 +1807,7 @@ extension View {
             }
         }
         else {
-            self.background(Color.black)
+            self.background(viewMode == .audioOnlyBar ? Color.clear : Color.black)
         }
     }
 }

@@ -7,161 +7,160 @@
 
 import SwiftUI
 
-struct AudioOnlyBar: View {
-    @Environment(\.theme) private var theme
-    @ObservedObject var vm: AnyPlayerModel = .shared
-    
-    private var title: String {
-        if let title = vm.nrLiveEvent?.title, title != "" {
-            return title
-        }
-        else if let anyName = vm.nrPost?.anyName {
-            return anyName
-        }
-        else if let names = vm.nrLiveEvent?.participantsOrSpeakers.map({ $0.anyName }).joined(separator: ", ") {
-            return names
-        }
-        return "Untitled"
-    }
-    
-    private var subtitle: String {
-        let summary = vm.nrLiveEvent?.summary ?? ""
-        if summary != title {
-            return summary
-        }
-        return ""
-    }
-    
-    var body: some View {
-        theme.accent
-            .frame(height: AUDIOONLYPILL_HEIGHT)
-            .overlay {
-                HStack(spacing: 10) {
-                    if let liveEvent = vm.nrLiveEvent {
-                        Color.clear
-                            .frame(width: 40, height: 40)
-                            .overlay {
-                                HStack {
-                                    ZStack(alignment: .leading) {
-                                        ForEach(liveEvent.participantsOrSpeakers.indices, id: \.self) { index in
-                                            HStack(spacing: 0) {
-                                                Color.clear
-                                                    .frame(width: CGFloat(index) * 8)
-                                                PFP(pubkey: liveEvent.participantsOrSpeakers[index].pubkey, nrContact: liveEvent.participantsOrSpeakers[index], size: 30.0)
-                                            }
-                                            .id(liveEvent.participantsOrSpeakers[index].pubkey)
-                                        }
-                                    }
-                                    .frame(height: 34.0)
-                                }
-                            }
-                    }
-                    else if let nrPost = vm.nrPost {
-                        Color.clear
-                            .frame(width: 40, height: 40)
-                            .overlay {
-                                PFP(pubkey: nrPost.pubkey, nrContact: nrPost.contact, size: 30.0)
-                            }
-                    }
-                    
-                    VStack(alignment: .leading) {
-                        Text(title)
-                            .lineLimit(1)
-                        
-                        if let liveEvent = vm.nrLiveEvent {
-                            AudioOnlyBarLiveEventDescription(liveEvent: liveEvent)
-                        }
-                        else {
-                            if subtitle != "" {
-                                Text(subtitle)
-                                    .lineLimit(1)
-                                    .font(.footnote)
-                            }
-                        }
-                    }
-                    .foregroundColor(Color.white)
-                    
-                    Spacer()
-                    
-                    Color.clear
-                        .frame(width: 40, height: 40)
-                        .overlay {
-                            if vm.didFinishPlaying {
-                                Button("Replay", systemImage: "memories") {
-                                    vm.replay()
-                                }
-                                .foregroundColor(Color.white)
-                                .font(.title)
-                                .labelStyle(.iconOnly)
-                                .buttonStyle(.plain)
-                            }
-                            else {
-                                Button(action: {
-                                    if vm.isPlaying {
-                                        vm.pauseVideo()
-                                    }
-                                    else {
-                                        vm.playVideo()
-                                    }
-                                }) {
-                                    Image(systemName: vm.isPlaying ? "pause.fill" : "play.fill")
-                                        .foregroundColor(Color.white)
-                                        .font(.title)
-                                }
-                            }
-                        }
+@available(iOS 26, *)
+struct AudioOnlyTabAccessory: ViewModifier {
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            // Keep the tab hierarchy stable and only invalidate it when visibility changes.
+            let player = AnyPlayerModel.shared
+            content
+                .tabViewBottomAccessory(isEnabled: visible) {
+                    AudioOnlyAccessoryContent()
                 }
-                .padding(.horizontal, 5)
-                .frame(height: AUDIOONLYPILL_HEIGHT)
-            }
-            .onTapGesture {
-                withAnimation {
-                    vm.toggleViewMode()
-                }
-            }
+                .onReceive(player.$viewMode.combineLatest(player.$isShown, player.$isNativePictureInPictureActive)
+                    .map { mode, shown, pip in mode == .audioOnlyBar && shown && !pip }
+                    .removeDuplicates()) { visible = $0 }
+        } else {
+            content
+        }
     }
 }
 
-struct AudioOnlyBarLiveEventDescription: View {
-    
-    @ObservedObject var liveEvent: NRLiveEvent
-    
-    private var title: String {
-        if let title = liveEvent.title, title != "" {
-            return title
-        }
-        else if liveEvent.participantsOrSpeakers.count > 0 {
-            return liveEvent.participantsOrSpeakers.map({ $0.anyName }).joined(separator: ", ")
-        }
-        return "Untitled"
-    }
-    
-    private var subtitle: String {
-        let summary = liveEvent.summary ?? ""
-        if summary != title {
-            return summary
-        }
-        return ""
-    }
-    
+@available(iOS 26, *)
+private struct AudioOnlyAccessoryContent: View {
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
     var body: some View {
-        HStack(spacing: 3) {
-            if liveEvent.totalParticipants > -1 {
+        AudioOnlyControls(compact: placement == .inline)
+    }
+}
+
+struct AudioOnlyBar: View {
+    static var usesTabAccessory: Bool {
+        if #available(iOS 26.1, *) {
+            return !IS_CATALYST && !IS_DESKTOP_COLUMNS()
+        }
+        return false
+    }
+
+    var body: some View {
+        Group {
+            if #available(iOS 26, *) {
+                AudioOnlyControls()
+                    .glassEffect(.regular, in: .capsule)
+            } else {
+                AudioOnlyControls()
+                    .background(.regularMaterial, in: Capsule())
+            }
+        }
+        .padding(.horizontal, 12)
+    }
+}
+
+private struct AudioOnlyControls: View {
+    @Environment(\.theme) private var theme
+    @ObservedObject private var vm = AnyPlayerModel.shared
+    var compact = false
+
+    private var title: String {
+        if let title = vm.nrLiveEvent?.title, !title.isEmpty { return title }
+        if let name = vm.nrPost?.anyName, !name.isEmpty { return name }
+        if let names = vm.nrLiveEvent?.participantsOrSpeakers.map({ $0.anyName }).joined(separator: ", "), !names.isEmpty {
+            return names
+        }
+        return String(localized: "Untitled")
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button {
+                withAnimation { vm.toggleViewMode() }
+            } label: {
+                HStack(spacing: compact ? 6 : 10) {
+                    artwork
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        if !compact, let event = vm.nrLiveEvent {
+                            AudioOnlyBarLiveEventDescription(liveEvent: event, title: title)
+                        }
+                    }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint("Expand player")
+
+            Button {
+                if vm.didFinishPlaying {
+                    vm.replay()
+                } else if vm.isPlaying {
+                    vm.pauseVideo()
+                } else {
+                    vm.playVideo()
+                }
+            } label: {
+                Image(systemName: vm.didFinishPlaying ? "arrow.counterclockwise" : vm.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(theme.accent)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(vm.didFinishPlaying ? Text("Replay") : vm.isPlaying ? Text("Pause") : Text("Play"))
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.leading, compact ? 4 : 8)
+        .padding(.trailing, compact ? 0 : 4)
+    }
+
+    @ViewBuilder private var artwork: some View {
+        let size: CGFloat = compact ? 28 : 36
+        if let event = vm.nrLiveEvent {
+            if !compact, event.participantsOrSpeakers.count > 1 {
+                HStack(spacing: -16) {
+                    ForEach(event.participantsOrSpeakers.prefix(2), id: \.pubkey) { contact in
+                        PFP(pubkey: contact.pubkey, nrContact: contact, size: 30)
+                    }
+                }
+            } else {
+                let contact = event.participantsOrSpeakers.first
+                PFP(pubkey: contact?.pubkey ?? event.pubkey, nrContact: contact, size: size)
+            }
+        } else if let post = vm.nrPost {
+            PFP(pubkey: post.pubkey, nrContact: post.contact, size: size)
+        } else {
+            Image(systemName: "waveform")
+                .foregroundStyle(theme.accent)
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+private struct AudioOnlyBarLiveEventDescription: View {
+    @ObservedObject var liveEvent: NRLiveEvent
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if liveEvent.totalParticipants >= 0 {
                 Label("\(liveEvent.totalParticipants.description)", systemImage: "person.fill")
                     .labelStyle(CompactLabelStyle())
-                    .font(.footnote)
-                    .fontWeightBold()
-                    .foregroundColor(Color.white)
+                    .monospacedDigit()
+                    .fixedSize()
             }
-            
-            if subtitle != "" {
-                Text(subtitle)
-                    .lineLimit(1)
-                    .font(.footnote)
+            if let summary = liveEvent.summary, !summary.isEmpty, summary != title {
+                Text(summary)
             }
-            
-            Spacer()
         }
+        .font(.caption)
+        .foregroundStyle(.secondary)
     }
 }
 
@@ -187,7 +186,7 @@ struct AudioOnlyBarSpace: View {
     @ObservedObject private var apm: AnyPlayerModel = .shared
     
     var body: some View {
-        if apm.viewMode == .audioOnlyBar {
+        if !AudioOnlyBar.usesTabAccessory, apm.isShown, apm.viewMode == .audioOnlyBar, !apm.isNativePictureInPictureActive {
             // Spacer for OverlayVideo here
             Color.clear
                 .frame(height: AUDIOONLYPILL_HEIGHT)

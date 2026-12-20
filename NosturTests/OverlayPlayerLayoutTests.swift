@@ -6,6 +6,26 @@ import XCTest
 
 @MainActor
 final class OverlayPlayerLayoutTests: XCTestCase {
+    @available(iOS 26.1, *)
+    func testNativeAudioAccessoryDoesNotReserveExtraFeedSpace() throws {
+        try XCTSkipIf(IS_CATALYST || IS_DESKTOP_COLUMNS())
+        let player = AnyPlayerModel.shared
+        let previousMode = player.viewMode
+        let wasShown = player.isShown
+        defer {
+            player.viewMode = previousMode
+            player.isShown = wasShown
+        }
+        player.viewMode = .audioOnlyBar
+        player.isShown = true
+        let host = UIHostingController(rootView: VStack(spacing: 0) {
+            Color.clear.frame(height: 100)
+            AudioOnlyBarSpace()
+        })
+        let size = host.sizeThatFits(in: CGSize(width: 390, height: 800))
+        XCTAssertEqual(size.height, 100, accuracy: 1)
+    }
+
     func testDownloadControlFollowsChangingAsymmetricSafeArea() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let vm = AnyPlayerModel.shared

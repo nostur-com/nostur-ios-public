@@ -128,7 +128,6 @@ struct MainTabs15: View {
 
 @available(iOS 26.0, *)
 struct MainTabs26: View {
-    @Environment(\.tabViewBottomAccessoryPlacement) var placement
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @AppStorage("selected_tab") private var selectedTab = "Main"
@@ -203,6 +202,7 @@ struct MainTabs26: View {
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
+            .modifier(AudioOnlyTabAccessory())
             .environment(\.horizontalSizeClass, .compact)
             .withSheets() // Move .sheets to each (NB)NavigationStack?
             // Don't ignore leading/trailing: on iPhone Duo that covers the
@@ -284,7 +284,6 @@ struct MainTabs26: View {
 
 @available(iOS 27.1, *)
 struct MainTabs27: View {
-    @Environment(\.tabViewBottomAccessoryPlacement) var placement
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @AppStorage("selected_tab") private var selectedTab = "Main"
@@ -369,6 +368,7 @@ struct MainTabs27: View {
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
+            .modifier(AudioOnlyTabAccessory())
             .withSheets()
             .tabViewStyle(.sidebarAdaptable)
             .environment(\.nativeSplitActive, horizontalSizeClass == .regular)
