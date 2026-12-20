@@ -17,16 +17,17 @@ class NRReplyingToBuilder {
             return zapReplyingToUsernamesMarkDownString(event)
         }
         
-        guard event.replyToPostOrZapId != nil || event.replyTo != nil else { return nil }
+        guard event.replyToPostOrZapId != nil else { return nil }
+        let replyTo = event.replyTo
         
-        if let replyTo = event.replyTo, replyTo.kind == 30023 {
+        if let replyTo, replyTo.kind == 30023 {
             guard let articleTitle = replyTo.eventTitle else {
                 return "Replying to article"
             }
             return String(localized:"Replying to: \(articleTitle)", comment: "Shown when replying to an article (Replying to: (article title)")
         }
         
-        if let replyTo = event.replyTo, replyTo.kind == 443 {
+        if let replyTo, replyTo.kind == 443 {
             guard let url = replyTo.fastTags.first(where: { $0.0 == "r" })?.1 else {
                 return "Commenting on website"
             }
@@ -84,36 +85,29 @@ class NRReplyingToBuilder {
 }
 
 func contactUsername(fromPubkey pubkey: String, event: Event? = nil) -> String {
-    if let anyName = PubkeyUsernameCache.shared.retrieveObject(at: pubkey) {
-        return anyName
+    let cached = PubkeyUsernameCache.shared.retrieveObject(at: pubkey)
+    if let cached, isResolvedUsername(cached, for: pubkey) {
+        return cached
     }
-    
-    if let anyName = AccountsState.shared.loggedInAccount?.followingCache[pubkey]?.anyName {
-        return anyName
+
+    let live = NRContactCache.shared.retrieveObject(at: pubkey)?.anyName
+    if let live, isResolvedUsername(live, for: pubkey) {
+        PubkeyUsernameCache.shared.setObject(for: pubkey, value: live)
+        return live
     }
-    
-    if let anyName = NRContactCache.shared.retrieveObject(at: pubkey)?.anyName {
-        PubkeyUsernameCache.shared.setObject(for: pubkey, value: anyName)
-        return anyName
+
+    let following = AccountsState.shared.loggedInAccount?.followingCache[pubkey]?.anyName
+    if let following, isResolvedUsername(following, for: pubkey) {
+        return following
     }
-    
-    if let event {
-        if let contact = event.contact, contact.pubkey == pubkey {
-            PubkeyUsernameCache.shared.setObject(for: pubkey, value: contact.anyName)
-            return contact.anyName
-        }
-        if let contact = event.replyTo?.contact, pubkey == contact.pubkey {
-            PubkeyUsernameCache.shared.setObject(for: pubkey, value: contact.anyName)
-            return contact.anyName
-        }
+
+    // Keep negative hits cheap. A loaded profile replaces the placeholder.
+    if let fallback = cached ?? live ?? following {
+        return fallback
     }
-    if !Thread.isMainThread {
-        if let contact = EventRelationsQueue.shared.getAwaitingBgContacts().first(where: { $0.pubkey == pubkey }) {
-            PubkeyUsernameCache.shared.setObject(for: pubkey, value: contact.anyName)
-            return contact.anyName
-        }
-    }
-    
+
+    // Event.contact and replyTo.contact also call fetchByPubkey. Look up only
+    // the requested key, once, on a cache miss.
     if let event {
         if let context = event.managedObjectContext {
 #if DEBUG
@@ -144,4 +138,8 @@ func contactUsername(fromPubkey pubkey: String, event: Event? = nil) -> String {
     // Save the cache miss so we don't try again for no reason
     PubkeyUsernameCache.shared.setObject(for: pubkey, value: "...")
     return "..."
+}
+
+func isResolvedUsername(_ name: String, for pubkey: String) -> Bool {
+    !name.isEmpty && name != "..." && name != pubkey.suffix(11)
 }

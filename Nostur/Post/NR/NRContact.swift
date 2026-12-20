@@ -207,6 +207,10 @@ class NRContact: ObservableObject, Identifiable, Hashable, IdentifiableDestinati
     
     private func configureFromBgContact(_ bgContact: Contact, animate: Bool = false) {
         let profileInfo = profileInfo(bgContact)
+        // Reply labels can be built before the main actor publishes anyName.
+        if let name = profileInfo.anyName, isResolvedUsername(name, for: pubkey) {
+            PubkeyUsernameCache.shared.setObject(for: pubkey, value: name)
+        }
         Task { @MainActor in
             self.configureFromProfileInfo(profileInfo, animate: animate)
         }

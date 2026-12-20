@@ -532,13 +532,6 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
             self.noteRowAttributes = NoteRowAttributes()
         }
         
-        if let replyingToMarkdown = NRReplyingToBuilder.shared.replyingToUsernamesMarkDownString(event) {
-            self.replyingToAttributes = ReplyingToAttributes(replyingToUsernamesMarkDown: try? AttributedString(markdown: replyingToMarkdown))
-        }
-        else {
-            self.replyingToAttributes = ReplyingToAttributes()
-        }
-        
         self.fastTags = event.fastTags
         self.plainText = NRTextParser.shared.copyPasteText(fastTags: fastTags, event: event, text: event.content ?? "").text // TODO: prepend "comment" if highlight
         self.withParents = withParents
@@ -581,6 +574,14 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
         
         let referencedContacts: [NRContact] = cachedContacts + contactsFromDb
         
+        // Reuse names populated by the batched p-tag lookup above.
+        if let replyingToMarkdown = NRReplyingToBuilder.shared.replyingToUsernamesMarkDownString(event) {
+            self.replyingToAttributes = ReplyingToAttributes(replyingToUsernamesMarkDown: try? AttributedString(markdown: replyingToMarkdown))
+        }
+        else {
+            self.replyingToAttributes = ReplyingToAttributes()
+        }
+
         let parentPosts = withParents ? event.parentEvents.map { NRPost(event: $0, isPreview: isPreview, rNRContacts: referencedContacts) } : []
         self.postOrThreadAttributes = PostOrThreadAttributes(parentPosts: parentPosts)
         self._parentPosts = parentPosts

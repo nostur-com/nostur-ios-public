@@ -1,3 +1,4 @@
+import Foundation
 import CoreData
 import Testing
 @testable import Nostur
@@ -60,5 +61,48 @@ struct NestedReplyParentResolutionTests {
         )
 
         #expect(missing == nil)
+    }
+}
+
+
+extension NestedReplyParentResolutionTests {
+    @Test func replyUsesLoadedNameBeforeMainActorPublishesIt() async {
+        let context = bg()
+        await context.perform {
+            let key = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() + String(repeating: "a", count: 32)
+            let contact = Contact(context: context)
+            contact.pubkey = key
+            contact.display_name = "YODL"
+            let reply = Event(context: context)
+            reply.kind = 1
+            reply.replyToId = String(repeating: "b", count: 64)
+            reply.tagsSerialized = "[[\"p\",\"\(key)\"]]"
+            defer {
+                context.delete(reply)
+                context.delete(contact)
+                NRContactCache.shared.removeValue(forKey: key)
+                PubkeyUsernameCache.shared.removeValue(forKey: key)
+            }
+            PubkeyUsernameCache.shared.setObject(for: key, value: String(key.suffix(11)))
+            _ = NRContact.instance(of: key, contact: contact)
+            #expect(PubkeyUsernameCache.shared.retrieveObject(at: key) == "YODL")
+            let label = NRReplyingToBuilder.shared.replyingToUsernamesMarkDownString(reply)
+            #expect(label?.contains("[@YODL](nostur:p:\(key))") == true)
+        }
+    }
+
+    @Test @MainActor func liveNameRepairsCachedPlaceholders() {
+        let key = String(repeating: "c", count: 64)
+        let contact = NRContact.instance(of: key)
+        defer {
+            NRContactCache.shared.removeValue(forKey: key)
+            PubkeyUsernameCache.shared.removeValue(forKey: key)
+        }
+        contact.anyName = "YODL"
+        for placeholder in ["...", String(key.suffix(11))] {
+            PubkeyUsernameCache.shared.setObject(for: key, value: placeholder)
+            #expect(contactUsername(fromPubkey: key) == "YODL")
+            #expect(PubkeyUsernameCache.shared.retrieveObject(at: key) == "YODL")
+        }
     }
 }
