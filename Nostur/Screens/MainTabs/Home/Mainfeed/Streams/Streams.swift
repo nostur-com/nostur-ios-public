@@ -12,6 +12,7 @@ struct Streams: View {
     @Environment(\.theme) private var theme
     @ObservedObject var settings: SettingsStore = .shared
     @EnvironmentObject var streamsVM: StreamsViewModel
+    @ObservedObject private var hiveTalk = HiveTalkDiscovery.shared
     @StateObject private var speedTest = NXSpeedTest()
     @State private var showSettings = false
     
@@ -33,13 +34,21 @@ struct Streams: View {
         let _ = nxLogChanges(of: Self.self)
 #endif
         Container {
-            switch streamsVM.state {
+            switch hiveTalk.activities.isEmpty ? streamsVM.state : .ready {
             case .initializing, .loading:
                 CenteredProgressView()
             case .ready:
                 List {
+                    ForEach(hiveTalk.activities) { room in
+                        HiveTalkActivityButton(activity: room, compact: false)
+                            .modifier(RestoreLiveCapsule(id: room.capsuleID))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(theme.background)
+                            .listRowInsets(EdgeInsets())
+                    }
                     ForEach(streamsVM.streams) { nrLiveEvent in
                         LiveStreamRow(liveEvent: nrLiveEvent)
+                            .modifier(RestoreLiveCapsule(id: nrLiveEvent.capsuleID))
                             .listRowSeparator(.hidden)
                             .listRowBackground(theme.background)
                             .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -48,7 +57,9 @@ struct Streams: View {
                 .environment(\.defaultMinListRowHeight, 0)
                 .listStyle(.plain)
                 .refreshable {
+                    async let rooms: Void = hiveTalk.refresh(force: true)
                     await streamsVM.refresh()
+                    await rooms
                 }
                 .introspect(.list, on: .iOS(.v15)) { view in
                     DispatchQueue.main.async {
@@ -80,6 +91,7 @@ struct Streams: View {
                 .centered()
             }
         }
+        .modifier(HiveTalkUpdates())
         .background(theme.listBackground)
         .overlay(alignment: .top) {
             LoadingBar(loadingBarViewState: $speedTest.loadingBarViewState)
@@ -139,6 +151,28 @@ extension Streams {
                rows > index
             {
                 tableView.scrollToRow(at: .init(row: index, section: 0), at: .top, animated: true)
+            }
+        }
+    }
+}
+
+private struct RestoreLiveCapsule: ViewModifier {
+    let id: String
+    @ObservedObject private var hidden = HiddenLiveCapsules.shared
+    @AppStorage("activeAccountPublicKey") private var account = ""
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+            if hidden.contains(id, account: account) {
+                Button {
+                    hidden.restore(id, account: account)
+                } label: {
+                    Label("Show in feed again", systemImage: "eye")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.borderless)
+                .padding([.horizontal, .bottom], 12)
             }
         }
     }

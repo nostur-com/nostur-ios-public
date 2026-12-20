@@ -72,7 +72,7 @@ class StreamsViewModel: ObservableObject {
                 
                 nxReq(Filters(
                     authors: follows,
-                    kinds: Set([30311]),
+                    kinds: HiveTalkAccess.current.liveKinds,
                     limit: 500
                 ), subscriptionId: taskId)
             },

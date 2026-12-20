@@ -9,27 +9,13 @@ import SwiftUI
 
 struct LiveEventCapsule: View {
     @Environment(\.containerID) private var containerID
-    @Environment(\.theme) private var theme
-    @Environment(\.colorScheme) var colorScheme
     @ObservedObject public var liveEvent: NRLiveEvent
     public var onRemove: (String) -> ()
     
-    @GestureState private var legacyDragOffset: CGFloat = 0
-    @State private var translation: CGSize = .zero
-
     private var canDismiss: Bool {
         liveEvent.pubkey != AccountsState.shared.activeAccountPublicKey || liveEvent.status == "ended"
     }
 
-    private func upwardDistance(_ translation: CGSize) -> CGFloat {
-        let upward = -translation.height
-        return upward > abs(translation.width) ? upward : 0
-    }
-
-    private func capsuleOffset(_ translation: CGSize) -> CGFloat {
-        canDismiss ? -min(upwardDistance(translation), 44) : 0
-    }
-    
     private var icon: String {
         switch liveEvent.status {
         case "planned":
@@ -65,60 +51,128 @@ struct LiveEventCapsule: View {
             Image(systemName: icon)
                 .symbolEffectPulse()
         }
-        .padding(.leading, 2)
-        .padding(.trailing, 8)
-        .foregroundColor(Color.white)
-        .contentShape(Rectangle())
-        .modifier {
-            if #available(iOS 26.0, *) {
-                $0
-                    .glassEffect(colorScheme == .dark
-                               ? .clear.tint(theme.accent.opacity(0.35)).interactive()
-                               : .clear.tint(theme.accent.mix(with: .black, by: 0.1).opacity(0.6)).interactive() // .accent colors on .clear look too bright on light mode for liquid glass tint, so mix with black to make darker
-                    )
-                    .offset(y: capsuleOffset(translation))
-                    .gesture(
-                        SimultaneousGesture(
-                            onChangedWithTranslation: { value in
-                                translation = value.translation
-                            },
-                            onEnded: {
-                                let movement = translation
-                                resetTranslation()
-                                if canDismiss && upwardDistance(movement) > 22 {
-                                    onRemove(liveEvent.id)
-                                }
-                                else if abs(movement.width) < 6 && abs(movement.height) < 6 {
-                                    tap()
-                                }
-                            },
-                            onCancelled: resetTranslation
+        .modifier(LiveCapsuleStyle())
+        .modifier(LiveCapsuleGesture(canDismiss: canDismiss, onRemove: { onRemove(liveEvent.capsuleID) }, tap: tap))
+        .modifier(LiveCapsuleActions(tap: tap, hide: canDismiss ? { onRemove(liveEvent.capsuleID) } : nil))
+    }
+
+    private func tap() {
+        liveEvent.open(context: containerID)
+    }
+}
+
+
+struct LiveCapsuleActions: ViewModifier {
+    let tap: () -> Void
+    let hide: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { tap() }
+            .modifier { view in
+                if let hide {
+                    view
+                        .accessibilityAction(named: Text("Hide from feed"), hide)
+                        .contextMenu {
+                            Button(action: hide) {
+                                Label("Hide from feed", systemImage: "eye.slash")
+                            }
+                        }
+                } else {
+                    view
+                }
+            }
+    }
+}
+
+struct LiveCapsuleStyle: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, 2)
+            .padding(.trailing, 8)
+            .foregroundColor(Color.white)
+            .contentShape(Rectangle())
+            .modifier {
+                if #available(iOS 26.0, *) {
+                    $0
+                        .glassEffect(colorScheme == .dark
+                                   ? .clear.tint(theme.accent.opacity(0.35)).interactive()
+                                   : .clear.tint(theme.accent.mix(with: .black, by: 0.1).opacity(0.6)).interactive() // .accent colors on .clear look too bright on light mode for liquid glass tint, so mix with black to make darker
                         )
-                    )
+                }
+                else {
+                    $0
+                        .background(theme.accent)
+                        .frame(height: 34.0)
+                        .clipShape(.rect(cornerRadius: 30))
+                        .frame(height: 44.0)
+                }
             }
-            else {
-                $0
-                    .background(theme.accent)
-                    .frame(height: 34.0)
-                    .clipShape(.rect(cornerRadius: 30))
-                    .frame(height: 44.0)
-                    .offset(y: legacyDragOffset)
-                    .simultaneousGesture(
-                        TapGesture()
-                            .onEnded { tap() }
-                            // The capsule moves during the drag. Measure in a coordinate space that stays put.
-                            .simultaneously(with: DragGesture(coordinateSpace: .global)
-                                .updating($legacyDragOffset) { value, offset, _ in
-                                    offset = capsuleOffset(value.translation)
-                                }
-                                .onEnded { value in
-                                    if canDismiss && upwardDistance(value.translation) > 50 {
-                                       onRemove(liveEvent.id)
-                                    }
-                                }
-                            )
+    }
+}
+
+struct LiveCapsuleGesture: ViewModifier {
+    let canDismiss: Bool
+    let onRemove: () -> Void
+    let tap: () -> Void
+
+    @GestureState private var legacyDragOffset: CGFloat = 0
+    @State private var translation: CGSize = .zero
+
+    private func upwardDistance(_ translation: CGSize) -> CGFloat {
+        let upward = -translation.height
+        return upward > abs(translation.width) ? upward : 0
+    }
+
+    private func capsuleOffset(_ translation: CGSize) -> CGFloat {
+        canDismiss ? -min(upwardDistance(translation), 44) : 0
+    }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .offset(y: capsuleOffset(translation))
+                .gesture(
+                    SimultaneousGesture(
+                        onChangedWithTranslation: { value in
+                            translation = value.translation
+                        },
+                        onEnded: {
+                            let movement = translation
+                            resetTranslation()
+                            if canDismiss && upwardDistance(movement) > 22 {
+                                onRemove()
+                            }
+                            else if abs(movement.width) < 6 && abs(movement.height) < 6 {
+                                tap()
+                            }
+                        },
+                        onCancelled: resetTranslation
                     )
-            }
+                )
+        }
+        else {
+            content
+                .offset(y: legacyDragOffset)
+                .simultaneousGesture(
+                    TapGesture()
+                        .onEnded { tap() }
+                        // The capsule moves during the drag. Measure in a coordinate space that stays put.
+                        .simultaneously(with: DragGesture(coordinateSpace: .global)
+                            .updating($legacyDragOffset) { value, offset, _ in
+                                offset = capsuleOffset(value.translation)
+                            }
+                            .onEnded { value in
+                                if canDismiss && upwardDistance(value.translation) > 50 {
+                                    onRemove()
+                                }
+                            }
+                        )
+                )
         }
     }
 
@@ -127,12 +181,7 @@ struct LiveEventCapsule: View {
             translation = .zero
         }
     }
-    
-    private func tap() {
-        liveEvent.open(context: containerID)
-    }
 }
-
 
 #Preview {
     PreviewContainer({ pe in

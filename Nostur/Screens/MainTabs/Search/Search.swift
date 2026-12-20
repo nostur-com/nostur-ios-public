@@ -76,11 +76,21 @@ struct Search: View {
                 }
                 GeometryReader { viewport in
                     ScrollView {
+                        let room = HiveTalkAccess.current.room(rawSearchText)
+                        if let meeting = room {
+                            Button {
+                                AppSheetsModel.shared.hiveTalk = HiveTalkSheet(room: meeting)
+                            } label: {
+                                Label("HiveTalk: \(meeting.id)", systemImage: "headphones")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .padding()
+                        }
                         if isSearchingHashtag {
                             FollowHashtagTile(hashtag:String(searchText.trimmingCharacters(in: .whitespacesAndNewlines).dropFirst(1)), account:la.account)
                                 .padding([.top, .horizontal], 10)
                         }
-                        if (contacts.isEmpty && nrPosts.isEmpty && searchPostResults.isEmpty && searching) {
+                        if room == nil && contacts.isEmpty && nrPosts.isEmpty && searchPostResults.isEmpty && searching {
                             CenteredProgressView()
                         }
                         else if contacts.isEmpty,
@@ -255,7 +265,8 @@ struct Search: View {
 
                 navPath.removeLast(navPath.count)
                 let searchType = typeOfSearch(searchInput)
-                if case .other(let term) = searchType, !term.isEmpty {
+                let meeting = HiveTalkAccess.current.room(searchInput)
+                if case .other(let term) = searchType, !term.isEmpty, meeting == nil {
                     nrPosts = []
                 }
                 else {
@@ -270,6 +281,7 @@ struct Search: View {
                     materializingSearchPostIDs = []
                 }
 
+                guard meeting == nil else { return }
                 switch searchType {
                 case .nprofile1(let term):
                     nprofileSearch(term, searchID: newSearchID)

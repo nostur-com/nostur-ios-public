@@ -10,6 +10,30 @@ import NavigationBackport
 
 let NOSTUR_SIDEBAR_WIDTH = 310.0
 
+@MainActor
+final class SidebarEarlyAccess: ObservableObject {
+    static let yearReview = SidebarEarlyAccess(key: YearReviewFeature.earlyAccessKey)
+    static let hiveTalk = SidebarEarlyAccess(key: HiveTalkAccess.key)
+    private let key: String
+    @Published private(set) var isUnlocked: Bool
+    private var taps = 0
+    private let defaults: UserDefaults
+
+    init(key: String, defaults: UserDefaults = .standard) {
+        self.key = key
+        self.defaults = defaults
+        isUnlocked = defaults.bool(forKey: key)
+    }
+
+    func tapVersion() {
+        guard !isUnlocked else { return }
+        taps += 1
+        guard taps == 9 else { return }
+        defaults.set(true, forKey: key)
+        isUnlocked = true
+    }
+}
+
 struct SideBar: View {
     @Environment(\.nativeNavigationEnabled) private var nativeNavigationEnabled
     @Environment(\.theme) private var theme
@@ -25,7 +49,7 @@ struct SideBar: View {
     @State private var npub = ""
     @State private var showProfileShare = false
     @ObservedObject private var browserSession = NostrBrowserSession.shared
-    @ObservedObject private var yearReviewEarlyAccess = YearReviewEarlyAccess.shared
+    @ObservedObject private var yearReviewEarlyAccess = SidebarEarlyAccess.yearReview
     
     static let ICON_WIDTH = 30.0
     static let MENU_TEXT_WIDTH = NOSTUR_SIDEBAR_WIDTH - 70.0
@@ -365,6 +389,7 @@ struct SideBar: View {
                         FeedDebugControls.shared.isVisible.toggle()
 #else
                         yearReviewEarlyAccess.tapVersion()
+                        SidebarEarlyAccess.hiveTalk.tapVersion()
 #endif
                     }
 #if DEBUG

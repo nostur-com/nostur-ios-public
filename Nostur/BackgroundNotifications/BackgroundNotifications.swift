@@ -66,6 +66,15 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         
         if let tapDestination = userInfo["tapDestination"] as? String {
             switch tapDestination {
+            case "HiveTalk":
+                if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+                   let link = userInfo["room"] as? String, let room = HiveTalkAccess.current.room(link) {
+                    Task { @MainActor in
+                        let sheets = AppSheetsModel.shared
+                        guard sheets.hiveTalk == nil else { return }
+                        sheets.hiveTalk = HiveTalkSheet(room: room)
+                    }
+                }
             case "Mentions":
                 setSelectedTab("Notifications")
                 setSelectedNotificationsTab("Mentions")

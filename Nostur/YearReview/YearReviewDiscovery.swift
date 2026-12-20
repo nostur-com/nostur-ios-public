@@ -26,27 +26,6 @@ enum YearReviewFeature {
     }
 }
 
-@MainActor
-final class YearReviewEarlyAccess: ObservableObject {
-    static let shared = YearReviewEarlyAccess()
-    @Published private(set) var isUnlocked: Bool
-    private var taps = 0
-    private let defaults: UserDefaults
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        isUnlocked = defaults.bool(forKey: YearReviewFeature.earlyAccessKey)
-    }
-
-    func tapVersion() {
-        guard !isUnlocked else { return }
-        taps += 1
-        guard taps == 9 else { return }
-        defaults.set(true, forKey: YearReviewFeature.earlyAccessKey)
-        isUnlocked = true
-    }
-}
-
 enum YearReviewDiscovery {
     static func seasonalYear(now: Date = .now, timeZone: TimeZone = .current) -> Int? {
         var calendar = Calendar(identifier: .gregorian)

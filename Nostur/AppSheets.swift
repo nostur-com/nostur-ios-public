@@ -22,6 +22,7 @@ class AppSheetsModel: ObservableObject {
 #else
     static let shared = main
 #endif
+    @Published var hiveTalk: HiveTalkSheet?
     @MainActor lazy var browser = NostrBrowserSession()
     
     @Published var readOnlySheetVisible: Bool = false

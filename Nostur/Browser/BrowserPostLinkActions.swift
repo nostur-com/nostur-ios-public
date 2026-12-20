@@ -67,16 +67,24 @@ struct BrowserPostLinkMenu: ViewModifier {
                     .onEnded { result in
                         switch result {
                         case .first(true): showActions = true
-                        case .second: UIApplication.shared.open(url)
+                        case .second: openLink()
                         default: break
                         }
                     }
             )
             .accessibilityAddTraits(.isLink)
-            .accessibilityAction { UIApplication.shared.open(url) }
+            .accessibilityAction { openLink() }
             .confirmationDialog("Open Link", isPresented: $showActions, titleVisibility: .visible) {
                 actions
             }
+    }
+
+    private func openLink() {
+        if let meeting = HiveTalkAccess.current.room(url.absoluteString) {
+            AppSheetsModel.shared.hiveTalk = HiveTalkSheet(room: meeting)
+        } else {
+            UIApplication.shared.open(url)
+        }
     }
 
     private var menu: some View {
@@ -121,6 +129,12 @@ final class BrowserPostLinkActions: NSObject, UITextViewDelegate {
     static let shared = BrowserPostLinkActions()
 
     @available(iOS 17.0, *)
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+        guard case let .link(url) = textItem.content, let meeting = HiveTalkAccess.current.room(url.absoluteString) else { return defaultAction }
+        return UIAction(title: "HiveTalk") { _ in AppSheetsModel.shared.hiveTalk = HiveTalkSheet(room: meeting) }
+    }
+
+    @available(iOS 17.0, *)
     func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
         guard case let .link(url) = textItem.content, BrowserSigningPolicy.origin(url) != nil else { return nil }
         let postSource = (textView as? NIP30InlineEmojiTextView)?.browserPostSource
@@ -131,6 +145,10 @@ final class BrowserPostLinkActions: NSObject, UITextViewDelegate {
     }
 
     func textView(_ textView: UITextView, shouldInteractWith url: URL, in characterRange: NSRange, interaction: UITextItemInteraction) -> Bool {
+        if interaction == .invokeDefaultAction, let meeting = HiveTalkAccess.current.room(url.absoluteString) {
+            AppSheetsModel.shared.hiveTalk = HiveTalkSheet(room: meeting)
+            return false
+        }
         guard #unavailable(iOS 17.0), interaction == .presentActions,
               BrowserSigningPolicy.origin(url) != nil,
               var presenter = textView.window?.rootViewController else { return true }
@@ -153,6 +171,7 @@ final class BrowserPostLinkActions: NSObject, UITextViewDelegate {
 /// Feed text keeps its fast SwiftUI renderer. When a post has several links,
 /// show the destination for each choice rather than guessing which was held.
 struct BrowserPostTextLinkMenu: ViewModifier {
+    @Environment(\.openURL) private var openURL
     let text: AttributedString
     var postSource: BrowserPostSource? = nil
 
@@ -170,7 +189,14 @@ struct BrowserPostTextLinkMenu: ViewModifier {
         if links.isEmpty {
             content
         } else {
-            content.contextMenu {
+            content.environment(\.openURL, OpenURLAction { url in
+                guard let meeting = HiveTalkAccess.current.room(url.absoluteString) else {
+                    openURL(url)
+                    return .handled
+                }
+                AppSheetsModel.shared.hiveTalk = HiveTalkSheet(room: meeting)
+                return .handled
+            }).contextMenu {
                 ForEach(links, id: \.absoluteString) { url in
                     Button {
                         NostrBrowserSession.shared.open(url, from: postSource)

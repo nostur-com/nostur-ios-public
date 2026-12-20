@@ -8,7 +8,48 @@
 import SwiftUI
 import NavigationBackport
 
+extension NRLiveEvent {
+    var capsuleID: String {
+        guard let start = nEvent.tagNamed("starts").flatMap(Int.init), start > 0 else { return id }
+        return "\(id):\(start)"
+    }
+}
+
+@MainActor
+final class HiddenLiveCapsules: ObservableObject {
+    static let shared = HiddenLiveCapsules()
+    private let defaults: UserDefaults
+    private let key = "hiddenLiveCapsules"
+    @Published private var hidden: Set<String>
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        hidden = Set(defaults.stringArray(forKey: key) ?? [])
+    }
+
+    func contains(_ id: String, account: String) -> Bool {
+        hidden.contains("\(account):\(id)")
+    }
+
+    func hide(_ id: String, account: String) {
+        let value = "\(account):\(id)"
+        guard !account.isEmpty, !hidden.contains(value) else { return }
+        let recent = Array((defaults.stringArray(forKey: key) ?? []).suffix(499)) + [value]
+        defaults.set(recent, forKey: key)
+        hidden = Set(recent)
+    }
+
+    func restore(_ id: String, account: String) {
+        let value = "\(account):\(id)"
+        hidden.remove(value)
+        defaults.set((defaults.stringArray(forKey: key) ?? []).filter { $0 != value }, forKey: key)
+    }
+}
+
 struct LiveEventsBanner: View {
+    @ObservedObject private var hidden = HiddenLiveCapsules.shared
+    @AppStorage("activeAccountPublicKey") private var account = ""
+    @State private var undoID: String?
     @AppStorage("enable_live_events") private var enableLiveEvents: Bool = true
     @EnvironmentObject private var la: LoggedInAccount
     @EnvironmentObject private var npn: NewPostNotifier
@@ -17,14 +58,22 @@ struct LiveEventsBanner: View {
     @ObservedObject private var apm: AnyPlayerModel = .shared
     @ObservedObject private var liveEventsModel: LiveEventsModel = .shared
     @ObservedObject private var liveKitVoiceSession: LiveKitVoiceSession = .shared
+    @ObservedObject private var hiveTalk = HiveTalkDiscovery.shared
     @State private var didLoad = false
     @State private var showCreateNestsSheetWithAccount: CloudAccount? = nil
     
     var body: some View {
         if enableLiveEvents && apm.viewMode != .audioOnlyBar  {
+            let rooms = hiveTalk.activities.filter { !hidden.contains($0.capsuleID, account: account) }
+            let events = liveEventsModel.nrLiveEvents.filter { !hidden.contains($0.capsuleID, account: account) }
+            let isEmpty = events.isEmpty && rooms.isEmpty && undoID == nil
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    ForEach(liveEventsModel.nrLiveEvents) { nrLiveEvent in
+                    ForEach(rooms) { room in
+                        HiveTalkActivityButton(activity: room, compact: true, onHide: { remove(room.capsuleID) })
+                            .frame(maxWidth: DIMENSIONS.availableNoteRowImageWidth(availableWidth))
+                    }
+                    ForEach(events) { nrLiveEvent in
                         LiveEventCapsule(liveEvent: nrLiveEvent, onRemove: remove)
                             .frame(maxWidth: DIMENSIONS.availableNoteRowImageWidth(availableWidth))
                             .fixedSize(horizontal: true, vertical: false)
@@ -32,11 +81,34 @@ struct LiveEventsBanner: View {
                 }
             }
             .scrollTargetBehaviorViewAligned()
+            .safeAreaInset(edge: .leading, spacing: 8) {
+                if let undoID {
+                    Button {
+                        hidden.restore(undoID, account: account)
+                        self.undoID = nil
+                    } label: {
+                        Label("Undo", systemImage: "arrow.uturn.backward")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .accessibilityLabel("Undo hide")
+                    .task(id: undoID) {
+                        do { try await Task.sleep(nanoseconds: 5_000_000_000) }
+                        catch { return }
+                        self.undoID = nil
+                    }
+                }
+            }
+            .onChange(of: account) { _ in undoID = nil }
+            .animation(.easeInOut(duration: 0.2), value: undoID)
             .safeAreaPadding()
-            .frame(height: liveEventsModel.nrLiveEvents.isEmpty ? 0 : 50)
+            .modifier(HiveTalkUpdates())
+            .frame(height: isEmpty ? 0 : 50)
             .clipped()
-            .allowsHitTesting(!liveEventsModel.nrLiveEvents.isEmpty)
-            .animation(.easeInOut(duration: 0.25), value: liveEventsModel.nrLiveEvents)
+            .allowsHitTesting(!isEmpty)
+            .animation(.easeInOut(duration: 0.25), value: rooms)
+            .animation(.easeInOut(duration: 0.25), value: events.map(\.id))
             .animation(.easeIn, value: enableLiveEvents)
             .onAppear {
                 guard !didLoad else { return }
@@ -97,10 +169,13 @@ struct LiveEventsBanner: View {
         }
     }
     
-    private func remove(_ aTag: String) {
+    private func remove(_ id: String) {
+        let owner = account
         // Let the recognizer finish before removing its view from the scroll hierarchy.
         DispatchQueue.main.async {
-            liveEventsModel.dismiss(aTag)
+            guard owner == account else { return }
+            hidden.hide(id, account: owner)
+            undoID = id
         }
     }
 }

@@ -1824,7 +1824,7 @@ final class YearReviewTests: XCTestCase {
         let suite = "YearReviewEarlyAccessTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        let state = YearReviewEarlyAccess(defaults: defaults)
+        let state = SidebarEarlyAccess(key: YearReviewFeature.earlyAccessKey, defaults: defaults)
         let beforeRelease = Date(timeIntervalSince1970: 1_790_000_000)
         for _ in 0..<8 { state.tapVersion() }
         XCTAssertFalse(state.isUnlocked)
@@ -1832,7 +1832,7 @@ final class YearReviewTests: XCTestCase {
         state.tapVersion()
         XCTAssertTrue(state.isUnlocked)
         XCTAssertTrue(YearReviewFeature.isAvailableInRelease(now: beforeRelease, defaults: defaults))
-        XCTAssertTrue(YearReviewEarlyAccess(defaults: defaults).isUnlocked)
+        XCTAssertTrue(SidebarEarlyAccess(key: YearReviewFeature.earlyAccessKey, defaults: defaults).isUnlocked)
         state.tapVersion()
         XCTAssertTrue(state.isUnlocked)
     }

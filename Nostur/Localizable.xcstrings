@@ -593,6 +593,9 @@
         }
       }
     },
+    "(You)" : {
+
+    },
     "[__Source code__](https://github.com/nostur-com/nostur-ios-public)" : {
       "localizations" : {
         "es" : {
@@ -8422,6 +8425,9 @@
         }
       }
     },
+    "Allow notifications for Nostur in Settings to set a reminder." : {
+
+    },
     "Allow once" : {
       "localizations" : {
         "es" : {
@@ -9405,6 +9411,9 @@
           }
         }
       }
+    },
+    "Audio only. Your microphone starts muted." : {
+
     },
     "auth required" : {
       "comment" : "Small label to indicate auth is required",
@@ -23978,6 +23987,9 @@
         }
       }
     },
+    "Guest name" : {
+
+    },
     "h" : {
       "comment" : "short for hours (ago), appended to number. Example: 7h",
       "localizations" : {
@@ -24309,6 +24321,9 @@
           }
         }
       }
+    },
+    "Hide from feed" : {
+
     },
     "Hide highlights or people you’d rather leave out. Preview your image, then choose Prepare post to make an editable draft." : {
       "extractionState" : "stale",
@@ -24671,6 +24686,27 @@
           }
         }
       }
+    },
+    "HiveTalk" : {
+
+    },
+    "HiveTalk could not issue a room token. Try again later." : {
+
+    },
+    "HiveTalk denied access. The room may be locked or require an invitation." : {
+
+    },
+    "HiveTalk requires a permanent room for native apps. Temporary rooms can’t be joined in Nostur." : {
+
+    },
+    "HiveTalk starts in 5 minutes" : {
+
+    },
+    "HiveTalk starts now" : {
+
+    },
+    "HiveTalk: %@" : {
+
     },
     "Home" : {
       "localizations" : {
@@ -26170,6 +26206,15 @@
         }
       }
     },
+    "Join as guest" : {
+
+    },
+    "Join HiveTalk" : {
+
+    },
+    "Join options" : {
+
+    },
     "joined" : {
       "localizations" : {
         "es" : {
@@ -27025,6 +27070,12 @@
         }
       }
     },
+    "Leave room" : {
+
+    },
+    "Leave your current audio room first." : {
+
+    },
     "Less" : {
       "localizations" : {
         "es" : {
@@ -27500,6 +27551,9 @@
         }
       }
     },
+    "Listen only" : {
+
+    },
     "Lists" : {
       "comment" : "Tab title",
       "localizations" : {
@@ -27613,6 +27667,9 @@
           }
         }
       }
+    },
+    "Live" : {
+
     },
     "Live conversations with the Nostr community." : {
       "localizations" : {
@@ -40787,6 +40844,9 @@
         }
       }
     },
+    "Reconnecting…" : {
+
+    },
     "Record a video" : {
       "localizations" : {
         "es" : {
@@ -40853,6 +40913,9 @@
           }
         }
       }
+    },
+    "Recording" : {
+
     },
     "Recordings" : {
       "localizations" : {
@@ -45367,6 +45430,9 @@
         }
       }
     },
+    "Scheduled" : {
+
+    },
     "screenshot" : {
       "comment" : "Post context menu button",
       "extractionState" : "stale",
@@ -47801,6 +47867,9 @@
         }
       }
     },
+    "Show in feed again" : {
+
+    },
     "Show Live banner" : {
       "comment" : "Setting on settings screen",
       "localizations" : {
@@ -48935,6 +49004,9 @@
           }
         }
       }
+    },
+    "Some audio could not be connected. Leave and rejoin to retry." : {
+
     },
     "Some embedded posts were unavailable." : {
 
@@ -51539,6 +51611,9 @@
         }
       }
     },
+    "The room owner needs an active HiveTalk subscription for native access. Guests don’t need a subscription." : {
+
+    },
     "The selected account could not be found. It may have been removed." : {
       "localizations" : {
         "es" : {
@@ -52395,6 +52470,9 @@
           }
         }
       }
+    },
+    "This HiveTalk room was not found or has expired." : {
+
     },
     "This identifier is already used by “%@”. Creating will update that badge." : {
       "localizations" : {
@@ -54593,6 +54671,9 @@
         }
       }
     },
+    "Undo hide" : {
+
+    },
     "Unfollow" : {
       "localizations" : {
         "es" : {
@@ -54997,6 +55078,9 @@
           }
         }
       }
+    },
+    "Update reminder" : {
+
     },
     "Updates refer to people added or removed from this list, not posts or content." : {
       "localizations" : {

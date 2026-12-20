@@ -135,6 +135,8 @@ public enum NEventKind: Codable, Equatable, Hashable, Sendable {
     case profileBadges
     case badgeSet
     case article
+    case interactiveRoom
+    case roomMeeting
     case video
     case shortVideos // (Vines)
     case community
@@ -183,6 +185,8 @@ public enum NEventKind: Codable, Equatable, Hashable, Sendable {
         case 10008: self = .profileBadges
         case 30008: self = .badgeSet
         case 30023: self = .article
+        case 30312: self = .interactiveRoom
+        case 30313: self = .roomMeeting
         case 34235: self = .video
         case 34236: self = .shortVideos
         case 34550: self = .community
@@ -241,6 +245,8 @@ public enum NEventKind: Codable, Equatable, Hashable, Sendable {
         case .profileBadges:            return 10008
         case .badgeSet:                 return 30008
         case .article:                  return 30023
+        case .interactiveRoom:          return 30312
+        case .roomMeeting:              return 30313
         case .video:                    return 34235
         case .shortVideos:              return 34236
         case .community:                return 34550

@@ -45,6 +45,9 @@ struct AppView: View {
                 Onboarding()
             case .loggedIn(let loggedInAccount):
                 NosturMainView(windowColumn: windowColumn)
+                    .sheet(item: $sheets.hiveTalk) { meeting in
+                        HiveTalkRoom(meeting: meeting.room, activity: meeting.activity, account: loggedInAccount.account)
+                    }
                     .modifier(NostrBrowserPresentation(session: sheets.browser, account: loggedInAccount))
                     .background {
                         PostPreparationFailureAlert()

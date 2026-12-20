@@ -21,14 +21,6 @@ class LiveEventsModel: ObservableObject {
     private static let EVENTS_LIMIT = 250
     private var subscriptions = Set<AnyCancellable>()
 
-    @MainActor private var dismissedLiveEvents: Set<String> = []
-
-    @MainActor
-    func dismiss(_ aTag: String) {
-        guard dismissedLiveEvents.insert(aTag).inserted else { return }
-        nrLiveEvents.removeAll { $0.id == aTag }
-    }
-    
     @Published var nrLiveEvents: [NRLiveEvent] = [] {
         didSet {
             if oldValue.count != nrLiveEvents.count {
@@ -93,7 +85,7 @@ class LiveEventsModel: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 onComplete?()
                 guard let self else { return }
-                self.nrLiveEvents = nrLiveEvents.filter { !self.dismissedLiveEvents.contains($0.id) }
+                self.nrLiveEvents = nrLiveEvents
             }
         }
     }
@@ -116,7 +108,7 @@ class LiveEventsModel: ObservableObject {
                 
                 nxReq(Filters(
                     authors: follows,
-                    kinds: Set([30311]),
+                    kinds: HiveTalkAccess.current.liveKinds,
                     since: agoTimestamp
                 ), subscriptionId: taskId, isActiveSubscription: true)
             },
@@ -299,8 +291,7 @@ class LiveEventsModel: ObservableObject {
                     guard nrLiveEvent.title != nil || nrLiveEvent.summary != nil else { return }
                     
                     DispatchQueue.main.async {
-                        guard !self.dismissedLiveEvents.contains(aTag),
-                              !self.nrLiveEvents.contains(where: { $0.id == aTag }) else { return }
+                        guard !self.nrLiveEvents.contains(where: { $0.id == aTag }) else { return }
                         self.nrLiveEvents.insert(nrLiveEvent, at: 0)
                     }
                 }
