@@ -140,23 +140,37 @@ struct PostEmbeddedLayout<Content: View>: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 10)
-        .padding(.bottom, 5)
-        .background(
-            theme.listBackground
-                .cornerRadius(8)
-                .onTapGesture(perform: navigateToPost)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(theme.lineColor, lineWidth: 1)
-        )
-        .clipped()
+        .modifier(EmbeddedPostFrame(onTap: navigateToPost))
     }
-    
+
     private func navigateToPost() {
         guard !nxViewingContext.contains(.preview) else { return }
         navigateTo(nrPost, context: containerID)
+    }
+}
+
+
+struct EmbeddedPostFrame: ViewModifier {
+    @Environment(\.theme) private var theme
+    var onTap: (() -> Void)? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 5)
+            .background(
+                theme.listBackground
+                    .cornerRadius(8)
+                    .modifier { background in
+                        if let onTap { background.onTapGesture(perform: onTap) }
+                        else { background }
+                    }
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(theme.lineColor, lineWidth: 1)
+            )
+            .clipped()
     }
 }

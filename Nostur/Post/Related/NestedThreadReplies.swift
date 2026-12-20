@@ -34,6 +34,46 @@ private struct VerticalCollapseModifier: ViewModifier {
     }
 }
 
+struct CollapsedThreadButton<Avatar: View>: View {
+    @Environment(\.theme) private var theme
+    let name: String
+    let count: Int
+    let expand: () -> Void
+    @ViewBuilder let avatar: Avatar
+
+    var body: some View {
+        let pfpSize = NestedThreadMetrics.collapsedPfpSize
+        let pfpColumnWidth = DIMENSIONS.POST_ROW_PFP_DIAMETER
+        let collapsedTopPadding = NestedThreadMetrics.branchY - pfpSize / 2
+        // Center the smaller PFP in the same column used by regular post PFPs,
+        // keeping both the avatar center and the following text aligned.
+        // Entire row (PFP + label) expands; no chevron — parent rail hits used to
+        // steal chevron taps and collapse the parent instead.
+        return Button(action: expand) {
+            HStack(alignment: .center, spacing: 8) {
+                avatar
+                    .frame(width: pfpSize, height: pfpSize)
+                    .frame(width: pfpColumnWidth, alignment: .center)
+                    .allowsHitTesting(false)
+
+                Text(String(localized: "Show thread from \(name) (\(count))", comment: "Expand collapsed reply thread; name and post count"))
+                    .font(.caption.weight(.medium))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .foregroundColor(theme.accent)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, DIMENSIONS.BOX_PADDING)
+            .padding(.trailing, 10)
+            .padding(.top, collapsedTopPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Show collapsed reply thread", comment: "A11y"))
+    }
+}
+
 struct BranchRailShape: Shape {
     var railHeight: CGFloat
     let spineX: CGFloat
@@ -76,7 +116,7 @@ struct NestedThreadReplies: View {
     @Environment(\.theme) private var theme
     @ObservedObject var nrPost: NRPost
     @ObservedObject var outgoing: OutgoingThreadReplies
-    @State private var showNotWoT = false
+    @Binding var showNotWoT: Bool
     
     private var nestedDisplayLists: (primary: [NestedReplyNode], secondary: [NestedReplyNode]) {
         let saved = NestedReplyWoTPartition.displayLists(
@@ -104,31 +144,20 @@ struct NestedThreadReplies: View {
             ForEach(lists.primary.prefix(1), id: \.nrPost.feedRowID) { node in
                 NestedReplyRow(node: node, path: "1", visualInset: 0)
             }
-            if lists.primary.count > 1 {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(lists.primary.dropFirst().enumerated()), id: \.element.nrPost.feedRowID) { index, node in
-                        NestedReplyRow(node: node, path: "\(index + 2)", visualInset: 0)
-                    }
+            // Keep the disclosure in the same lazy layout as the remaining
+            // trees so it follows their measured heights as replies arrive.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(lists.primary.dropFirst().enumerated()), id: \.element.nrPost.feedRowID) { index, node in
+                    NestedReplyRow(node: node, path: "\(index + 2)", visualInset: 0)
                 }
-            }
-
-            if !lists.secondary.isEmpty {
-                Divider().padding(.vertical, 8)
-                if WOT_FILTER_ENABLED() && !showNotWoT {
-                    Button {
-                        showNotWoT = true
-                    } label: {
-                        Text("Show more")
-                            .padding(10)
-                            .contentShape(Rectangle())
-                    }
-                    .padding(.bottom, 10)
-                }
-                if showNotWoT || !WOT_FILTER_ENABLED() {
-                    // Secondary list continues numbering after primary roots.
-                    let pathOffset = lists.primary.count
-                    ForEach(Array(lists.secondary.enumerated()), id: \.element.id) { index, node in
-                        NestedReplyRow(node: node, path: "\(pathOffset + index + 1)", visualInset: 0)
+                if !lists.secondary.isEmpty {
+                    Divider().padding(.vertical, 8)
+                    if !showNotWoT {
+                        ShowMoreRepliesButton(expanded: $showNotWoT)
+                    } else {
+                        ForEach(Array(lists.secondary.enumerated()), id: \.element.id) { index, node in
+                            NestedReplyRow(node: node, path: "\(lists.primary.count + index + 1)", visualInset: 0)
+                        }
                     }
                 }
             }
@@ -458,52 +487,26 @@ struct NestedReplyRow: View {
     }
     
     private var showThreadRepliesButton: some View {
-        let count = threadPostCount
-        let name = node.nrPost.anyName
         let pfpSize = NestedThreadMetrics.collapsedPfpSize
-        let pfpColumnWidth = DIMENSIONS.POST_ROW_PFP_DIAMETER
-        let collapsedTopPadding = NestedThreadMetrics.branchY - pfpSize / 2
-        // Center the smaller PFP in the same column used by regular post PFPs,
-        // keeping both the avatar center and the following text aligned.
-        // Entire row (PFP + label) expands; no chevron — parent rail hits used to
-        // steal chevron taps and collapse the parent instead.
-        return Button {
+        return CollapsedThreadButton(name: node.nrPost.anyName, count: threadPostCount, expand: {
             setCollapsed(false)
-        } label: {
-            HStack(alignment: .center, spacing: 8) {
-                ZStack {
-                    PFP(
-                        pubkey: node.nrPost.pubkey,
-                        nrContact: node.nrPost.contact,
-                        size: pfpSize
-                    )
-                    .frame(width: pfpSize, height: pfpSize)
-                    .opacity(isAnimatingPFP ? 0 : 1)
-                    
-                    if NestedThreadMetrics.showPathLabels {
-                        pathBadge
-                            .scaleEffect(0.85)
-                    }
-                }
+        }) {
+            ZStack {
+                PFP(
+                    pubkey: node.nrPost.pubkey,
+                    nrContact: node.nrPost.contact,
+                    size: pfpSize
+                )
                 .frame(width: pfpSize, height: pfpSize)
-                .frame(width: pfpColumnWidth, alignment: .center)
-                .allowsHitTesting(false)
-                
-                Text(String(localized: "Show thread from \(name) (\(count))", comment: "Expand collapsed reply thread; name and post count"))
-                    .font(.caption.weight(.medium))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .foregroundColor(theme.accent)
-                Spacer(minLength: 0)
+                .opacity(isAnimatingPFP ? 0 : 1)
+
+                if NestedThreadMetrics.showPathLabels {
+                    pathBadge
+                        .scaleEffect(0.85)
+                }
             }
-            .padding(.leading, DIMENSIONS.BOX_PADDING)
-            .padding(.trailing, 10)
-            .padding(.top, collapsedTopPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            .frame(width: pfpSize, height: pfpSize)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Show collapsed reply thread", comment: "A11y"))
         .overlay(alignment: .topLeading) {
             collapsedConnectorExtension
         }

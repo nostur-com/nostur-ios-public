@@ -126,7 +126,7 @@ class ShareableIdentifier: Hashable {
                             throw "EncodingError.invalidPrefix.0"
                     }
                 case 1:
-                    let relay = String(data: value, encoding: .utf8)!
+                    guard let relay = String(data: value, encoding: .utf8) else { throw "EncodingError.invalidFormat" }
                     relays.append(relay)
                 case 2:
                     switch prefix {

@@ -10,6 +10,56 @@ import Nuke
 import NukeUI
 import HTMLEntities
 
+/// Layout only. The caller supplies either a live image or archived bytes.
+struct PostLinkCard<Thumbnail: View>: View {
+    @Environment(\.theme) private var theme
+    let url: URL
+    let tags: [String: String]
+    @ViewBuilder let thumbnail: Thumbnail
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 2) {
+            theme.background
+                .frame(width: DIMENSIONS.PREVIEW_HEIGHT * LinkPreviewView.aspect, height: DIMENSIONS.PREVIEW_HEIGHT)
+                .overlay {
+                    thumbnail
+                }
+                .clipped()
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text((tags["title"] ?? tags["fallback_title"]) ?? "")
+                    .lineLimit(2)
+                    .layoutPriority(1)
+                    .fontWeightBold()
+
+                Text(tags["description"] ?? "")
+                    .lineLimit(2)
+                    .font(.caption)
+
+                Text(url.absoluteString)
+                    .lineLimit(1)
+                    .font(.caption)
+                    .foregroundColor(.gray)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(3)
+        }
+        .background(theme.background)
+        .frame(height: DIMENSIONS.PREVIEW_HEIGHT)
+        .clipShape(RoundedRectangle(cornerRadius: 8.0))
+    }
+}
+
+struct PostLinkPlaceholder: View {
+    var body: some View {
+        Image(systemName: "link")
+            .resizable()
+            .scaledToFit()
+            .padding()
+            .foregroundColor(Color.gray)
+    }
+}
+
 struct LinkPreviewView: View {
     @Environment(\.theme) private var theme
     public let url: URL
@@ -28,57 +78,25 @@ struct LinkPreviewView: View {
     @ViewBuilder
     private var previewContent: some View {
         if autoload {
-            HStack(alignment: .center, spacing: 2) {
-                theme.background
-                    .frame(width: DIMENSIONS.PREVIEW_HEIGHT * Self.aspect, height: DIMENSIONS.PREVIEW_HEIGHT)
-                    .overlay {
-                        if let image = tags["image"], image.prefix(7) != "http://" {
-                            LazyImage(
-                                request: ImageRequest(url: URL(string: image),
-                                                      processors: [.resize(size: CGSize(width:DIMENSIONS.PREVIEW_HEIGHT * Self.aspect, height: DIMENSIONS.PREVIEW_HEIGHT), upscale: true)],
-                                options: SettingsStore.shared.lowDataMode ? [.returnCacheDataDontLoad] : [],
-                                userInfo: [.scaleKey: UIScreen.main.scale]), transaction: .init(animation: .easeIn)) { state in
-                                    if let image = state.image {
-                                        image
-                                            .transition(.opacity)
+            PostLinkCard(url: url, tags: tags) {
+                if let image = tags["image"], image.prefix(7) != "http://" {
+                    LazyImage(
+                        request: ImageRequest(url: URL(string: image),
+                                              processors: [.resize(size: CGSize(width:DIMENSIONS.PREVIEW_HEIGHT * Self.aspect, height: DIMENSIONS.PREVIEW_HEIGHT), upscale: true)],
+                        options: SettingsStore.shared.lowDataMode ? [.returnCacheDataDontLoad] : [],
+                        userInfo: [.scaleKey: UIScreen.main.scale]), transaction: .init(animation: .easeIn)) { state in
+                            if let image = state.image {
+                                image
+                                    .transition(.opacity)
 #if NOSTUR_PERF
-                                            .onAppear { FeedBenchmark.shared.record(.article) }
+                                    .onAppear { FeedBenchmark.shared.record(.article) }
 #endif
-                                    }
                             }
-                            .pipeline(ImageProcessing.shared.content)
-                        }
-                        else {
-                            Image(systemName: "link")
-                                .resizable()
-                                .scaledToFit()
-                                .padding()
-                                .foregroundColor(Color.gray)
-                        }
                     }
-                    .clipped()
-                
-                VStack(alignment: .leading, spacing: 0) {
-                    Text((tags["title"] ?? tags["fallback_title"]) ?? "")
-                        .lineLimit(2)
-                        .layoutPriority(1)
-                        .fontWeightBold()
-                    
-                    Text(tags["description"] ?? "")
-                        .lineLimit(2)
-                        .font(.caption)
-                    
-                    Text(url.absoluteString)
-                        .lineLimit(1)
-                        .font(.caption)
-                        .foregroundColor(.gray)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    .pipeline(ImageProcessing.shared.content)
                 }
-                .padding(3)
+                else { PostLinkPlaceholder() }
             }
-            .background(theme.background)
-            .frame(height: DIMENSIONS.PREVIEW_HEIGHT)
-            .clipShape(RoundedRectangle(cornerRadius: 8.0))
             .task {
                 guard !SettingsStore.shared.lowDataMode else { return }
                 guard url.absoluteString.prefix(7) != "http://" else { return }

@@ -17,12 +17,95 @@ final class PostSnapshotTests: XCTestCase {
         return (folder, SnapshotFiles(base: folder))
     }
 
+    func testSnapshotMentionsUseOnlyArchivedNamesAndPreserveCode() throws {
+        let key = String(repeating: "ab", count: 32)
+        let id = npub(key)
+        let profile = try NostrEssentials.ShareableIdentifier("nprofile", pubkey: key, relays: ["wss://example.org"])
+        let literal = "`nostr:\(id)` nostr:nprofile1invalid"
+        let parsed = SnapshotMentions("👋 nostr:\(id), @\(id) and nostr:\(profile.identifier)! \(literal)")
+        XCTAssertEqual(parsed.keys, [key, key, key])
+        let named = parsed.rendered(profiles: [key: SnapshotProfile(name: "@[Test]", picture: nil)])
+        XCTAssertEqual(String(named.characters), "👋 @[Test], @[Test] and @[Test]! \(literal)")
+        XCTAssertEqual(named.runs.compactMap { $0.link?.host }, [key, key, key])
+        let old = SnapshotMentions("nostr:\(id)").rendered(profiles: [:])
+        XCTAssertEqual(String(old.characters), "@\(id.prefix(11))…\(id.suffix(4))")
+        XCTAssertEqual(old.runs.first?.link?.host, key)
+    }
+
     func testSnapshotTextPreservesLongerLinksAndProse() throws {
         let photo = "https://example.org/image.jpg"
         let caption = "📸 a photo \(photo)?size=large"
         let event = try signed("\(caption)\n\(photo)")
-        XCTAssertEqual(event.snapshotText(renderedMedia: [photo, "photo"]), caption)
-        XCTAssertEqual(event.snapshotText(renderedMedia: []), event.content)
+        let blocks = SnapshotBlock.build(event, body: event.content, profiles: [:])
+        XCTAssertEqual(blocks, [.text(AttributedString("📸 a photo")), .media(photo + "?size=large"), .media(photo)])
+    }
+
+    func testSnapshotPreservesInlineLinkAndNestedQuoteOrder() throws {
+        let url = try XCTUnwrap(URL(string: "http://npub1690jjwlmcpj0up5qtacx05sxl86ec5d6tflpyhjxr25hqenl7pls9keeq0.fips:8080"))
+        let inner = try signed("36 years ago https://home.cern/science")
+        let nested = try XCTUnwrap(note1(inner.id))
+        let child = try signed("first #nsite via npub.fips\nnostr:\(nested)")
+        let ref = try Nostur.ShareableIdentifier(prefix: "nevent", kind: 1, pubkey: child.pubkey, eventId: child.id)
+        let root = try signed("Here 🌐\n\n\(url)\n\nFuture!\nnostr:\(ref.bech32string)", tags: [["q", child.id]])
+        XCTAssertEqual(SnapshotBlock.build(root, body: root.content, profiles: [:]), [
+            .text(AttributedString("Here 🌐")), .link(url), .text(AttributedString("Future!")), .quote(child.id)
+        ])
+        let blocks = SnapshotBlock.build(child, body: child.content, profiles: [:])
+        XCTAssertEqual(blocks.count, 2)
+        XCTAssertEqual(blocks.last, .quote(inner.id))
+        guard case .text(let text) = blocks.first else { return XCTFail("Missing quoted content") }
+        XCTAssertEqual(text.runs.compactMap { $0.link?.scheme }, ["snapshot-tag"])
+        XCTAssertTrue(child.quotedIDs.contains(inner.id))
+    }
+
+    func testSnapshotModeratesBeforeCountingAndIndentingReplies() throws {
+        let author = try Keys.newKeys()
+        let root = try signed("post", keys: author)
+        let parent = try signed("parent", tags: [["e", root.id, "", "root"]])
+        let children = [["e", parent.id, "", "reply"]]
+        let untrusted = try signed("unsolicited", tags: children)
+        let blocked = try signed("blocked", tags: children)
+        let muted = try signed("MUTED", tags: children)
+        let trusted = try signed("author reply", tags: children, keys: author)
+        let own = try signed("my reply", tags: [["e", trusted.id, "", "reply"]])
+        let snapshot = PostSnapshot(version: 1, date: Date(), mode: .interactions, root: root,
+                                    interactions: [parent, untrusted, blocked, muted, trusted, own],
+                                    embedded: [], profiles: [:], media: [:], missing: [], warnings: [])
+        var policy = SnapshotModeration(blocked: [blocked.pubkey], own: [own.pubkey],
+                                        mutedWords: ["muted"], allowed: { _ in false })
+        let folder = FileManager.default.temporaryDirectory
+        let view = SnapshotDocument(snapshot: snapshot, folder: folder, nested: true, moderation: policy)
+        XCTAssertEqual(view.replies.map(\.id), [parent.id, trusted.id, own.id])
+        XCTAssertTrue(view.replies.allSatisfy { $0.inset == 0 })
+        XCTAssertEqual(view.moreReplies.map(\.id), [untrusted.id])
+        XCTAssertEqual(view.activity[parent.id]?[.replies], [trusted])
+        XCTAssertEqual(view.snapshot.interactions.count, 6)
+        policy.allowed = nil
+        let all = SnapshotDocument(snapshot: snapshot, folder: folder, nested: true, moderation: policy)
+        XCTAssertEqual(all.replies.count, 4)
+        XCTAssertTrue(all.moreReplies.isEmpty)
+        XCTAssertEqual(all.replies.first { $0.id == trusted.id }?.inset, NestedThreadMetrics.branchInset)
+        XCTAssertEqual(all.hiddenIDs, [blocked.id, muted.id])
+    }
+
+    func testSnapshotCollapseSkipsOnlyTheSelectedBranch() throws {
+        let root = try signed("root")
+        let first = try signed("first", tags: [["e", root.id, "", "reply"]])
+        let sibling = try signed("sibling", tags: [["e", root.id, "", "reply"]])
+        let child = try signed("child", tags: [["e", first.id, "", "reply"]])
+        let other = try signed("another conversation")
+        let rows = SnapshotReply.thread([child, first, sibling, root, other])
+        XCTAssertEqual(rows.first { $0.id == root.id }?.subtreeCount, 4)
+        XCTAssertEqual(rows.first { $0.id == first.id }?.subtreeCount, 2)
+        XCTAssertEqual(rows.first { $0.id == child.id }?.parent, first.id)
+        var folded: Set<String> = [first.id]
+        XCTAssertEqual(SnapshotReply.visible(rows, collapsed: folded).map(\.id), rows.map(\.id).filter { $0 != child.id })
+        folded.insert(root.id)
+        XCTAssertEqual(Set(SnapshotReply.visible(rows, collapsed: folded).map(\.id)), [root.id, other.id])
+        folded.remove(root.id)
+        XCTAssertFalse(SnapshotReply.visible(rows, collapsed: folded).contains { $0.id == child.id })
+        folded.remove(first.id)
+        XCTAssertEqual(SnapshotReply.visible(rows, collapsed: folded).map(\.id), rows.map(\.id))
     }
 
     func testSnapshotThreadKeepsOrphansAndGroupsBranches() throws {
@@ -143,8 +226,13 @@ final class PostSnapshotTests: XCTestCase {
         let (folder, files) = storage()
         defer { try? FileManager.default.removeItem(at: folder) }
         let author = try Keys.newKeys()
-        let quoted = try signed("embedded")
-        let root = try signed("root", tags: [["q", quoted.id]], keys: author)
+        let page = try XCTUnwrap(URL(string: "https://example.org/\(UUID().uuidString)"))
+        let cache = LinkPreviewCache.shared.cache
+        cache.setObject(for: page, value: ["title": "Original title", "description": "Original description", "ignored": "unused"])
+        defer { cache.removeValue(forKey: page) }
+        let quoted = try signed("embedded \(page.absoluteString)")
+        let mentioned = try signed(#"{"display_name":"Saved name"}"#, kind: 0)
+        let root = try signed("root nostr:\(npub(mentioned.pubkey))", tags: [["q", quoted.id]], keys: author)
         let profile = try signed(#"{"name":"Original"}"#, kind: 0, keys: author)
         let reply = try signed("reply", tags: [["e", root.id, "", "root"]])
         let nested = try signed("child", tags: [["e", reply.id, "", "reply"]])
@@ -154,7 +242,7 @@ final class PostSnapshotTests: XCTestCase {
         let zap = try signed("", kind: 9735, tags: [["e", root.id]])
         let context = DataProvider.preview.newTaskContext()
         try await context.perform {
-            for source in [root, profile, quoted, reply, nested, reaction, repost, quote, zap] {
+            for source in [root, profile, mentioned, quoted, reply, nested, reaction, repost, quote, zap] {
                 let row = Event(context: context)
                 row.id = source.id
                 row.pubkey = source.pubkey
@@ -175,10 +263,12 @@ final class PostSnapshotTests: XCTestCase {
             .collect(id: root.id, mode: .post, sources: [])
         let second = try await SnapshotCapture(provider: .preview, files: files) { _ in }
             .collect(id: root.id, mode: .interactions, sources: [])
+        cache.removeValue(forKey: page)
         let post = try await files.load(first)
         XCTAssertEqual(post.root, root)
         XCTAssertEqual(post.embedded, [quoted])
         XCTAssertEqual(post.profiles[root.pubkey]?.metadata, profile)
+        XCTAssertEqual(post.profiles[mentioned.pubkey]?.metadata, mentioned)
         XCTAssertTrue(post.interactions.isEmpty)
         let thread = try await files.load(second)
         XCTAssertEqual(Set(thread.interactions.map(\.id)), Set([reply, nested, reaction, repost, quote, zap].map(\.id)))
@@ -188,6 +278,17 @@ final class PostSnapshotTests: XCTestCase {
         XCTAssertTrue(imported.imported)
         let reopened = try await files.load(imported)
         XCTAssertEqual(reopened.interactions, thread.interactions)
+        XCTAssertEqual(reopened.linkPreviews?[page.absoluteString], ["title": "Original title", "description": "Original description"])
+        let document = SnapshotDocument(snapshot: reopened, folder: folder, nested: true)
+        XCTAssertEqual(document.blocks[quoted.id]?.last, .link(page))
+        XCTAssertEqual(document.activity[root.id]?[.replies], [reply])
+        XCTAssertEqual(document.activity[reply.id]?[.replies], [nested])
+        XCTAssertEqual(document.activity[root.id]?[.quotes], [quote])
+        XCTAssertEqual(document.activity[root.id]?[.reposts], [repost])
+        XCTAssertEqual(document.activity[root.id]?[.zaps], [zap])
+        XCTAssertEqual(document.activity[root.id]?[.reactions], [reaction])
+        let rendered = SnapshotMentions(reopened.root.content).rendered(profiles: reopened.profiles)
+        XCTAssertEqual(String(rendered.characters), "root @Saved name")
         let records = try await files.records()
         XCTAssertEqual(records.count, 3)
     }

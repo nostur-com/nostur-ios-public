@@ -379,7 +379,7 @@ class NRTextParser { // TEXT things
         )
     }
     
-    private static func markdownCodeRanges(in string: String) -> [Range<String.Index>] {
+    static func markdownCodeRanges(in string: String) -> [Range<String.Index>] {
         guard string.contains("`") else { return [] }
         var ranges: [Range<String.Index>] = []
         var index = string.startIndex

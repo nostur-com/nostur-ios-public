@@ -6,6 +6,16 @@ Choose **View all snapshots** from the same menu or **Snapshots** in the sidebar
 
 Use the menu beside a saved version to download it again or delete that version. Files are local to the app installation and visible across accounts on that installation. Keep a ZIP elsewhere before uninstalling. A ZIP is unencrypted and can contain URLs with query strings.
 
+## Reading a saved thread
+
+The reader places links, media and quotes in the order they appear in the signed text. Two levels of quotes expand inline. Tap a deeper quote to read it separately. Tap a mention to see its archived profile or a hashtag to find related posts in this snapshot. Capture looks up authors first, then up to 500 additional mentioned profiles within the archive limits. Missing names fall back to shortened public keys.
+
+The reader applies the current viewer’s block list, muted words and Web of Trust when opening a snapshot. **Show more** reveals additional conversations outside the Web of Trust. Filtering leaves the archive unchanged, so a recipient with different settings can see different replies.
+
+Tap a thread line to collapse that reply and its descendants. Tap **Show thread** to expand it again.
+
+Interaction totals come from visible saved events. A reply to another reply counts under its immediate parent. The info screen lists visible interactions across the thread. Opening a snapshot does not request current web previews. Tapping a web link opens the original site.
+
 ## Local storage
 
 Under Application Support, each version has its own `PostSnapshots/<post ID>/<UUID>/` directory with `record.json` and `snapshot.json`. Opening the library migrates older UUID-only folders, preserving their IDs. If migration fails, the original stays available for a later retry.
@@ -24,6 +34,8 @@ Each downloaded ZIP includes its own manifest and all referenced media. It can b
 ## Version 1
 
 The ZIP contains a flat `snapshot.json` manifest and media files named by SHA-256 digest and extension. Signed events use Nostr wire fields. Dates use Foundation's default Codable date encoding. Import checks signatures, file names, byte limits, CRCs and media digests. ZIP paths are never used to extract an arbitrary directory tree.
+
+Optional `linkPreviews` maps original HTTPS URLs to cached preview fields (`title`, `fallback_title`, `description`, `image`). The image URL references the normal media map. Capture includes up to 250 cached previews and skips fields larger than 2,048 UTF-8 bytes. These fields are unsigned. Without preview data, the card displays the URL alone.
 
 Optional `deliveries` preserve successful snapshot-request responses for included events, including duplicates. Each has a numbered source, event ID and elapsed milliseconds from capture start to relay inbox arrival before decoding. The first 25,000 valid ID arrivals are considered. No timings are invented for local hits. These are capture timings, not a recording of opening a live detail screen. Benchmark replay is separate.
 

@@ -1220,7 +1220,7 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
     }
     
     /// All events that claim this post (or its root) as replyToRoot. Must run on a bg context.
-    private func fetchRepliesToRootNRPosts(cancellationIds: [String: UUID], context: NSManagedObjectContext) -> [NRPost] {
+    private func fetchRepliesToRootNRPosts(direct: [NRPost], cancellationIds: [String: UUID], context: NSManagedObjectContext) -> [NRPost] {
         let afterCreatedAt = self.created_at - 7200
         let rootIds = Set([self.replyToRootId ?? self.id, self.aTag])
             .filter { !$0.isEmpty }
@@ -1230,7 +1230,13 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
             afterCreatedAt, rootIds, blocks()
         )
         fr.sortDescriptors = [NSSortDescriptor(keyPath: \Event.created_at, ascending: true)]
-        let events = (try? context.fetch(fr)) ?? []
+        var events = (try? context.fetch(fr)) ?? []
+        // A legacy child can name its immediate parent as its only e-tag.
+        // It belongs in the tree before WoT partitions the visible and hidden branches.
+        if replyToRootId == nil && events.count < NestedThreadMetrics.maxNodes {
+            let known = Set(events.map(\.id)).union(direct.map(\.id))
+            events += Self.parentOnlyReplies(under: known, after: afterCreatedAt, blocked: blocks(), context: context)
+        }
         for reply in events {
             EventRelationsQueue.shared.addAwaitingEvent(reply, debugInfo: "reply in .repliesToRoot")
         }
@@ -1239,6 +1245,21 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
             .map { NRPost(event: $0, withReplyTo: false, withParents: false, withReplies: false, plainText: false, cancellationId: cancellationIds[$0.id]) }
     }
     
+    /// One bounded, indexed lookup on the caller's context. Never follow a
+    /// conflicting explicit root or displace existing nodes in a full tree.
+    static func parentOnlyReplies(under parents: Set<String>, after: Int64, blocked: Set<String>,
+                                  context: NSManagedObjectContext) -> [Event] {
+        let remaining = NestedThreadMetrics.maxNodes - parents.count
+        guard remaining > 0, !parents.isEmpty else { return [] }
+        let request = Event.fetchRequest()
+        request.fetchLimit = remaining
+        request.predicate = NSPredicate(
+            format: "replyToId IN %@ AND (replyToRootId == nil OR replyToRootId == replyToId) AND created_at > %lld AND kind IN {1,1111,1244} AND deletedById == nil AND NOT pubkey IN %@",
+            parents, after, blocked
+        )
+        return ((try? context.fetch(request)) ?? []).filter { !parents.contains($0.id) }
+    }
+
     /// A cached parent must still match the reference on this post.
     var resolvedReplyTo: NRPost? {
         guard let replyTo, let reference = replyToPostOrZapId,
@@ -1621,7 +1642,7 @@ extension NRPost { // Helpers for grouped replies
             guard let self else { return }
             
             let nrDirectReplies = self.fetchDirectReplyNRPosts(cancellationIds: cancellationIds, context: ctx)
-            let nrRepliesToRoot = self.fetchRepliesToRootNRPosts(cancellationIds: cancellationIds, context: ctx)
+            let nrRepliesToRoot = self.fetchRepliesToRootNRPosts(direct: nrDirectReplies, cancellationIds: cancellationIds, context: ctx)
             
             AppState.shared.nrPostQueue.sync(flags: .barrier) {
                 self._replies = nrDirectReplies
@@ -1767,7 +1788,7 @@ extension NRPost { // Helpers for grouped replies
         
         let groupedReplies = Array(uniqueThreads.values)
         let groupedRepliesSorted = Array(self.sortGroupedReplies(groupedReplies).prefix(50))
-        let groupedRepliesNotWoT = Array(self.sortGroupedRepliesNotWoT(groupedReplies).prefix(50))
+        let groupedRepliesNotWoT = preferWoTEndpoint ? Array(self.sortGroupedRepliesNotWoT(groupedReplies).prefix(50)) : []
         
         // ── Nested (Reddit-style) presentation ───────────────────────────
         // Fix stored replyTo from NIP-10 tags, then expand missing parents from Core Data
@@ -1908,7 +1929,7 @@ extension NRPost { // Helpers for grouped replies
             }
             : fullTree
         
-        let wotOn = SettingsStore.shared.webOfTrustLevel != SettingsStore.WebOfTrustLevel.off.rawValue
+        let wotOn = preferWoTEndpoint
         let accountPubkeys = AccountsState.shared.bgAccountPubkeys
         let anonPubkeys = AnonReplySession.shared.bgAnonPubkeys
         let detailPubkey = self.pubkey

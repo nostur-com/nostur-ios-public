@@ -228,8 +228,24 @@ actor SnapshotCapture {
         let seed = try await eventsForOpening(id: id, mode: mode)
         let (root, replies, embedded, profiles) = (seed.root, seed.interactions, seed.embedded, seed.profiles)
         let events = [root] + embedded + replies
-        let urls = root.snapshotMedia + [profiles[root.pubkey]?.picture].compactMap { $0 }
+        // Preserve only public preview fields already loaded for these links.
+        // Never visit arbitrary pages in the background to populate a snapshot.
+        var previews = [String: [String: String]]()
+        for event in events where event.content.contains("http") && previews.count < 250 {
+            for match in NRContentElementBuilder.regex.matches(in: event.content, range: NSRange(event.content.startIndex..., in: event.content)).prefix(600) {
+                guard previews.count < 250, match.range.length <= 2048,
+                      let url = URL(string: (event.content as NSString).substring(with: match.range)),
+                      url.scheme == "https", let tags = LinkPreviewCache.shared.cache.retrieveObject(at: url) else { continue }
+                var saved = [String: String]()
+                for key in ["title", "fallback_title", "description", "image"] {
+                    if let value = tags[key], value.utf8.count <= 2048 { saved[key] = value }
+                }
+                if !saved.isEmpty { previews[url.absoluteString] = saved }
+            }
+        }
+        var urls = root.snapshotMedia + [profiles[root.pubkey]?.picture].compactMap { $0 }
             + embedded.flatMap(\.snapshotMedia) + profiles.values.compactMap(\.picture) + replies.flatMap(\.snapshotMedia)
+        urls += previews.values.compactMap { $0["image"] }.filter { $0.hasPrefix("https://") }
         let folder = try await files.stage()
         do {
             let media = try await SnapshotMedia.collect(urls, in: folder, status: status)
@@ -237,6 +253,7 @@ actor SnapshotCapture {
             var snapshot = PostSnapshot(version: 1, date: Date(), mode: mode, root: root, interactions: replies,
                                         embedded: embedded, profiles: profiles, media: media,
                                         missing: Array(Set(urls).subtracting(media.keys)).sorted(), warnings: warnings.sorted())
+            if !previews.isEmpty { snapshot.linkPreviews = previews }
             let included = Set(events.map(\.id) + profiles.values.compactMap { $0.metadata?.id })
             snapshot.deliveries = deliveries.filter { included.contains($0.eventID) }.sorted { $0.milliseconds < $1.milliseconds }
             return try await files.save(snapshot, folder: folder)
@@ -281,7 +298,27 @@ actor SnapshotCapture {
         }
         if !Set(frontier.flatMap(\.quotedIDs)).isSubset(of: seen) { limited = true }
         let events = [root] + embedded + replies
-        let authors = Set(events.flatMap { [$0.pubkey, $0.snapshotZapRequest?.pubkey].compactMap { $0 } })
+        var authors = Set(events.map(\.pubkey))
+        var mentions = [String]()
+        var seenMentions = Set<String>()
+        for event in events where event.kind != 6 && event.kind != 16 {
+            try Task.checkCancellation()
+            let request = event.snapshotZapRequest
+            if let request { authors.insert(request.pubkey) }
+            for key in SnapshotMentions(request?.content ?? event.content).keys where seenMentions.insert(key).inserted {
+                mentions.append(key)
+            }
+        }
+        // Keep author coverage first and bound extra kind-0 requests even
+        // when a post contains a large list of unrelated identifiers.
+        let limit = min(PostSnapshot.maxEvents * 2 + 2, authors.count + 500)
+        for key in mentions where !authors.contains(key) {
+            guard authors.count < limit else {
+                warnings.insert(String(localized: "Some mentioned profiles exceeded the snapshot limit."))
+                break
+            }
+            authors.insert(key)
+        }
         await status(String(localized: "Finding profiles"))
         let profiles = try await metadata(authors)
         if limited { warnings.insert(String(localized: "The local event limit was reached.")) }

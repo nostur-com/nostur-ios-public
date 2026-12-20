@@ -58,6 +58,27 @@ final class OutgoingThreadReplies: ObservableObject {
     }
 }
 
+/// The model has already applied the viewer's WoT setting. A second
+/// settings check here could leave a populated secondary list unreachable.
+struct ShowMoreRepliesButton: View {
+    @Environment(\.theme) private var theme
+    @Binding var expanded: Bool
+
+    var body: some View {
+        Button {
+            expanded = true
+        } label: {
+            Text("Show more")
+                .foregroundColor(theme.accent)
+                .padding(10)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.bottom, 30)
+    }
+}
+
 struct ThreadReplies: View {
     @Environment(\.theme) private var theme
     @ObservedObject public var nrPost: NRPost
@@ -79,7 +100,7 @@ struct ThreadReplies: View {
 #endif
         Group {
             if settings.nestedRepliesEnabled {
-                NestedThreadReplies(nrPost: nrPost, outgoing: outgoing)
+                NestedThreadReplies(nrPost: nrPost, outgoing: outgoing, showNotWoT: $showNotWoT)
             }
             else {
                 flatReplies
@@ -92,7 +113,12 @@ struct ThreadReplies: View {
             nrPost.loadGroupedReplies()
             didLoad = true
         }
+        .onChange(of: settings.webOfTrustLevel) { _ in
+            showNotWoT = false
+            if didLoad { nrPost.loadGroupedReplies() }
+        }
         .onChange(of: settings.nestedRepliesEnabled) { _ in
+            showNotWoT = false
             // Both lists are filled together; no reload required to switch modes.
             // Still reload if one list is empty (e.g. toggled before first load finished).
             guard didLoad else { return }
@@ -123,17 +149,9 @@ struct ThreadReplies: View {
             }
             if !lists.secondary.isEmpty {
                 Divider()
-                if WOT_FILTER_ENABLED() && !showNotWoT {
-                    Button {
-                        showNotWoT = true
-                    } label: {
-                        Text("Show more")
-                            .padding(10)
-                            .contentShape(Rectangle())
-                    }
-                    .padding(.bottom, 10)
-                }
-                if showNotWoT {
+                if !showNotWoT {
+                    ShowMoreRepliesButton(expanded: $showNotWoT)
+                } else {
                     ForEach(lists.secondary) { reply in
                         PostOrThread(nrPost: reply, theme: theme, rootId: nrPost.id)
                             .id(reply.id)
