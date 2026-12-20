@@ -18,6 +18,23 @@ extension EnvironmentValues {
     }
 }
 
+/// Shared by live posts and read-only snapshots, without requiring an NRPost.
+enum PostColumns {
+    static func reply<A: View, C: View>(@ViewBuilder avatar: () -> A, @ViewBuilder content: () -> C) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            avatar()
+            VStack(alignment: .leading, spacing: 3, content: content)
+        }
+    }
+
+    static func detail<H: View, C: View>(@ViewBuilder header: () -> H, @ViewBuilder content: () -> C) -> some View {
+        VStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 10, content: header)
+            VStack(alignment: .leading, spacing: 3, content: content)
+        }
+    }
+}
+
 struct PostLayout<Content: View, TitleContent: View>: View {
     
     @ObservedObject private var settings: SettingsStore = .shared
@@ -125,36 +142,32 @@ struct PostLayout<Content: View, TitleContent: View>: View {
     
     @ViewBuilder
     private var normalLayout: some View {
-        HStack(alignment: .top, spacing: 10) {
-            if !isItem {
-                animatedRegularPFP
+        PostColumns.reply {
+            if !isItem { animatedRegularPFP }
+        } content: {
+            if isItem {
+                titleContent
             }
-            
-            VStack(alignment: .leading, spacing: 3) { // Post container
-                if isItem {
-                    titleContent
+            else {
+                HStack(alignment: .top) { // name + reply + context menu
+                    NRPostHeaderContainer(nrPost: nrPost, isDetail: isDetail)
+                    Spacer()
+                    PostMenuButton(nrPost: nrPost, theme: theme)
                 }
-                else {
-                    HStack(alignment: .top) { // name + reply + context menu
-                        NRPostHeaderContainer(nrPost: nrPost, isDetail: isDetail)
-                        Spacer()
-                        PostMenuButton(nrPost: nrPost, theme: theme)
-                    }
-                }
-                
-                content
-                
-                if isItem {
-                    bottomAuthorInfo
-                }
-                // No need for DetailFooterFragment here because .isDetail will always be in .fullWidthLayout
-                
-                // No reply/repost/like/zap/bookmark for live chat messages (kind 1311)
-                if showsInteractionFooter {
-                    CustomizableFooterFragmentView(nrPost: nrPost, isItem: isItem, theme: theme)
-                        .background(nrPost.kind == 30023 ? theme.secondaryBackground : theme.listBackground)
-                        .drawingGroup(opaque: true)
-                }
+            }
+
+            content
+
+            if isItem {
+                bottomAuthorInfo
+            }
+            // No need for DetailFooterFragment here because .isDetail will always be in .fullWidthLayout
+
+            // No reply/repost/like/zap/bookmark for live chat messages (kind 1311)
+            if showsInteractionFooter {
+                CustomizableFooterFragmentView(nrPost: nrPost, isItem: isItem, theme: theme)
+                    .background(nrPost.kind == 30023 ? theme.secondaryBackground : theme.listBackground)
+                    .drawingGroup(opaque: true)
             }
         }
         .background(alignment: .leading) {
@@ -173,50 +186,44 @@ struct PostLayout<Content: View, TitleContent: View>: View {
     
     @ViewBuilder
     private var fullWidthLayout: some View {
-        VStack(spacing: 10) {
-            
-            HStack(alignment: .center, spacing: 10) {
-                if isItem {
-                    titleContent
-                }
-                else {
-                    animatedRegularPFP
-                    NRPostHeaderContainer(nrPost: nrPost, singleLine: false, isDetail: isDetail)
-                }
-                
-                if !isItem || isDetail {
-                    Spacer()
-                    PostMenuButton(nrPost: nrPost, theme: theme)
+        PostColumns.detail {
+            if isItem {
+                titleContent
+            }
+            else {
+                animatedRegularPFP
+                NRPostHeaderContainer(nrPost: nrPost, singleLine: false, isDetail: isDetail)
+            }
+
+            if !isItem || isDetail {
+                Spacer()
+                PostMenuButton(nrPost: nrPost, theme: theme)
+            }
+        } content: {
+            content
+
+            if isItem {
+                bottomAuthorInfo
+                if (isDetail) {
+                    Text(nrPost.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(3)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-            
-            VStack(alignment:.leading, spacing: 3) {// Post container
-                
-                content
-                
-                if isItem {
-                    bottomAuthorInfo
-                    if (isDetail) {
-                        Text(nrPost.createdAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                            .layoutPriority(3)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                }
-                
-                if isDetail && !nrPost.isLiveChatMessage {
-                    DetailFooterFragment(nrPost: nrPost)
-                        .padding(.top, 10)
-                }
-                
-                // Interaction footer for normal posts only (not live chat)
-                if (isDetail || showsInteractionFooter) && !nrPost.isLiveChatMessage {
-                    CustomizableFooterFragmentView(nrPost: nrPost, isDetail: isDetail, isItem: isItem, theme: theme)
-                        .background(nrPost.kind == 30023 ? theme.secondaryBackground : theme.listBackground)
-                        .drawingGroup(opaque: true)
-                }
+
+            if isDetail && !nrPost.isLiveChatMessage {
+                DetailFooterFragment(nrPost: nrPost)
+                    .padding(.top, 10)
+            }
+
+            // Interaction footer for normal posts only (not live chat)
+            if (isDetail || showsInteractionFooter) && !nrPost.isLiveChatMessage {
+                CustomizableFooterFragmentView(nrPost: nrPost, isDetail: isDetail, isItem: isItem, theme: theme)
+                    .background(nrPost.kind == 30023 ? theme.secondaryBackground : theme.listBackground)
+                    .drawingGroup(opaque: true)
             }
         }
     }

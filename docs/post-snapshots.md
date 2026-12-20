@@ -1,8 +1,10 @@
 # Post snapshots
 
-Choose **Snapshot** in a public post menu. **This post only** saves a point-in-time copy of the signed post, embedded posts, available profiles, and media. **This post and interactions** also collects replies, quotes, reposts, reactions and zap receipts. The capture continues if you close the menu. Keep the app in the foreground until saving finishes. **Off** stops a pending capture and keeps completed copies. Switch Off and select a mode again to capture another version.
+Choose **Snapshot** in a public post menu. **This post only** saves a point-in-time copy of the signed post, embedded posts, available profiles, and media. **This post and interactions** also collects replies, quotes, reposts, reactions and zap receipts. The capture continues if you close the menu. Keep the app in the foreground until saving finishes. **Off** stops a pending capture and keeps completed copies. Use **Save another snapshot** to capture another version.
 
-Open **Snapshot → Download** to share a ZIP or save it to Files. Open **View snapshots** from the same menu or **Snapshots** in the sidebar. **Open ZIP archive** validates and saves a separate local version. Use the menu beside a saved version to download it again or delete that version. Files are local to the app installation and visible across accounts on that installation. Keep a ZIP elsewhere before uninstalling. A ZIP is unencrypted and can contain URLs with query strings.
+Choose **View all snapshots** from the same menu or **Snapshots** in the sidebar. **Import ZIP archive** validates and saves a separate local version. Tap a saved row to read it. The reader’s info button shows capture details, unavailable items, and warnings. The library’s info button links to [NID-05, the portable snapshot format](https://github.com/nostur-com/nids/blob/main/05.md).
+
+Use the menu beside a saved version to download it again or delete that version. Files are local to the app installation and visible across accounts on that installation. Keep a ZIP elsewhere before uninstalling. A ZIP is unencrypted and can contain URLs with query strings.
 
 ## Local storage
 

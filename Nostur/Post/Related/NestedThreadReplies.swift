@@ -34,7 +34,7 @@ private struct VerticalCollapseModifier: ViewModifier {
     }
 }
 
-private struct BranchRailShape: Shape {
+struct BranchRailShape: Shape {
     var railHeight: CGFloat
     let spineX: CGFloat
     let midY: CGFloat

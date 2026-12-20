@@ -10,15 +10,19 @@ private struct SnapshotDocument {
     let sections: [PostSnapshot.Section: [SnapshotEvent]]
     let zapRequests: [String: SnapshotEvent]
     let amounts: [String: Int64]
+    let text: [String: String]
     let media: [String: [String]]
     let quotes: [String: [String]]
 
-    init(snapshot: PostSnapshot, folder: URL) {
+    let replies: [SnapshotReply]
+
+    init(snapshot: PostSnapshot, folder: URL, nested: Bool) {
         self.snapshot = snapshot
         self.folder = folder
         var index = [String: SnapshotEvent]()
         var requests = [String: SnapshotEvent]()
         var amounts = [String: Int64]()
+        var text = [String: String]()
         var media = [String: [String]]()
         var quotes = [String: [String]]()
         for event in [snapshot.root] + snapshot.interactions + snapshot.embedded {
@@ -30,15 +34,21 @@ private struct SnapshotDocument {
                     amounts[event.id] = YearReviewZap.invoice(invoice)?.millisats
                 }
             }
-            media[event.id] = event.snapshotMedia
+            let sources = event.snapshotMedia
+            media[event.id] = sources
+            let saved = Set(sources.filter { snapshot.media[$0] != nil })
+            text[event.id] = event.snapshotText(renderedMedia: saved)
             quotes[event.id] = event.quotedIDs.sorted()
         }
         lookup = index
         zapRequests = requests
         self.amounts = amounts
+        self.text = text
         self.media = media
         self.quotes = quotes
         sections = Dictionary(grouping: snapshot.interactions) { PostSnapshot.section($0, root: snapshot.root) }
+        let events = sections[.replies] ?? []
+        replies = nested ? SnapshotReply.thread(events) : events.map { SnapshotReply(event: $0) }
     }
 
     func file(_ url: String) -> URL? {
@@ -63,138 +73,314 @@ private extension PostSnapshot.Section {
     }
 }
 
-struct SnapshotReader: View {
-    let record: SnapshotRecord
-    @Environment(\.dismiss) private var dismiss
-    @State private var document: SnapshotDocument?
-    @State private var errorText: String?
-    @State private var selection = PostSnapshot.Section.replies
+// Flatten before rendering so even a very deep thread stays lazy. Only the
+// visible branch columns need continuation rails, regardless of thread depth.
+struct SnapshotReply: Identifiable {
+    let event: SnapshotEvent
+    var id: String { event.id }
+    var inset: CGFloat = 0
+    var rails: [CGFloat] = []
+    var branchFrom: CGFloat?
+    var last = true
+    var linear = false
+    var hasChildren = false
 
-    var body: some View {
-        NavigationView {
-            Group {
-                if let document {
-                    List {
-                        Section {
-                            Text("Saved \(record.date.formatted())").font(.caption).foregroundColor(.secondary)
-                            if record.imported {
-                                Text("Imported archive. Media and completeness are supplied by the archive creator.")
-                                    .font(.caption).foregroundColor(.secondary)
-                            }
-                            if record.missing > 0 {
-                                DisclosureGroup("Unavailable items and warnings (\(record.missing))") {
-                                    ForEach(document.snapshot.warnings + document.snapshot.missing, id: \.self) {
-                                        Text(verbatim: $0).font(.caption).textSelection(.enabled)
-                                    }
-                                }
-                            }
-                            SnapshotRow(document: document, event: document.snapshot.root)
-                        }
-                        if !document.snapshot.interactions.isEmpty {
-                            Section {
-                                Picker("Interactions", selection: $selection) {
-                                    ForEach(PostSnapshot.Section.allCases, id: \.self) { part in
-                                        Text("\(part.label) (\(document.sections[part]?.count ?? 0))").tag(part)
-                                    }
-                                }.pickerStyle(.menu)
-                                ForEach(document.sections[selection] ?? []) { event in
-                                    SnapshotRow(document: document, event: event)
-                                }
-                            }
-                        } else if record.mode == .interactions {
-                            Text("No interactions were captured.")
-                        }
-                        if !document.snapshot.embedded.isEmpty {
-                            NavigationLink {
-                                List(document.snapshot.embedded) { event in
-                                    SnapshotRow(document: document, event: event)
-                                }.navigationTitle("Embedded posts")
-                            } label: { Text("Embedded posts (\(document.snapshot.embedded.count))") }
-                        }
-                    }
-                    .listStyle(.plain)
-                } else if let errorText { Text(errorText) }
-                else { ProgressView() }
-            }
-            .navigationTitle("Snapshot")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
-                }
-            }
-            .task {
-                do {
-                    let snapshot = try await SnapshotFiles.shared.load(record)
-                    let folder = await SnapshotFiles.shared.mediaFolder(record)
-                    let loaded = await Task.detached { SnapshotDocument(snapshot: snapshot, folder: folder) }.value
-                    selection = PostSnapshot.Section.allCases.first { loaded.sections[$0] != nil } ?? .replies
-                    document = loaded
-                } catch { errorText = error.localizedDescription }
+    static func thread(_ events: [SnapshotEvent]) -> [SnapshotReply] {
+        let sorted = events.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        var ids = Set(sorted.map(\.id))
+        ids.formUnion(sorted.compactMap(\.coordinate))
+        var roots = [SnapshotEvent]()
+        var children = [String: [SnapshotEvent]]()
+        for event in sorted {
+            if let parent = event.parentId, ids.contains(parent) {
+                children[parent, default: []].append(event)
+            } else {
+                roots.append(event)
             }
         }
-        .navigationViewStyle(.stack)
+        var rows = [SnapshotReply]()
+        var seen = Set<String>()
+        // Second pass preserves disconnected cycles in imported data, once per ID.
+        for root in roots + sorted where !seen.contains(root.id) {
+            var stack = [SnapshotReply(event: root)]
+            while var row = stack.popLast() {
+                guard seen.insert(row.id).inserted else { continue }
+                var replies = children.removeValue(forKey: row.id) ?? []
+                if let address = row.event.coordinate {
+                    replies += children.removeValue(forKey: address) ?? []
+                }
+                row.hasChildren = !replies.isEmpty
+                rows.append(row)
+                let step = NestedThreadMetrics.stepInset(parentHasMultipleChildren: replies.count > 1, currentVisualInset: row.inset)
+                var rails = row.rails
+                if let from = row.branchFrom, !row.last { rails.append(from) }
+                for child in replies.reversed() {
+                    stack.append(SnapshotReply(event: child, inset: row.inset + step, rails: rails,
+                                               branchFrom: step > 0 ? row.inset : nil,
+                                               last: child.id == replies.last?.id, linear: replies.count == 1))
+                }
+            }
+        }
+        return rows
+    }
+}
+
+struct SnapshotReader: View {
+    let record: SnapshotRecord
+    @Environment(\.theme) private var theme
+    @State private var document: SnapshotDocument?
+    @State private var errorText: String?
+
+    var body: some View {
+        Group {
+            if let document {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        Box(navMode: .noNavigation) {
+                            SnapshotRow(document: document, event: document.snapshot.root, detail: true)
+                                .padding(.bottom, 12)
+                        }
+                        ForEach(document.replies) { reply in
+                            Box(navMode: .noNavigation, showGutter: !reply.hasChildren) {
+                                SnapshotRow(document: document, event: reply.event)
+                                    .padding(.bottom, 12)
+                            }
+                            .padding(.leading, reply.inset)
+                            .overlay { SnapshotRails(row: reply).allowsHitTesting(false) }
+                        }
+                    }
+                }
+            } else if let errorText { Text(errorText) }
+            else { ProgressView() }
+        }
+        .background(theme.listBackground)
+        .navigationTitle("Snapshot")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if let document {
+                    NavigationLink {
+                        SnapshotDetails(record: record, document: document)
+                    } label: {
+                        Image(systemName: "info.circle").foregroundColor(theme.accent)
+                    }
+                    .accessibilityLabel("Snapshot information")
+                }
+            }
+        }
+        .task {
+            guard document == nil else { return }
+            do {
+                let snapshot = try await SnapshotFiles.shared.load(record)
+                let folder = await SnapshotFiles.shared.mediaFolder(record)
+                let nested = SettingsStore.shared.nestedRepliesEnabled
+                document = await Task.detached {
+                    SnapshotDocument(snapshot: snapshot, folder: folder, nested: nested)
+                }.value
+            } catch { errorText = error.localizedDescription }
+        }
+    }
+}
+
+private struct SnapshotRails: View {
+    typealias Metrics = NestedThreadMetrics
+    let row: SnapshotReply
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        GeometryReader { proxy in
+            let height = proxy.size.height
+            Path { path in
+                func spine(_ inset: CGFloat, _ top: CGFloat, _ bottom: CGFloat) {
+                    let x = inset + Metrics.spineX
+                    path.move(to: CGPoint(x: x, y: top))
+                    path.addLine(to: CGPoint(x: x, y: bottom))
+                }
+                for inset in row.rails { spine(inset, 0, height) }
+                if row.linear { spine(row.inset, 0, DIMENSIONS.BOX_PADDING) }
+                if row.hasChildren { spine(row.inset, Metrics.spineBelowPfpY, height) }
+            }
+            .stroke(theme.lineColor, lineWidth: Metrics.lineWidth)
+            if let from = row.branchFrom {
+                BranchRailShape(railHeight: height, spineX: from + Metrics.spineX, midY: Metrics.branchY,
+                                endX: Metrics.branchEndX(stepInset: row.inset),
+                                cornerRadius: Metrics.cornerRadius, isLastSibling: row.last)
+                    .stroke(theme.lineColor, lineWidth: Metrics.lineWidth)
+            }
+        }
+    }
+}
+
+private struct SnapshotDetails: View {
+    let record: SnapshotRecord
+    let document: SnapshotDocument
+
+    var body: some View {
+        let snapshot = document.snapshot
+        NXList {
+            Section {
+                Text("Saved \(record.date.formatted())")
+                Text(record.mode.label)
+                if record.imported {
+                    Text("Imported archive. Media and completeness are supplied by the archive creator.")
+                        .font(.footnote).foregroundColor(.secondary)
+                }
+                Link("Snapshot format (NID-05)", destination: SnapshotSpecificationLink.url)
+            }
+            Section {
+                ForEach(PostSnapshot.Section.allCases, id: \.self) { part in
+                    if let events = document.sections[part] {
+                        NavigationLink {
+                            SnapshotPosts(document: document, events: events).navigationTitle(part.label)
+                        } label: { Text("\(part.label) (\(events.count))") }
+                    }
+                }
+                if !snapshot.embedded.isEmpty {
+                    NavigationLink {
+                        SnapshotPosts(document: document, events: snapshot.embedded).navigationTitle("Embedded posts")
+                    } label: { Text("Embedded posts (\(snapshot.embedded.count))") }
+                }
+            }
+            let issues = snapshot.warnings + snapshot.missing
+            if !issues.isEmpty {
+                Section {
+                    ForEach(issues.indices, id: \.self) { index in
+                        Text(verbatim: issues[index]).font(.footnote).textSelection(.enabled)
+                    }
+                } header: { Text("Unavailable items and warnings (\(issues.count))") }
+            }
+        }
+        .navigationTitle("Snapshot information")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct SnapshotPosts: View {
+    let document: SnapshotDocument
+    let events: [SnapshotEvent]
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(events) { event in
+                    Box(navMode: .noNavigation) {
+                        SnapshotRow(document: document, event: event).padding(.bottom, 12)
+                    }
+                }
+            }
+        }
+        .background(theme.listBackground)
     }
 }
 
 private struct SnapshotRow: View {
     let document: SnapshotDocument
     let event: SnapshotEvent
+    var detail = false
     var embedded = false
+    @Environment(\.theme) private var theme
+
+    private var request: SnapshotEvent? { document.zapRequests[event.id] }
+    private var pubkey: String { request?.pubkey ?? event.pubkey }
+    private var anonymous: Bool { event.kind == 9735 && request == nil }
 
     var body: some View {
-        let request = document.zapRequests[event.id]
-        let pubkey = request?.pubkey ?? event.pubkey
-        let anonymous = event.kind == 9735 && request == nil
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                if !anonymous, let picture = document.snapshot.profiles[pubkey]?.picture,
-                   let url = document.file(picture) {
-                    SnapshotPicture(url: url, avatar: true).frame(width: 42, height: 42).clipShape(Circle())
-                } else {
-                    Image(systemName: "person.crop.circle").font(.title).foregroundColor(.secondary)
+        Group {
+            if detail {
+                PostColumns.detail {
+                    avatar
+                    header
+                    Spacer(minLength: 0)
+                } content: {
+                    content
+                    if !document.snapshot.interactions.isEmpty { counts }
                 }
-                VStack(alignment: .leading) {
-                    Text(verbatim: anonymous ? String(localized: "Anonymous or unknown") : document.name(pubkey))
-                        .font(.headline).lineLimit(2)
-                    Text(Date(timeIntervalSince1970: Double(event.createdAt)).formatted()).font(.caption).foregroundColor(.secondary)
-                }
-            }
-            if let parent = event.parentId, parent != document.snapshot.root.id, let post = document.lookup[parent] {
-                Text("Reply to \(document.name(post.pubkey)) · \(post.preview.prefix(90))")
-                    .font(.caption).foregroundColor(.secondary).lineLimit(3)
-            }
-            if event.kind == 9735 {
-                if let msats = document.amounts[event.id] {
-                    Label("Zap receipt · \(msats / 1000) sats", systemImage: "bolt.fill")
-                } else { Label("Zap receipt", systemImage: "bolt.fill") }
-                if let request, !request.content.isEmpty { Text(verbatim: request.content) }
-            } else if event.kind == 6 || event.kind == 16 {
-                Label("Reposted", systemImage: "arrow.2.squarepath").foregroundColor(.secondary)
             } else {
-                if let title = event.tagValues("title").first { Text(verbatim: title).font(.title3.bold()) }
-                Text(verbatim: event.content).textSelection(.enabled)
-            }
-            ForEach(document.media[event.id] ?? [], id: \.self) { source in
-                if let url = document.file(source) {
-                    if PostSnapshot.movieTypes.contains(url.pathExtension) {
-                        SnapshotPlayer(url: url)
-                    } else { SnapshotPicture(url: url) }
-                } else {
-                    Label("Media unavailable", systemImage: "photo").foregroundColor(.secondary)
-                }
-            }
-            if !embedded {
-                ForEach(document.quotes[event.id] ?? [], id: \.self) { id in
-                    if let quoted = document.lookup[id] {
-                        if quoted.id != document.snapshot.root.id {
-                            SnapshotEmbeddedRow(document: document, event: quoted)
-                        }
-                    } else { Text("Embedded post unavailable").foregroundColor(.secondary) }
+                PostColumns.reply {
+                    avatar
+                } content: {
+                    header
+                    content
                 }
             }
         }
-        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var avatar: some View {
+        Group {
+            if !anonymous, let picture = document.snapshot.profiles[pubkey]?.picture,
+               let url = document.file(picture) {
+                SnapshotPicture(url: url, avatar: true)
+            } else {
+                Image(systemName: "person.crop.circle").resizable().foregroundColor(.secondary)
+            }
+        }
+        .frame(width: DIMENSIONS.POST_ROW_PFP_DIAMETER, height: DIMENSIONS.POST_ROW_PFP_DIAMETER)
+        .clipShape(Circle())
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading) {
+            PostHeaderView(pubkey: pubkey, name: anonymous ? String(localized: "Anonymous or unknown") : document.name(pubkey),
+                           via: event.tagValues("client").first, createdAt: Date(timeIntervalSince1970: Double(event.createdAt)),
+                           displayUserAgentEnabled: SettingsStore.shared.displayUserAgentEnabled, singleLine: !detail, isDetail: detail)
+        }
+        .environment(\.nxViewingContext, [.preview])
+    }
+
+    private var counts: some View {
+        VStack {
+            Divider()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 16) {
+                    ForEach(PostSnapshot.Section.allCases, id: \.self) { part in
+                        if let events = document.sections[part] {
+                            NavigationLink {
+                                SnapshotPosts(document: document, events: events).navigationTitle(part.label)
+                            } label: { Text("\(events.count) \(part.label)") }
+                        }
+                    }
+                }
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 10)
+    }
+
+    @ViewBuilder private var content: some View {
+        if event.kind == 9735 {
+            if let msats = document.amounts[event.id] {
+                Label("Zap receipt · \(msats / 1000) sats", systemImage: "bolt.fill")
+            } else { Label("Zap receipt", systemImage: "bolt.fill") }
+            if let request, !request.content.isEmpty { Text(verbatim: request.content) }
+        } else if event.kind == 6 || event.kind == 16 {
+            Label("Reposted", systemImage: "arrow.2.squarepath").foregroundColor(.secondary)
+        } else {
+            if let title = event.tagValues("title").first { Text(verbatim: title).font(.title3.bold()) }
+            if let text = document.text[event.id], !text.isEmpty {
+                Text(verbatim: text).font(.nosturBody()).textSelection(.enabled)
+            }
+        }
+        ForEach(document.media[event.id] ?? [], id: \.self) { source in
+            if let url = document.file(source) {
+                if PostSnapshot.movieTypes.contains(url.pathExtension) {
+                    SnapshotPlayer(url: url)
+                } else { SnapshotPicture(url: url) }
+            }
+        }
+        if !embedded {
+            ForEach(document.quotes[event.id] ?? [], id: \.self) { id in
+                if let quoted = document.lookup[id] {
+                    if quoted.id != document.snapshot.root.id {
+                        SnapshotEmbeddedRow(document: document, event: quoted)
+                    }
+                } else { Text("Embedded post unavailable").foregroundColor(.secondary) }
+            }
+        }
     }
 }
 

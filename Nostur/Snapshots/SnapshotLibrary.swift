@@ -1,4 +1,5 @@
 import SwiftUI
+import NavigationBackport
 import UniformTypeIdentifiers
 
 @MainActor
@@ -100,7 +101,6 @@ struct PostSnapshotSheet: View {
     let rootDismiss: () -> Void
     @Environment(\.theme) private var theme
     @ObservedObject private var library = SnapshotLibrary.shared
-    @State private var showViewer = false
     @State private var loaded = false
 
     var body: some View {
@@ -115,7 +115,7 @@ struct PostSnapshotSheet: View {
                 Text(failure).font(.footnote).foregroundColor(.secondary)
             }
             SavedSnapshots(items: library.records.filter { $0.rootID == id }, forPost: true)
-            Button { showViewer = true } label: {
+            NavigationLink { SnapshotCollection(rootDismiss: rootDismiss) } label: {
                 Label("View all snapshots", systemImage: "archivebox")
                     .foregroundColor(theme.accent)
             }
@@ -124,6 +124,7 @@ struct PostSnapshotSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .tint(theme.accent)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) { SnapshotSpecificationLink() }
             ToolbarItem(placement: .cancellationAction) {
                 Button { rootDismiss() } label: { Image(systemName: "xmark") }
                     .accessibilityLabel("Close")
@@ -133,7 +134,6 @@ struct PostSnapshotSheet: View {
             await library.reload()
             loaded = true
         }
-        .sheet(isPresented: $showViewer) { SnapshotViewerSheet() }
     }
 }
 
@@ -146,7 +146,7 @@ private struct SnapshotOptions: View {
     var body: some View {
         let current = library.mode(id)
         Section {
-            choice(.off, current: current, detail: "Keep any snapshots already saved.")
+            choice(.off, current: current)
             choice(.post, current: current, detail: "Include media, quoted posts, profiles and profile pictures.")
             choice(.interactions, current: current, detail: "Also include replies, reposts, quotes, reactions, zaps and their authors.")
             if current != .off && library.activeID == nil {
@@ -167,7 +167,7 @@ private struct SnapshotOptions: View {
         .disabled(library.activeID != nil)
     }
 
-    private func choice(_ mode: SnapshotMode, current: SnapshotMode, detail: LocalizedStringKey) -> some View {
+    private func choice(_ mode: SnapshotMode, current: SnapshotMode, detail: LocalizedStringKey? = nil) -> some View {
         Button {
             guard current != mode else { return }
             library.select(mode, id: id, account: account)
@@ -175,8 +175,10 @@ private struct SnapshotOptions: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(mode.label).foregroundColor(.primary)
-                    Text(detail).font(.footnote).foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let detail {
+                        Text(detail).font(.footnote).foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
                 if current == mode {
@@ -190,7 +192,7 @@ private struct SnapshotOptions: View {
     }
 }
 
-private extension SnapshotMode {
+extension SnapshotMode {
     var label: LocalizedStringKey {
         switch self {
         case .off: return "Off"
@@ -230,46 +232,79 @@ private struct SnapshotShareView: View {
 
 struct SnapshotViewerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        NBNavigationStack {
+            SnapshotCollection { dismiss() }
+        }
+        .tint(theme.accent)
+        .presentationBackgroundCompat(theme.listBackground)
+    }
+}
+
+struct SnapshotSpecificationLink: View {
+    @Environment(\.theme) private var theme
+    static let url = URL(string: "https://github.com/nostur-com/nids/blob/main/05.md")!
+
+    var body: some View {
+        Link(destination: Self.url) {
+            Image(systemName: "info.circle").foregroundColor(theme.accent)
+        }
+        .accessibilityLabel("About the snapshot format (NID-05)")
+    }
+}
+
+private struct SnapshotCollection: View {
+    let rootDismiss: () -> Void
+    @Environment(\.theme) private var theme
     @ObservedObject private var library = SnapshotLibrary.shared
     @State private var importing = false
     @State private var busy = false
-    @State private var selected: SnapshotRecord?
+    @State private var imported: SnapshotRecord?
+    @State private var showImported = false
 
     var body: some View {
-        NavigationView {
-            List {
-                Button { importing = true } label: { Label("Open ZIP archive", systemImage: "folder") }
-                    .disabled(busy)
-                if busy { ProgressView() }
-                if library.activeID != nil { SnapshotProgress() }
-                if let failure = library.failure { Text(failure).foregroundColor(.secondary) }
-                SavedSnapshots(items: library.records, forPost: false)
-                if library.records.isEmpty && !busy {
-                    Text("Save a snapshot from a post menu or open a Nostur ZIP archive.").foregroundColor(.secondary)
-                }
+        NXList {
+            Button { importing = true } label: {
+                Label("Import ZIP archive", systemImage: "square.and.arrow.down")
+                    .foregroundColor(theme.accent)
             }
-            .navigationTitle("Snapshots")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
-                }
+            .disabled(busy)
+            if busy { ProgressView() }
+            if library.activeID != nil { SnapshotProgress() }
+            if let failure = library.failure { Text(failure).foregroundColor(.secondary) }
+            SavedSnapshots(items: library.records, forPost: false)
+            if library.records.isEmpty && !busy {
+                Text("Save a snapshot from a post menu or import a ZIP archive.").foregroundColor(.secondary)
             }
-            .task { await library.reload() }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.zip]) { result in
-                busy = true
-                library.failure = nil
-                Task {
-                    defer { busy = false }
-                    do {
-                        let record = try await SnapshotFiles.shared.openZIP(result.get())
-                        await library.reload()
-                        selected = record
-                    } catch { library.failure = error.localizedDescription }
-                }
-            }
-            .sheet(item: $selected) { SnapshotReader(record: $0) }
         }
-        .navigationViewStyle(.stack)
+        .navigationTitle("Snapshots")
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(theme.accent)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(action: rootDismiss) { Image(systemName: "xmark") }.accessibilityLabel("Close")
+            }
+            ToolbarItem(placement: .primaryAction) { SnapshotSpecificationLink() }
+        }
+        .task { await library.reload() }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.zip]) { result in
+            busy = true
+            library.failure = nil
+            Task {
+                defer { busy = false }
+                do {
+                    let record = try await SnapshotFiles.shared.openZIP(result.get())
+                    await library.reload()
+                    imported = record
+                    showImported = true
+                } catch { library.failure = error.localizedDescription }
+            }
+        }
+        .nbNavigationDestination(isPresented: $showImported) {
+            if let imported { SnapshotReader(record: imported) }
+        }
     }
 }
 
@@ -278,7 +313,7 @@ private struct SavedSnapshots: View {
     let forPost: Bool
     @ObservedObject private var library = SnapshotLibrary.shared
     @State private var exporting: UUID?
-    @State private var selected: SnapshotRecord?
+    @Environment(\.theme) private var theme
     @State private var deleting: SnapshotRecord?
     @State private var share: SnapshotShare?
 
@@ -287,26 +322,18 @@ private struct SavedSnapshots: View {
             Section {
                 ForEach(items) { record in
                     HStack {
-                        Button { selected = record } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                if forPost {
-                                    Text(record.date, format: .dateTime.day().month().year().hour().minute())
-                                        .foregroundColor(.primary)
-                                    Text(record.mode.label).font(.subheadline).foregroundColor(.secondary)
-                                    if record.mode == .interactions {
-                                        Text("\(record.count) interactions").font(.caption).foregroundColor(.secondary)
-                                    }
-                                    if record.imported { Text("Imported").font(.caption) }
-                                } else {
-                                    Text(verbatim: record.title).lineLimit(3).foregroundColor(.primary)
-                                    Text(record.date.formatted()).font(.caption).foregroundColor(.secondary)
-                                    Text(record.mode.label).font(.caption)
+                        NavigationLink { SnapshotReader(record: record) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                if !forPost {
+                                    Text(verbatim: record.title).lineLimit(1).foregroundColor(.primary)
                                 }
-                                if record.missing > 0 {
-                                    Label("\(record.missing) issues", systemImage: "exclamationmark.triangle").font(.caption)
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                                Text(record.date, format: .dateTime.day().month().year().hour().minute())
+                                    .font(forPost ? .body : .footnote)
+                                    .foregroundColor(forPost ? .primary : .secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
                         Menu {
                             Button {
                                 exporting = record.id
@@ -322,9 +349,10 @@ private struct SavedSnapshots: View {
                             if exporting == record.id {
                                 ProgressView().padding(8)
                             } else {
-                                Image(systemName: "ellipsis.circle").padding(8)
+                                Image(systemName: "ellipsis.circle").foregroundColor(theme.accent).padding(8)
                             }
                         }
+                        .buttonStyle(.borderless)
                         .disabled(exporting != nil)
                         .accessibilityLabel("Snapshot actions")
                     }
@@ -332,7 +360,6 @@ private struct SavedSnapshots: View {
             } header: {
                 Text("Saved snapshots")
             }
-            .sheet(item: $selected) { SnapshotReader(record: $0) }
             .sheet(item: $share) { SnapshotShareView(share: $0) }
             .alert("Delete this snapshot?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                    presenting: deleting) { record in

@@ -17,6 +17,65 @@ final class PostSnapshotTests: XCTestCase {
         return (folder, SnapshotFiles(base: folder))
     }
 
+    func testSnapshotTextPreservesLongerLinksAndProse() throws {
+        let photo = "https://example.org/image.jpg"
+        let caption = "📸 a photo \(photo)?size=large"
+        let event = try signed("\(caption)\n\(photo)")
+        XCTAssertEqual(event.snapshotText(renderedMedia: [photo, "photo"]), caption)
+        XCTAssertEqual(event.snapshotText(renderedMedia: []), event.content)
+    }
+
+    func testSnapshotThreadKeepsOrphansAndGroupsBranches() throws {
+        let parent = try signed("parent")
+        let orphan = try signed("orphan", tags: [["e", String(repeating: "a", count: 64)]])
+        let first = try signed("first", tags: [["e", parent.id, "", "reply"]])
+        let second = try signed("second", tags: [["e", parent.id, "", "reply"]])
+        let child = try signed("child", tags: [["e", first.id, "", "reply"]])
+        let rows = SnapshotReply.thread([child, second, first, orphan, parent, first])
+        XCTAssertEqual(rows.count, 5)
+        XCTAssertEqual(Set(rows.filter { $0.inset == 0 }.map(\.id)), [parent.id, orphan.id])
+        let index = try XCTUnwrap(rows.firstIndex { $0.id == first.id })
+        XCTAssertEqual(rows[index].inset, NestedThreadMetrics.branchInset)
+        XCTAssertEqual(rows[index + 1].id, child.id)
+        XCTAssertTrue(rows[index + 1].linear)
+    }
+
+    // Signed interoperability example published in nostur-com/nids/05.md.
+    func testNID05ExampleRoundTrip() async throws {
+        let json = #"""
+        {
+          "version": 1,
+          "date": 819491402,
+          "mode": "post",
+          "root": {
+            "pubkey": "76081068171c0c63214588c8254caf371aa456ef2afb92bb104d041654c7c698",
+            "tags": [],
+            "created_at": 1797798542,
+            "id": "3945f88b0f7c03a88a52c377c3833881711840584b3e8bfba6d33eb823a13c67",
+            "kind": 1,
+            "content": "Hello, snapshots!",
+            "sig": "758647abcd898356efabcccabace4a5978b56caaeed4ab28ed67611f0aefbdc14fe72fc03acfdaae3254c7272a331f101772aeb453ddaa3d9ce35e6223fffcc1"
+          },
+          "embedded": [],
+          "interactions": [],
+          "profiles": {},
+          "media": {},
+          "missing": [],
+          "warnings": []
+        }
+        """#
+        let snapshot = try JSONDecoder().decode(PostSnapshot.self, from: Data(json.utf8))
+        XCTAssertEqual(snapshot.date.timeIntervalSince1970, Double(snapshot.root.createdAt) + 60)
+        let (folder, files) = storage()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let saved = try await files.save(snapshot, folder: files.stage())
+        let zip = try await files.export(saved)
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let imported = try await files.openZIP(zip)
+        let loaded = try await files.load(imported)
+        XCTAssertEqual(loaded.root, snapshot.root)
+    }
+
     func testOpeningModesEnforceStartingState() throws {
         let id = String(repeating: "a", count: 64)
         XCTAssertEqual(OpeningMode.postID(" nostr:" + id.uppercased()), id)

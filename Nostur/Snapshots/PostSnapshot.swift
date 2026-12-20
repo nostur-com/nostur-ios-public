@@ -134,6 +134,21 @@ extension YearReviewEvent {
     private static let blossomPattern = try! NSRegularExpression(pattern: BlossomURI.pattern)
     private static let mediaPattern = try! NSRegularExpression(pattern: #"https?://[^\s<>"\[\]]+"#, options: .caseInsensitive)
 
+    // Hide only complete links rendered as local media. A tag value may
+    // also be a prefix of a longer URL or even ordinary prose.
+    func snapshotText(renderedMedia: Set<String>) -> String {
+        guard !renderedMedia.isEmpty else { return content }
+        let text = content as NSString
+        let result = NSMutableString(string: content)
+        let range = NSRange(location: 0, length: text.length)
+        for match in Self.mediaPattern.matches(in: content, range: range).reversed() {
+            let item = text.substring(with: match.range)
+            guard renderedMedia.contains(item) else { continue }
+            result.deleteCharacters(in: match.range)
+        }
+        return (result as String).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var snapshotMedia: [String] {
         guard kind != 6, kind != 16, kind != 9735, kind != 7 else { return [] }
         var urls = tagValues("url") + tagValues("image") + tagValues("thumb")
