@@ -18,6 +18,7 @@ struct DayView: View {
             ForEach(day.messages) { message in
                 BalloonView17(nrChatMessage: message, accountPubkey: ourAccountPubkey, vm: vm)
                     .id(message.id)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
         

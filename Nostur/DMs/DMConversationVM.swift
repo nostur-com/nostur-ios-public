@@ -43,6 +43,15 @@ struct PendingFileAttachment {
     }
 }
 
+struct ShownOutgoingDM {
+    let messageId: String
+    fileprivate let rumorEvent: NostrEssentials.Event
+    fileprivate let added: NRChatMessage?
+    fileprivate let keys: NostrEssentials.Keys
+    fileprivate let expiresAt: Int?
+    fileprivate let recipientCount: Int
+}
+
 class ConversionVM: ObservableObject {
     private final class WeakConversionVMBox {
         weak var value: ConversionVM?
@@ -651,83 +660,223 @@ class ConversionVM: ObservableObject {
             self.checkForDisappearingMessagesRequest([newChatMessage])
         }
 
-        let yearId = yearIdFormatter.string(from: messageDate)
-        
-        if case .ready(let years) = self.viewState {
-            // Does the year exist?
-            if let year = years.first(where: { $0.year == yearId }) {
-                // Does the day exist?
-                if let day = year.days.first(where: { $0.dayId == dayIdFormatter.string(from: messageDate) }) {
-                    // Add message to existing day
-                    Task { @MainActor in
-                        withAnimation {
-                            lastMessageId = rumorNEvent.id
-                            self.objectWillChange.send() // without this view doesn't update properly
-                            day.messages = (day.messages + [newChatMessage]).sorted(by: { $0.createdAt < $1.createdAt })
-                        }
-                    }
-                }
-                else { // Add the day to existing year
-                    Task { @MainActor in
-                        withAnimation {
-                            lastMessageId = rumorNEvent.id
-                            self.objectWillChange.send() // without this view doesn't update properly
-                            year.days = [ConversationDay(
-                                dayId: dayIdFormatter.string(from: messageDate),
-                                date: messageDate,
-                                messages: [newChatMessage]
-                            )] + year.days
-                        }
-                    }
-                }
-            }
-            else { // add new year, and new day
-                Task { @MainActor in
-                    withAnimation {
-                        lastMessageId = rumorNEvent.id
-                        self.objectWillChange.send() // without this view doesn't update properly
-                        
-                        self.viewState = .ready(
-                            (years + [
-                            ConversationYear(
-                                year: yearId,
-                                days: [ConversationDay(
-                                    dayId: dayIdFormatter.string(from: messageDate),
-                                    date: messageDate,
-                                    messages: [newChatMessage]
-                            )])]).sorted(by: { $0.year > $1.year })
-                        )
-                    }
-                }
-            }
-        }
-        else { // Add the year and new day
-            Task { @MainActor in
-                withAnimation {
-                    self.objectWillChange.send() // without this view doesn't update properly
-                    self.viewState = .ready([
-                        ConversationYear(
-                            year: yearId,
-                            days: [ConversationDay(
-                                dayId: dayIdFormatter.string(from: messageDate),
-                                date: messageDate,
-                                messages: [newChatMessage]
-                            )]
-                        )
-                    ])
-                }
+        // Sending already runs on the main thread. Another hop would wait until
+        // gift-wrap encryption finishes, so the bubble would appear late.
+        if Thread.isMainThread {
+            insertIntoConversation(newChatMessage, id: rumorNEvent.id, date: messageDate)
+        } else {
+            let messageDate = messageDate
+            let messageId = rumorNEvent.id
+            DispatchQueue.main.async {
+                self.insertIntoConversation(newChatMessage, id: messageId, date: messageDate)
             }
         }
         
         return newChatMessage
     }
+
+    private func insertIntoConversation(_ message: NRChatMessage, id: String, date messageDate: Date) {
+        let yearId = yearIdFormatter.string(from: messageDate)
+        let dayId = dayIdFormatter.string(from: messageDate)
+
+        if case .ready(let years) = viewState {
+            if let year = years.first(where: { $0.year == yearId }) {
+                if let day = year.days.first(where: { $0.dayId == dayId }) {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        lastMessageId = id
+                        objectWillChange.send()
+                        day.messages = (day.messages + [message]).sorted(by: { $0.createdAt < $1.createdAt })
+                    }
+                } else {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        lastMessageId = id
+                        objectWillChange.send()
+                        year.days = [ConversationDay(dayId: dayId, date: messageDate, messages: [message])] + year.days
+                    }
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    lastMessageId = id
+                    objectWillChange.send()
+                    viewState = .ready(
+                        (years + [
+                            ConversationYear(
+                                year: yearId,
+                                days: [ConversationDay(dayId: dayId, date: messageDate, messages: [message])]
+                            )
+                        ]).sorted(by: { $0.year > $1.year })
+                    )
+                }
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) {
+                objectWillChange.send()
+                viewState = .ready([
+                    ConversationYear(
+                        year: yearId,
+                        days: [ConversationDay(dayId: dayId, date: messageDate, messages: [message])]
+                    )
+                ])
+            }
+        }
+    }
+
+    private func removeFromView(_ id: String) {
+        onScreenIds.remove(id)
+        guard case .ready(let years) = viewState else { return }
+        for year in years {
+            for day in year.days where day.messages.contains(where: { $0.id == id }) {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    objectWillChange.send()
+                    day.messages.removeAll { $0.id == id }
+                }
+                return
+            }
+        }
+    }
     
     @MainActor public func sendMessage(_ message: String, quotingNow: NRChatMessage? = nil, replyingNow: NRChatMessage? = nil) async throws {
         if self.conversationVersion == 17 {
-            try await self.sendMessage17(message, quotingNow: quotingNow, replyingNow: replyingNow)
+            let shown = try showOutgoingMessage(message, quotingNow: quotingNow, replyingNow: replyingNow)
+            try await deliverOutgoingMessage(shown)
         }
         else {
             try await self.sendMessage04(message)
+        }
+    }
+
+    /// Puts the bubble on screen before any encryption or proof-of-work.
+    @MainActor
+    func showOutgoingMessage(_ message: String, quotingNow quoted: NRChatMessage? = nil, replyingNow replyingTo: NRChatMessage? = nil) throws -> ShownOutgoingDM {
+        guard let privKey = AccountManager.shared.getPrivateKeyHex(pubkey: ourAccountPubkey), let ourkeys = try? NostrEssentials.Keys(privateKeyHex: privKey) else { throw DMError.PrivateKeyMissing }
+
+        let content = if (SettingsStore.shared.replaceNsecWithHunter2Enabled) {
+            replaceNsecWithHunter2(message)
+        }
+        else { message }
+
+        // Include ourselves. Others are sorted and our key is last, so a client that keys the
+        // sender's copy off the first p tag does not file it as a chat with ourselves.
+        var tags: [Tag] = dmRumorParticipantOrder(participants: participants, ourPubkey: ourAccountPubkey).map { Tag(["p", $0]) }
+
+        if let quoted {
+            tags.append(Tag(["q", quoted.id]))
+        }
+
+        if let replyingTo {
+            tags.append(Tag(["e", replyingTo.id]))
+        }
+
+        // NIP-40: resolve a single expiration anchor for this message. The tag goes on the gift
+        // wrap (1059) so relays/other clients honor it, and on the stored rumor so our own local
+        // copy shows the countdown and gets purged. Strategy A: anchor to a randomized past time.
+        let expiresAt: Int? = resolvedExpiryDuration().map { DMExpiry.expiresAt(createdAt: nip59CreatedAt(), durationSeconds: $0) }
+        if let expiresAt {
+            tags.append(Tag(["expiration", String(expiresAt)]))
+        }
+
+        let messageDate = Date()
+        let rumor = NostrEssentials.Event(
+            pubkey: ourAccountPubkey,
+            content: content,
+            kind: 14,
+            created_at: Int(messageDate.timeIntervalSince1970),
+            tags: tags
+        )
+        let rumorEvent = createRumor(rumor)
+        let rumorNEvent = NEvent.fromNostrEssentialsEvent(rumorEvent)
+        let added = addToView(rumorNEvent, ourkeys, messageDate)
+        return ShownOutgoingDM(
+            messageId: rumorNEvent.id,
+            rumorEvent: rumorEvent,
+            added: added,
+            keys: ourkeys,
+            expiresAt: expiresAt,
+            recipientCount: participants.subtracting([ourAccountPubkey]).count
+        )
+    }
+
+    @MainActor
+    func deliverOutgoingMessage(_ shown: ShownOutgoingDM) async throws {
+        await Task.yield()
+        let rumorEvent = shown.rumorEvent
+        let ourkeys = shown.keys
+        let expiresAt = shown.expiresAt
+        let addedChatMessage = shown.added
+        let recipientPubkeysCount = shown.recipientCount
+        let minedWraps: [String: DMGiftWrapDetails]
+        do {
+            minedWraps = try await prepareMinedDMWraps(rumorEvent, keys: ourkeys, expiresAt: expiresAt)
+        } catch {
+            if addedChatMessage != nil {
+                removeFromView(shown.messageId)
+            }
+            throw error
+        }
+
+        // Wrap and create send jobs for all receivers (including self)
+        // Keep jobs local so successive or overlapping sends cannot share wraps or delivery status.
+        var sendJobs: [(receiver: String, wrappedEvent: NostrEssentials.Event, relays: Set<String>, details: DMGiftWrapDetails?)] = []
+        for (n, receiverPubkey) in participants.enumerated() {
+            do {
+                let details = try await outgoingWrap(for: receiverPubkey, rumor: rumorEvent, keys: ourkeys, expiresAt: expiresAt, mined: minedWraps)
+                let giftWrap = details.giftWrap
+                let giftWrapId = giftWrap.fallbackId()
+                if receiverPubkey == ourAccountPubkey {
+                    // save message to local db and giftwrap to ourselve (relay backup)  (we can't unwrap sent to receipents, can only unwrap received to our pubkey)
+                    await bg().perform {
+                        _ = Event.saveEvent(event: rumorEvent, wrapId: giftWrapId, context: bg())
+                        MessageParser.shared.pendingOkWrapIds.insert(giftWrapId) // When "OK" comes back, "relays" on rumor need to be updated, not on wrap.
+                    }
+                }
+
+                let relays = await getDMrelays(for: receiverPubkey)
+#if DEBUG
+                L.og.debug("💌💌 1. (\(n+1)/\(recipientPubkeysCount)) Preparing sendJobs. To: \(nameOrPubkey(receiverPubkey)) relays: \(relays)")
+#endif
+
+                // If receiver has no relays, use our own relays as fallback for sending
+                let relaysWithFallback = if relays.isEmpty {
+                    await getDMrelays(for: ourAccountPubkey)
+                } else {
+                    relays
+                }
+
+                if relaysWithFallback.isEmpty {
+                    addedChatMessage?.dmSendResult[receiverPubkey] = RecipientResult(recipientPubkey: receiverPubkey, relayResults: [:])
+                }
+
+                sendJobs.append((receiver: receiverPubkey, wrappedEvent: giftWrap, relays: relaysWithFallback, details: details))
+            }
+            catch {
+#if DEBUG
+                L.og.debug("🔴🔴 💌💌 error while trying to wrap \(error)")
+#endif
+            }
+        }
+
+        addedChatMessage?.dmSendResult = sendJobs.reduce(into: [:]) { dmSendJobs, sendJob in
+            dmSendJobs[sendJob.receiver] = RecipientResult(
+                recipientPubkey: sendJob.receiver,
+                relayResults: sendJob.relays.reduce(into: [:]) { relays, relay in
+                    relays[relay] = .sending
+                },
+                giftWrapDetails: sendJob.details
+            )
+        }
+
+        for sendJob in sendJobs {
+            addedChatMessage?.dmSendResult[sendJob.receiver]?.retryHandler = { [weak self, weak addedChatMessage] relay in
+                guard let self, let addedChatMessage else { return }
+                self.sendToDMRelays(receiverPubkey: sendJob.receiver, wrappedEvent: sendJob.wrappedEvent, relays: [relay], rumorId: rumorEvent.fallbackId(), addedChatMessage: addedChatMessage)
+            }
+        }
+
+        guard let addedChatMessage else { return }
+        let rumorEventId = rumorEvent.fallbackId()
+
+        for job in sendJobs {
+            sendToDMRelays(receiverPubkey: job.receiver, wrappedEvent: job.wrappedEvent, relays: job.relays, rumorId: rumorEventId, addedChatMessage: addedChatMessage)
         }
     }
 
@@ -744,7 +893,7 @@ class ConversionVM: ObservableObject {
             return
         }
 
-        var tags: [Tag] = participants.map { Tag(["p", $0]) }
+        var tags: [Tag] = dmRumorParticipantOrder(participants: participants, ourPubkey: ourAccountPubkey).map { Tag(["p", $0]) }
         tags.append(Tag(["e", message.id]))
         // NIP-25: identify the kind being reacted to. Required so giftwrapped DM
         // reactions (kind 14/15) are not confused with private post reactions.
@@ -840,122 +989,12 @@ class ConversionVM: ObservableObject {
         }
 
         if let signedEvent = try? nEvent.sign(keys) {
-            Unpublisher.shared.publishNow(signedEvent)
             _ = addToView(signedEvent, keys, messageDate)
+            await Task.yield()
+            Unpublisher.shared.publishNow(signedEvent)
             return
         }
         throw DMError.Unknown
-    }
-    
-    @MainActor
-    private func sendMessage17(_ message: String, quotingNow quoted: NRChatMessage? = nil, replyingNow replyingTo: NRChatMessage? = nil) async throws {
-        guard let privKey = AccountManager.shared.getPrivateKeyHex(pubkey: ourAccountPubkey), let ourkeys = try? NostrEssentials.Keys(privateKeyHex: privKey) else { throw DMError.PrivateKeyMissing }
-        
-        
-        let recipientPubkeys = participants.subtracting([ourAccountPubkey])
-        let content = if (SettingsStore.shared.replaceNsecWithHunter2Enabled) {
-            replaceNsecWithHunter2(message)
-        }
-        else { message }
-        
-        var tags: [Tag] = participants.map { Tag(["p", $0]) } // include ourselves for compatibility with 0xChat (seems to ignore .pubkey)
-        
-        if let quoted {
-            tags.append(Tag(["q", quoted.id]))
-        }
-        
-        if let replyingTo {
-            tags.append(Tag(["e", replyingTo.id]))
-        }
-
-        // NIP-40: resolve a single expiration anchor for this message. The tag goes on the gift
-        // wrap (1059) so relays/other clients honor it, and on the stored rumor so our own local
-        // copy shows the countdown and gets purged. Strategy A: anchor to a randomized past time.
-        let expiresAt: Int? = resolvedExpiryDuration().map { DMExpiry.expiresAt(createdAt: nip59CreatedAt(), durationSeconds: $0) }
-        if let expiresAt {
-            tags.append(Tag(["expiration", String(expiresAt)]))
-        }
-
-        let messageDate = Date()
-        let message = NostrEssentials.Event(
-            pubkey: ourAccountPubkey,
-            content: content,
-            kind: 14,
-            created_at: Int(messageDate.timeIntervalSince1970),
-            tags: tags
-        )
-        let rumorEvent = createRumor(message) // makes sure sig is removed and adds id
-        let minedWraps = try await prepareMinedDMWraps(rumorEvent, keys: ourkeys, expiresAt: expiresAt)
-        
-        let rumorNEvent = NEvent.fromNostrEssentialsEvent(rumorEvent)
-        let addedChatMessage = addToView(rumorNEvent, ourkeys, messageDate)
-        
-        // Wrap and create send jobs for all receivers (including self)
-        // Keep jobs local so successive or overlapping sends cannot share wraps or delivery status.
-        var sendJobs: [(receiver: String, wrappedEvent: NostrEssentials.Event, relays: Set<String>, details: DMGiftWrapDetails?)] = []
-        for (n, receiverPubkey) in participants.enumerated() {
-            // wrap message
-            do {
-                let details = try minedWraps[receiverPubkey] ?? makeOutgoingDMWrap(rumorEvent, receiver: receiverPubkey, keys: ourkeys, expiresAt: expiresAt)
-                let giftWrap = details.giftWrap
-                let giftWrapId = giftWrap.fallbackId()
-                if receiverPubkey == ourAccountPubkey {
-                    // save message to local db and giftwrap to ourselve (relay backup)  (we can't unwrap sent to receipents, can only unwrap received to our pubkey)
-                    await bg().perform {
-                        _ = Event.saveEvent(event: rumorEvent, wrapId: giftWrapId, context: bg())
-                        MessageParser.shared.pendingOkWrapIds.insert(giftWrapId) // When "OK" comes back, "relays" on rumor need to be updated, not on wrap.
-                    }
-                }
-
-                let relays = await getDMrelays(for: receiverPubkey)
-#if DEBUG
-                L.og.debug("💌💌 1. (\(n+1)/\(recipientPubkeys.count)) Preparing sendJobs. To: \(nameOrPubkey(receiverPubkey)) relays: \(relays)")
-#endif
-                
-
-                // If receiver has no relays, use our own relays as fallback for sending
-                let relaysWithFallback = if relays.isEmpty {
-                    await getDMrelays(for: ourAccountPubkey)
-                } else {
-                    relays
-                }
-                
-                if relaysWithFallback.isEmpty {
-                    addedChatMessage?.dmSendResult[receiverPubkey] = RecipientResult(recipientPubkey: receiverPubkey, relayResults: [:])
-                }
-                
-                sendJobs.append((receiver: receiverPubkey, wrappedEvent: giftWrap, relays: relaysWithFallback, details: details))
-            }
-            catch {
-#if DEBUG
-                L.og.debug("🔴🔴 💌💌 error while trying to wrap \(error)")
-#endif
-            }
-        }
-        
-        addedChatMessage?.dmSendResult = sendJobs.reduce(into: [:]) { dmSendJobs, sendJob in
-            dmSendJobs[sendJob.receiver] = RecipientResult(
-                recipientPubkey: sendJob.receiver,
-                relayResults: sendJob.relays.reduce(into: [:]) { relays, relay in
-                    relays[relay] = .sending
-                },
-                giftWrapDetails: sendJob.details
-            )
-        }
-
-        for sendJob in sendJobs {
-            addedChatMessage?.dmSendResult[sendJob.receiver]?.retryHandler = { [weak self, weak addedChatMessage] relay in
-                guard let self, let addedChatMessage else { return }
-                self.sendToDMRelays(receiverPubkey: sendJob.receiver, wrappedEvent: sendJob.wrappedEvent, relays: [relay], rumorId: rumorEvent.fallbackId(), addedChatMessage: addedChatMessage)
-            }
-        }
-        
-        guard let addedChatMessage else { return }
-        let rumorEventId = rumorEvent.fallbackId()
-        
-        for job in sendJobs {
-            sendToDMRelays(receiverPubkey: job.receiver, wrappedEvent: job.wrappedEvent, relays: job.relays, rumorId: rumorEventId, addedChatMessage: addedChatMessage)
-        }
     }
 
     @MainActor
@@ -976,8 +1015,30 @@ class ConversionVM: ObservableObject {
         }
     }
 
-    private func makeOutgoingDMWrap(_ rumor: NostrEssentials.Event, receiver: String, keys: NostrEssentials.Keys,
-                                    expiresAt: Int?) throws -> DMGiftWrapDetails {
+    private func outgoingWrap(for receiver: String, rumor: NostrEssentials.Event, keys: NostrEssentials.Keys,
+                              expiresAt: Int?, mined: [String: DMGiftWrapDetails]) async throws -> DMGiftWrapDetails {
+        if let prepared = mined[receiver] {
+            return prepared
+        }
+        return try await makeOutgoingDMWrapOffMain(rumor, receiver: receiver, keys: keys, expiresAt: expiresAt)
+    }
+
+    /// NIP-44 sealing is slow. Keep it off the main thread so the new bubble can animate.
+    private func makeOutgoingDMWrapOffMain(_ rumor: NostrEssentials.Event, receiver: String, keys: NostrEssentials.Keys,
+                                           expiresAt: Int?) async throws -> DMGiftWrapDetails {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    continuation.resume(returning: try Self.wrapDM(rumor, receiver: receiver, keys: keys, expiresAt: expiresAt))
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    private static func wrapDM(_ rumor: NostrEssentials.Event, receiver: String, keys: NostrEssentials.Keys,
+                               expiresAt: Int?) throws -> DMGiftWrapDetails {
         var seal: NostrEssentials.Event?
         let wrap = try createGiftWrapWithExpiration(rumor, receiverPubkey: receiver, keys: keys, expiresAt: expiresAt, onSeal: { seal = $0 })
         guard let seal else { throw DMError.Unknown }
@@ -1016,7 +1077,7 @@ class ConversionVM: ObservableObject {
         }
         
         // 3. Build kind 15 rumor tags
-        var tags: [Tag] = participants.map { Tag(["p", $0]) }
+        var tags: [Tag] = dmRumorParticipantOrder(participants: participants, ourPubkey: ourAccountPubkey).map { Tag(["p", $0]) }
         tags.append(Tag(["file-type", mimeType]))
         tags.append(Tag(["encryption-algorithm", "aes-gcm"]))
         tags.append(Tag(["decryption-key", encrypted.key.map { String(format: "%02x", $0) }.joined()]))
@@ -1044,16 +1105,24 @@ class ConversionVM: ObservableObject {
             tags: tags
         )
         let rumorEvent = createRumor(message)
-        let minedWraps = try await prepareMinedDMWraps(rumorEvent, keys: ourkeys, expiresAt: expiresAt)
-        
         let rumorNEvent = NEvent.fromNostrEssentialsEvent(rumorEvent)
         let addedChatMessage = addToView(rumorNEvent, ourkeys, messageDate)
+        await Task.yield()
+        let minedWraps: [String: DMGiftWrapDetails]
+        do {
+            minedWraps = try await prepareMinedDMWraps(rumorEvent, keys: ourkeys, expiresAt: expiresAt)
+        } catch {
+            if addedChatMessage != nil {
+                removeFromView(rumorNEvent.id)
+            }
+            throw error
+        }
         
         // 5. Gift wrap and send to all participants (same as sendMessage17)
         var sendJobs: [(receiver: String, wrappedEvent: NostrEssentials.Event, relays: Set<String>, details: DMGiftWrapDetails?)] = []
         for (n, receiverPubkey) in participants.enumerated() {
             do {
-                let details = try minedWraps[receiverPubkey] ?? makeOutgoingDMWrap(rumorEvent, receiver: receiverPubkey, keys: ourkeys, expiresAt: expiresAt)
+                let details = try await outgoingWrap(for: receiverPubkey, rumor: rumorEvent, keys: ourkeys, expiresAt: expiresAt, mined: minedWraps)
                 let giftWrap = details.giftWrap
                 let giftWrapId = giftWrap.fallbackId()
                 if receiverPubkey == ourAccountPubkey {

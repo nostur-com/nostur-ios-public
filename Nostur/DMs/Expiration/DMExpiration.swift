@@ -99,7 +99,16 @@ func createGiftWrapWithExpiration(_ rumor: NostrEssentials.Event, receiverPubkey
 
 func createMinedDMGiftWrap(_ rumor: NostrEssentials.Event, receiverPubkey: String, keys: NostrEssentials.Keys,
                            expiresAt: Int?, target: Int) async throws -> DMGiftWrapDetails {
-    let (unsignedWrap, seal, oneTimeUseKeys) = try prepareDMGiftWrap(rumor, receiverPubkey: receiverPubkey, keys: keys, expiresAt: expiresAt)
+    let prepared = try await withCheckedThrowingContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                continuation.resume(returning: try prepareDMGiftWrap(rumor, receiverPubkey: receiverPubkey, keys: keys, expiresAt: expiresAt))
+            } catch {
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+    let (unsignedWrap, seal, oneTimeUseKeys) = prepared
     var mined = try await PostProofOfWork.mine(NEvent.fromNostrEssentialsEvent(unsignedWrap), target: target)
     try Task.checkCancellation()
     let signed = try mined.sign(oneTimeUseKeys)

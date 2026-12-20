@@ -5,11 +5,10 @@ import UIKit
 
 @MainActor
 struct DMComposerLayoutTests {
-    @Test func dmReturnInsertsNewlineWithoutSending() async throws {
+    @Test func dmReturnSendsInsteadOfInsertingNewline() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         var submitCount = 0
         let host = UIHostingController(rootView: EditorLayoutProbe(
-            submitsOnReturn: false,
             onSubmit: { submitCount += 1 }
         ))
         let window = UIWindow(windowScene: scene)
@@ -20,13 +19,14 @@ struct DMComposerLayoutTests {
         try await Task.sleep(nanoseconds: 50_000_000)
         host.view.layoutIfNeeded()
         let editor = try #require(findEditor(in: host.view))
-        #expect(editor.returnKeyType == .default)
-        editor.selectedRange = NSRange(location: 2, length: 0)
-        editor.insertText("\n")
-        editor.insertText("Second line")
-        try await Task.sleep(nanoseconds: 50_000_000)
-        #expect(editor.text == "Hi\nSecond line")
-        #expect(submitCount == 0)
+        #expect(editor.returnKeyType == .send)
+        let acceptsNewline = editor.delegate?.textView?(
+            editor,
+            shouldChangeTextIn: NSRange(location: (editor.text as NSString).length, length: 0),
+            replacementText: "\n"
+        )
+        #expect(acceptsNewline == false)
+        #expect(submitCount == 1)
     }
 
     @Test func liveChatReturnStillSends() {
@@ -45,6 +45,113 @@ struct DMComposerLayoutTests {
         )
         #expect(!acceptsNewline)
         #expect(submitCount == 1)
+    }
+
+    @Test func shiftReturnInsertsNewlineWithoutSending() {
+        var submitCount = 0
+        let editor = MentionHighlightingTextView(
+            text: .constant("Hi"),
+            attributedText: nil,
+            height: .constant(36),
+            accentColor: .systemBlue,
+            onSubmit: { submitCount += 1 },
+            returnModifiersOverride: { (shift: true, command: false) }
+        )
+        let acceptsNewline = editor.makeCoordinator().textView(
+            UITextView(),
+            shouldChangeTextIn: NSRange(location: 2, length: 0),
+            replacementText: "\n"
+        )
+        #expect(acceptsNewline)
+        #expect(submitCount == 0)
+    }
+
+    @Test func pastedNewlineStaysInTheMessage() {
+        var submitCount = 0
+        let editor = MentionHighlightingTextView(
+            text: .constant("Hi"),
+            attributedText: nil,
+            height: .constant(36),
+            accentColor: .systemBlue,
+            onSubmit: { submitCount += 1 }
+        )
+        let acceptsNewline = editor.makeCoordinator().textView(
+            UITextView(),
+            shouldChangeTextIn: NSRange(location: 2, length: 0),
+            replacementText: "one\ntwo"
+        )
+        #expect(acceptsNewline)
+        #expect(submitCount == 0)
+    }
+
+    @Test func sendKeepsComposerFocusUntilTheUserDismissesIt() {
+        defer {
+            MediaPasteTextView.requestedHoldUntil = .distantPast
+            MediaPasteTextView.dismissRequested = false
+        }
+        var focused = true
+        let focus = Binding(get: { focused }, set: { focused = $0 })
+        var draft = "Hi"
+        let text = Binding(get: { draft }, set: { draft = $0 })
+        let editor = MentionHighlightingTextView(
+            text: text,
+            attributedText: nil,
+            height: .constant(36),
+            accentColor: .systemBlue,
+            onSubmit: nil,
+            isFocused: focus,
+            keepsFocusOnUpdate: true
+        )
+        let coordinator = editor.makeCoordinator()
+        let textView = MediaPasteTextView()
+        textView.delegate = coordinator
+        textView.text = "Hi"
+
+        coordinator.holdFocus()
+        coordinator.textViewDidEndEditing(textView)
+        #expect(focused)
+
+        draft = ""
+        coordinator.applyExternalTextIfNeeded(to: textView)
+        #expect(textView.text == "")
+        #expect(focused)
+
+        let plain = MentionHighlightingTextView(
+            text: .constant("Hi"),
+            attributedText: nil,
+            height: .constant(36),
+            accentColor: .systemBlue,
+            onSubmit: nil,
+            isFocused: focus
+        )
+        focused = true
+        plain.makeCoordinator().textViewDidEndEditing(UITextView())
+        #expect(!focused)
+
+        focused = true
+        coordinator.holdFocus()
+        MediaPasteTextView.dismissComposerFocus()
+        coordinator.textViewDidEndEditing(textView)
+        #expect(!focused)
+    }
+
+    @Test func commandReturnDoesNotSendFromTheTextView() {
+        var submitCount = 0
+        let editor = MentionHighlightingTextView(
+            text: .constant("Hi"),
+            attributedText: nil,
+            height: .constant(36),
+            accentColor: .systemBlue,
+            onSubmit: { submitCount += 1 },
+            returnModifiersOverride: { (shift: false, command: true) }
+        )
+        let acceptsNewline = editor.makeCoordinator().textView(
+            UITextView(),
+            shouldChangeTextIn: NSRange(location: 2, length: 0),
+            replacementText: "\n"
+        )
+        #expect(acceptsNewline == false)
+        #expect(submitCount == 0)
     }
 
     @Test func typingLongMessagesKeepsEditorWithinAvailableWidth() async throws {

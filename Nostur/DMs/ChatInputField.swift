@@ -157,8 +157,12 @@ struct MentionHighlightingTextView: UIViewRepresentable {
     let accentColor: UIColor
     let onSubmit: (() -> Void)?
     var submitsOnReturn: Bool = true
+    /// Tests inject this. The app reads the hardware Shift and Command keys.
+    var returnModifiersOverride: (() -> (shift: Bool, command: Bool))? = nil
     var onPasteMedia: ((NSItemProvider, UTType) -> Void)? = nil
     var isFocused: Binding<Bool>? = nil
+    /// DM composer: a send clears the draft and scrolls. Keep the caret anyway.
+    var keepsFocusOnUpdate: Bool = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -193,15 +197,7 @@ struct MentionHighlightingTextView: UIViewRepresentable {
         context.coordinator.parent = self
         textView.returnKeyType = submitsOnReturn ? .send : .default
         (textView as? MediaPasteTextView)?.onPasteMedia = onPasteMedia
-        if let isFocused {
-            DispatchQueue.main.async {
-                if isFocused.wrappedValue && !textView.isFirstResponder {
-                    textView.becomeFirstResponder()
-                } else if !isFocused.wrappedValue && textView.isFirstResponder {
-                    textView.resignFirstResponder()
-                }
-            }
-        }
+        context.coordinator.syncFocus(of: textView)
         context.coordinator.applyExternalTextIfNeeded(to: textView)
         context.coordinator.styleSemanticMentions(in: textView)
         context.coordinator.updateHeight(of: textView)
@@ -218,9 +214,27 @@ struct MentionHighlightingTextView: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: MentionHighlightingTextView
         private var isUpdating = false
+        private var isApplyingExternalText = false
+        private var holdFocusUntil = Date.distantPast
+        private var holdGeneration = 0
 
         init(parent: MentionHighlightingTextView) {
             self.parent = parent
+        }
+
+        private var isHoldingFocus: Bool {
+            guard parent.keepsFocusOnUpdate else { return false }
+            if Date() < MediaPasteTextView.requestedHoldUntil { return true }
+            return holdGeneration == MediaPasteTextView.focusHoldGeneration
+                && Date() < holdFocusUntil
+        }
+
+        /// Call before a send. The draft clear and the scroll both try to resign.
+        func holdFocus() {
+            guard parent.keepsFocusOnUpdate else { return }
+            MediaPasteTextView.requestFocusHold()
+            holdGeneration = MediaPasteTextView.focusHoldGeneration
+            holdFocusUntil = Date().addingTimeInterval(0.8)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
@@ -228,7 +242,38 @@ struct MentionHighlightingTextView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            if isApplyingExternalText { return }
+            if MediaPasteTextView.dismissRequested {
+                holdFocusUntil = .distantPast
+                parent.isFocused?.wrappedValue = false
+                return
+            }
+            // A send just cleared the draft or scrolled the thread. Stay in the field.
+            if isHoldingFocus {
+                scheduleFocusRestore(textView)
+                return
+            }
             parent.isFocused?.wrappedValue = false
+        }
+
+        func syncFocus(of textView: UITextView) {
+            guard parent.isFocused != nil else { return }
+            DispatchQueue.main.async { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                guard let isFocused = self.parent.isFocused else { return }
+                if self.isHoldingFocus {
+                    if !isFocused.wrappedValue {
+                        isFocused.wrappedValue = true
+                    }
+                    self.restoreCaret(in: textView)
+                    return
+                }
+                if isFocused.wrappedValue && !textView.isFirstResponder {
+                    textView.becomeFirstResponder()
+                } else if !isFocused.wrappedValue && textView.isFirstResponder {
+                    textView.resignFirstResponder()
+                }
+            }
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -244,19 +289,57 @@ struct MentionHighlightingTextView: UIViewRepresentable {
             shouldChangeTextIn range: NSRange,
             replacementText replacement: String
         ) -> Bool {
-            if replacement == "\n", parent.submitsOnReturn {
-                parent.onSubmit?()
-                return false
+            // Return sends. Shift+Return inserts a newline. A pasted block that
+            // merely contains a newline is not a Return keypress.
+            if replacement == "\n" || replacement == "\r" {
+                let modifiers = returnModifiers(for: textView)
+                if modifiers.shift && !modifiers.command {
+                    return true
+                }
+                // Command+Return belongs to the Send button shortcut.
+                if modifiers.command {
+                    return false
+                }
+                if parent.submitsOnReturn {
+                    // Keep the caret through the send, the draft clear, and the scroll.
+                    holdFocus()
+                    parent.onSubmit?()
+                    return false
+                }
             }
 
             invalidateSemanticMentions(in: range, textView: textView)
             return true
         }
 
+        private func returnModifiers(for textView: UITextView) -> (shift: Bool, command: Bool) {
+            if let returnModifiersOverride = parent.returnModifiersOverride {
+                return returnModifiersOverride()
+            }
+            #if targetEnvironment(macCatalyst)
+            return HardwareKeyboard.flags()
+            #else
+            if let modifiers = (textView as? MediaPasteTextView)?.hardwareReturnModifiers {
+                return modifiers
+            }
+            return (shift: false, command: false)
+            #endif
+        }
+
         func applyExternalTextIfNeeded(to textView: UITextView) {
             guard textView.text != parent.text else { return }
+            let wantsFocus = parent.keepsFocusOnUpdate
+                && (isHoldingFocus || textView.isFirstResponder || parent.isFocused?.wrappedValue == true)
             isUpdating = true
-            defer { isUpdating = false }
+            isApplyingExternalText = true
+            defer {
+                isApplyingExternalText = false
+                isUpdating = false
+                if wantsFocus {
+                    holdFocus()
+                    scheduleFocusRestore(textView)
+                }
+            }
 
             let oldText = textView.text ?? ""
             let selectedRange = textView.selectedRange
@@ -286,6 +369,44 @@ struct MentionHighlightingTextView: UIViewRepresentable {
                 to: parent.text,
                 selectedRange: selectedRange
             )
+        }
+
+        private func scheduleFocusRestore(_ textView: UITextView) {
+            guard isHoldingFocus else { return }
+            for delay in [0.0, 0.05, 0.6] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak textView] in
+                    guard let self, let textView else { return }
+                    self.restoreFocus(textView)
+                }
+            }
+        }
+
+        private func restoreFocus(_ textView: UITextView) {
+            guard isHoldingFocus, !isCoveredBySheet(textView) else { return }
+            parent.isFocused?.wrappedValue = true
+            restoreCaret(in: textView)
+        }
+
+        private func restoreCaret(in textView: UITextView) {
+            guard let window = textView.window, window.isKeyWindow, !textView.isFirstResponder else { return }
+            // Leave a field the user just moved to, such as another composer.
+            if let current = UIResponder.nosturCurrentFirstResponder(),
+               current !== textView,
+               current is UITextInput {
+                return
+            }
+            textView.becomeFirstResponder()
+        }
+
+        private func isCoveredBySheet(_ textView: UITextView) -> Bool {
+            var responder: UIResponder? = textView
+            while let next = responder?.next {
+                if let controller = next as? UIViewController {
+                    return controller.presentedViewController != nil
+                }
+                responder = next
+            }
+            return false
         }
 
         func styleSemanticMentions(in textView: UITextView) {
@@ -369,11 +490,84 @@ struct MentionHighlightingTextView: UIViewRepresentable {
     }
 }
 
+private extension UIResponder {
+    static weak var nosturCurrent: UIResponder?
+
+    static func nosturCurrentFirstResponder() -> UIResponder? {
+        nosturCurrent = nil
+        UIApplication.shared.sendAction(#selector(nosturCaptureFirstResponder), to: nil, from: nil, for: nil)
+        return nosturCurrent
+    }
+
+    @objc func nosturCaptureFirstResponder() {
+        UIResponder.nosturCurrent = self
+    }
+}
+
+// Mac Catalyst reports Shift and Command through AppKit while the key is still down.
+private enum HardwareKeyboard {
+    static func flags() -> (shift: Bool, command: Bool) {
+        guard let raw = catalystModifierFlags() else { return (shift: false, command: false) }
+        return (shift: raw & (1 << 17) != 0, command: raw & (1 << 20) != 0)
+    }
+
+    private static func catalystModifierFlags() -> UInt? {
+        #if targetEnvironment(macCatalyst)
+        guard let eventClass: AnyClass = NSClassFromString("NSEvent") else { return nil }
+        let selector = NSSelectorFromString("modifierFlags")
+        guard let method = class_getClassMethod(eventClass, selector) else { return nil }
+        typealias FlagsMethod = @convention(c) (AnyClass, Selector) -> UInt
+        let implementation = unsafeBitCast(method_getImplementation(method), to: FlagsMethod.self)
+        return implementation(eventClass, selector)
+        #else
+        return nil
+        #endif
+    }
+}
+
 // Intercept only media; UIKit keeps its normal text paste and selection behavior.
 final class MediaPasteTextView: UITextView {
     var onPasteMedia: ((NSItemProvider, UTType) -> Void)?
     var onWidthChange: ((UITextView) -> Void)?
+    /// Set only while a hardware Return key is being delivered to the text system.
+    var hardwareReturnModifiers: (shift: Bool, command: Bool)?
+    /// Bumped when the user taps away, so a send cannot pull the caret back.
+    static var focusHoldGeneration = 0
+    static var dismissRequested = false
+    /// Set from the Send button, which resigns before its action runs.
+    static var requestedHoldUntil = Date.distantPast
     private var lastLayoutWidth: CGFloat = 0
+
+    static func requestFocusHold() {
+        requestedHoldUntil = Date().addingTimeInterval(0.8)
+    }
+
+    static func dismissComposerFocus() {
+        focusHoldGeneration += 1
+        requestedHoldUntil = .distantPast
+        dismissRequested = true
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
+        )
+        dismissRequested = false
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let returnKey = presses.lazy.compactMap(\.key).first { $0.keyCode == .keyboardReturnOrEnter }
+        if let returnKey {
+            hardwareReturnModifiers = (
+                shift: returnKey.modifierFlags.contains(.shift),
+                command: returnKey.modifierFlags.contains(.command)
+            )
+        }
+        super.pressesBegan(presses, with: event)
+        if returnKey != nil {
+            hardwareReturnModifiers = nil
+        }
+    }
 
     override var intrinsicContentSize: CGSize {
         // A non-scrolling UITextView otherwise asks SwiftUI for a single line's
@@ -598,15 +792,18 @@ struct DMChatInputField: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 Button("Send", systemImage: "arrow.up") {
+                    MediaPasteTextView.requestFocusHold()
                     if let onSubmit {
                         onSubmit()
                     }
-                    focusedField = nil
+                    // Stay in the field so the next message can be typed.
+                    focusedField = .message
                 }
                 .buttonStyleGlassProminent()
                 .labelStyle(.iconOnly)
                 .tint(theme.accent)
                 .fontWeightBold()
+                // Return sends from the text view. Command-Return still hits this button.
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!canSend)
                 .opacity(canSend ? 1.0 : 0.5)
@@ -643,6 +840,7 @@ struct DMChatInputField: View {
         HStack(spacing: 8) {
             if pending.isImage, let thumb = pending.thumbnailImage {
                 Button {
+                    MediaPasteTextView.dismissComposerFocus()
                     focusedField = nil
                     attachmentPreviewURL = pending.fileURL
                 } label: {
@@ -722,12 +920,12 @@ struct DMChatInputField: View {
                 height: $editorHeight,
                 accentColor: UIColor(theme.accent),
                 onSubmit: onSubmit,
-                submitsOnReturn: false,
                 onPasteMedia: showAttachmentButton && vm.pendingFileAttachment == nil ? onPasteMedia : nil,
                 isFocused: Binding(
                     get: { focusedField == .message },
                     set: { focusedField = $0 ? .message : nil }
-                )
+                ),
+                keepsFocusOnUpdate: true
             )
         }
         .frame(maxWidth: .infinity)

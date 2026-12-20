@@ -135,8 +135,7 @@ struct DMConversationView: View {
                         }
                     }
                     .onTapGesture {
-                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
-                                                            to: nil, from: nil, for: nil)
+                        MediaPasteTextView.dismissComposerFocus()
                     }
                     .onAppear {
                         guard !didLoad else { return }
@@ -196,7 +195,6 @@ struct DMConversationView: View {
                                                 .offset(x: -20, y: -50)
                                         }
                                     }
-                                    .disabled(isSending)
                                     if vm.isUploadingFile {
                                         HStack(spacing: 8) {
                                             ProgressView()
@@ -337,59 +335,125 @@ struct DMConversationView: View {
     }
     
     private func sendMessage() {
-        guard !isLoadingPastedMedia, !isSending else { return }
-        isSending = true
-        errorText = nil
-        sendFailed = false
-        Task { @MainActor in
-            defer { isSending = false }
-            // If there's a pending file attachment, send that first
-            if let pending = vm.pendingFileAttachment {
-                vm.pendingFileAttachment = nil
+        guard !isLoadingPastedMedia else { return }
+
+        // A file send stays single-flight. A text send clears the draft now and
+        // leaves the field usable while encryption and delivery continue.
+        if vm.pendingFileAttachment != nil {
+            guard !isSending else { return }
+            isSending = true
+            errorText = nil
+            sendFailed = false
+            let textToSend = text
+            let replyingNow = vm.replyingNow
+            let quotingNow = vm.quotingNow
+            Task { @MainActor in
+                defer { isSending = false }
+                if let pending = vm.pendingFileAttachment {
+                    vm.pendingFileAttachment = nil
+                    do {
+                        errorText = nil
+                        try await vm.sendFileMessage17(fileURL: pending.fileURL, mimeType: pending.mimeType, imageDimensions: pending.imageDimensions)
+                        removePendingAttachmentFile(at: pending.fileURL)
+                    }
+                    catch DMError.PrivateKeyMissing {
+                        AppSheetsModel.shared.readOnlySheetVisible = true
+                        vm.pendingFileAttachment = pending
+                        return
+                    }
+                    catch {
+                        errorText = error.localizedDescription
+                        sendFailed = true
+                        vm.pendingFileAttachment = pending
+                        return
+                    }
+                }
+
+                guard !textToSend.isEmpty else { return }
+                text = ""
+                vm.replyingNow = nil
+                vm.quotingNow = nil
                 do {
-                    errorText = nil
-                    try await vm.sendFileMessage17(fileURL: pending.fileURL, mimeType: pending.mimeType, imageDimensions: pending.imageDimensions)
-                    removePendingAttachmentFile(at: pending.fileURL)
+                    try await vm.sendMessage(textToSend, quotingNow: quotingNow, replyingNow: replyingNow)
                 }
                 catch DMError.PrivateKeyMissing {
                     AppSheetsModel.shared.readOnlySheetVisible = true
-                    vm.pendingFileAttachment = pending
-                    return
+                    restoreUnsentDraft(textToSend, replyingNow: replyingNow, quotingNow: quotingNow)
                 }
                 catch {
                     errorText = error.localizedDescription
                     sendFailed = true
-                    vm.pendingFileAttachment = pending
-                    return
+                    restoreUnsentDraft(textToSend, replyingNow: replyingNow, quotingNow: quotingNow)
                 }
             }
-            
-            guard !text.isEmpty else { return }
-            let textToSend = text
-            let replyingNow = vm.replyingNow
-            let quotingNow = vm.quotingNow
-            
+            return
+        }
+
+        guard !text.isEmpty else { return }
+        let textToSend = text
+        let replyingNow = vm.replyingNow
+        let quotingNow = vm.quotingNow
+        errorText = nil
+        sendFailed = false
+
+        if vm.conversationVersion == 17 {
+            let shown: ShownOutgoingDM
             do {
-                errorText = nil
-                text = ""
-                vm.replyingNow = nil
-                vm.quotingNow = nil
-                try await vm.sendMessage(textToSend, quotingNow: quotingNow, replyingNow: replyingNow)
+                shown = try vm.showOutgoingMessage(textToSend, quotingNow: quotingNow, replyingNow: replyingNow)
             }
             catch DMError.PrivateKeyMissing {
                 AppSheetsModel.shared.readOnlySheetVisible = true
-                text = textToSend
-                vm.replyingNow = replyingNow
-                vm.quotingNow = quotingNow
+                return
             }
             catch {
                 errorText = error.localizedDescription
                 sendFailed = true
-                text = textToSend
-                vm.replyingNow = replyingNow
-                vm.quotingNow = quotingNow
+                return
+            }
+            text = ""
+            vm.replyingNow = nil
+            vm.quotingNow = nil
+            Task { @MainActor in
+                do {
+                    try await vm.deliverOutgoingMessage(shown)
+                }
+                catch DMError.PrivateKeyMissing {
+                    AppSheetsModel.shared.readOnlySheetVisible = true
+                    restoreUnsentDraft(textToSend, replyingNow: replyingNow, quotingNow: quotingNow)
+                }
+                catch {
+                    errorText = error.localizedDescription
+                    sendFailed = true
+                    restoreUnsentDraft(textToSend, replyingNow: replyingNow, quotingNow: quotingNow)
+                }
+            }
+            return
+        }
+
+        text = ""
+        vm.replyingNow = nil
+        vm.quotingNow = nil
+        Task { @MainActor in
+            do {
+                try await vm.sendMessage(textToSend, quotingNow: quotingNow, replyingNow: replyingNow)
+            }
+            catch DMError.PrivateKeyMissing {
+                AppSheetsModel.shared.readOnlySheetVisible = true
+                restoreUnsentDraft(textToSend, replyingNow: replyingNow, quotingNow: quotingNow)
+            }
+            catch {
+                errorText = error.localizedDescription
+                sendFailed = true
+                restoreUnsentDraft(textToSend, replyingNow: replyingNow, quotingNow: quotingNow)
             }
         }
+    }
+
+    private func restoreUnsentDraft(_ textToSend: String, replyingNow: NRChatMessage?, quotingNow: NRChatMessage?) {
+        guard text.isEmpty else { return }
+        text = textToSend
+        vm.replyingNow = replyingNow
+        vm.quotingNow = quotingNow
     }
     
     private func handlePastedMedia(_ provider: NSItemProvider, type: UTType) {
