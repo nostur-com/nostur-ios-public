@@ -64,7 +64,7 @@ final class LinkPreviewResponseLoader: NSObject, URLSessionDataDelegate, @unchec
         queue.qualityOfService = .utility
         configuration.urlCache = nil
 #if NOSTUR_PERF
-        if ReplayImageProtocol.mixed && requestURL.host == ReplayImageProtocol.host {
+        if OpeningReplay.enabled || ReplayImageProtocol.mixed && requestURL.host == ReplayImageProtocol.host {
             configuration.protocolClasses = [ReplayImageProtocol.self] + (configuration.protocolClasses ?? [])
         }
 #endif

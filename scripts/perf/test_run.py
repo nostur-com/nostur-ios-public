@@ -9,6 +9,35 @@ import run
 
 
 class RunnerTests(unittest.TestCase):
+    def test_opening_archive_identity_and_ordinary_snapshot_rejection(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as folder, patch.object(run, "RESULTS", Path(folder)):
+            path = Path(folder) / "post.zip"
+            def write(data):
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("snapshot.json", json.dumps(data))
+            root = {"id": "a" * 64}
+            write(dict(root=root))
+            with self.assertRaisesRegex(ValueError, "Ordinary snapshots"):
+                run.opening_fixture("phone", path)
+            write(dict(root=root, opening=dict(duration=15000)))
+            first, post = run.opening_fixture("phone", path)
+            self.assertEqual(post, root["id"])
+            self.assertEqual(first.read_bytes(), path.read_bytes())
+            self.assertEqual(run.opening_fixture("phone", first)[0], first)
+            write(dict(root=root, opening=dict(duration=14999)))
+            self.assertNotEqual(run.opening_fixture("phone", path)[0], first)
+
+    def test_opening_metrics_require_complete_timeline(self):
+        raw = dict(samples=[[40000, 40000], [300000, 260000]], appeared=0.033,
+                   durationMS=300, cpu=0.2, peak=1024, late=0.001)
+        metrics = run.opening_metrics(raw)
+        self.assertEqual(metrics["Display gaps over 33.3 ms"]["median"], 2)
+        self.assertEqual(metrics["Display gaps over 250 ms"]["median"], 1)
+        self.assertEqual(metrics["Detail appeared"]["median"], 33)
+        with self.assertRaises(ValueError):
+            run.opening_metrics(dict(raw, durationMS=301))
+
     def test_only_reviewed_unread_workload_is_compatible(self):
         old = dict(scenario="unread", device="phone", workload="1c3c8970af66dad6cb1db3fc1ccaf6c739a7f716b9f8c40ab80de3bae72e5548")
         new = dict(old, workload="4ba5234c9af10936882e8e5f9db600ed89afc4eaf5a7dc15e1a2033ab6f1ac29")

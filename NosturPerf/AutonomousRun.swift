@@ -95,6 +95,24 @@ final class AutonomousRun: NSObject {
             "cpu": end.cpu - cpuStart, "peak": end.peak, "pushes": pushes,
             "phases": phases, "samples": samples
         ]
+        try emit(report)
+    }
+
+    func finishOpening(trace: OpeningTrace, latency: Double, imported: Int, expected: Int, late: Double, media: Int) throws {
+        guard !interrupted, !samples.isEmpty else { throw "Inactive, low power or elevated thermal state" }
+        let end = usage()
+        try emit([
+            "os": ProcessInfo.processInfo.operatingSystemVersionString, "cpu": end.cpu - cpuStart,
+            "peak": end.peak, "samples": samples, "phases": phases, "appeared": latency,
+            "recordedAppearanceMS": trace.appeared, "durationMS": trace.duration,
+            "requests": trace.requests.count, "sources": Set(trace.requests.map(\.source)).count,
+            "deliveries": trace.arrivals.count, "unique": Set(trace.arrivals.map(\.event)).count,
+            "images": trace.images.count, "media": media, "imports": imported, "expected": expected,
+            "avatars": FeedBenchmark.shared.avatarURLs.count, "late": late
+        ])
+    }
+
+    private func emit(_ report: [String: Any]) throws {
         let data = try JSONSerialization.data(withJSONObject: report)
         // Keep individual console lines short. Emit only after the measured work.
         for start in stride(from: 0, to: data.count, by: 720) {

@@ -3136,6 +3136,9 @@
         }
       }
     },
+    "%lld issues" : {
+
+    },
     "%lld items received, including duplicates" : {
       "localizations" : {
         "es" : {
@@ -5716,6 +5719,9 @@
           }
         }
       }
+    },
+    "A collection limit was reached. Some events may be missing." : {
+
     },
     "A customizable social client from Soapbox." : {
       "localizations" : {
@@ -8787,6 +8793,9 @@
           }
         }
       }
+    },
+    "Anonymous or unknown" : {
+
     },
     "Answer" : {
       "comment" : "Placeholder for a poll answer",
@@ -12318,6 +12327,9 @@
         }
       }
     },
+    "Checking replies (%lld interactions)" : {
+
+    },
     "Checking what your follows found funny..." : {
       "localizations" : {
         "es" : {
@@ -13962,6 +13974,9 @@
           }
         }
       }
+    },
+    "Collecting interactions" : {
+
     },
     "Collecting your posts, month by month." : {
       "localizations" : {
@@ -16724,6 +16739,9 @@
         }
       }
     },
+    "Couldn't find a signed public copy of this post. Check your relay connections and try again." : {
+
+    },
     "Couldn’t get a payment request from this address." : {
 
     },
@@ -18284,6 +18302,9 @@
           }
         }
       }
+    },
+    "Delete this snapshot?" : {
+
     },
     "Deleting in %lld seconds" : {
       "comment" : "Text that is counting down when you are deleting your account",
@@ -20073,6 +20094,15 @@
           }
         }
       }
+    },
+    "Embedded post unavailable" : {
+
+    },
+    "Embedded posts" : {
+
+    },
+    "Embedded posts (%lld)" : {
+
     },
     "Emoji collection update" : {
       "localizations" : {
@@ -22795,6 +22825,9 @@
         }
       }
     },
+    "Finding profiles" : {
+
+    },
     "Finding replies, reactions, reposts, quotes and zaps linked directly to your posts." : {
       "localizations" : {
         "es" : {
@@ -22816,6 +22849,9 @@
           }
         }
       }
+    },
+    "Finding the post" : {
+
     },
     "Finding your highlights…" : {
       "localizations" : {
@@ -23389,6 +23425,73 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Footer knoppen"
+          }
+        }
+      }
+    },
+    "For You" : {
+      "comment" : "Feed title",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para ti"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk Anda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor jou"
+          }
+        }
+      }
+    },
+    "For You ranks posts by how many people you follow reacted to or reposted them in the last %lld hours." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para ti ordena las publicaciones según cuántas personas de las que sigues reaccionaron a ellas o las republicaron en las últimas %lld horas."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk Anda mengurutkan postingan berdasarkan jumlah orang yang Anda ikuti yang bereaksi atau memposting ulang dalam %lld jam terakhir."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor jou rangschikt berichten op basis van het aantal mensen dat je volgt dat er in de afgelopen %lld uur op reageerde of ze opnieuw plaatste."
+          }
+        }
+      }
+    },
+    "For You time frame" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intervalo de Para ti"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rentang waktu Untuk Anda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Periode voor ‘Voor jou’"
           }
         }
       }
@@ -24643,73 +24746,6 @@
         }
       }
     },
-    "For You" : {
-      "comment" : "Feed title",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para ti"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Untuk Anda"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voor jou"
-          }
-        }
-      }
-    },
-    "For You time frame" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Intervalo de Para ti"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rentang waktu Untuk Anda"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Periode voor ‘Voor jou’"
-          }
-        }
-      }
-    },
-    "Popular posts from a day you choose" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Publicaciones populares del día que elijas"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Postingan populer dari hari pilihan Anda"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Populaire berichten van een dag naar keuze"
-          }
-        }
-      }
-    },
     "Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -25324,6 +25360,9 @@
           }
         }
       }
+    },
+    "Imported archive. Media and completeness are supplied by the archive creator." : {
+
     },
     "Importing video…" : {
       "localizations" : {
@@ -29226,6 +29265,9 @@
         }
       }
     },
+    "Media unavailable" : {
+
+    },
     "Media upload authorization is disabled in website controls." : {
       "localizations" : {
         "es" : {
@@ -29294,6 +29336,9 @@
           }
         }
       }
+    },
+    "Media used by other snapshots will be kept." : {
+
     },
     "Mentioned by" : {
       "localizations" : {
@@ -31874,6 +31919,9 @@
         }
       }
     },
+    "No connected read relays. Only local events were available." : {
+
+    },
     "No custom emoji tags found in this set." : {
       "localizations" : {
         "es" : {
@@ -32006,6 +32054,9 @@
           }
         }
       }
+    },
+    "No interactions were captured." : {
+
     },
     "No internet connection" : {
       "comment" : "Relay no internet status",
@@ -32319,6 +32370,9 @@
           }
         }
       }
+    },
+    "No signed profile for %lld authors. Saved available local names and pictures." : {
+
     },
     "No stats collected yet." : {
       "localizations" : {
@@ -34448,6 +34502,9 @@
         }
       }
     },
+    "Open ZIP archive" : {
+
+    },
     "Opens the square crop editor" : {
       "localizations" : {
         "es" : {
@@ -34691,6 +34748,9 @@
           }
         }
       }
+    },
+    "Other snapshots" : {
+
     },
     "Other websites and accounts keep their own choices." : {
       "localizations" : {
@@ -35783,6 +35843,28 @@
         }
       }
     },
+    "Picture-only, Yaks, Divines, For You, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo imágenes, Yaks, Divines, Para ti, Este día en nostr, Descubrir, Galería y Artículos solo se muestran si sigues a más de 10 personas."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanya gambar, Yaks, Divines, Untuk Anda, Hari ini di nostr, Temukan, Galeri, dan Artikel hanya terlihat jika Anda mengikuti lebih dari 10 orang."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alleen foto’s, Yaks, Divines, Voor jou, Deze dag op nostr, Ontdekken, Galerij en Artikelen zijn alleen zichtbaar als je meer dan 10 mensen volgt."
+          }
+        }
+      }
+    },
     "Picture-only, Yaks, diVines, Hot, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -35825,28 +35907,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "De feeds voor alleen foto’s, Yaks, Divines, Hot, Ontdekken, Galerij en Artikelen zijn alleen zichtbaar als je meer dan 10 mensen volgt."
-          }
-        }
-      }
-    },
-    "Picture-only, Yaks, Divines, For You, This day on nostr, Discover, Gallery, and Articles feed will not be visible if you don't follow more than 10 people." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo imágenes, Yaks, Divines, Para ti, Este día en nostr, Descubrir, Galería y Artículos solo se muestran si sigues a más de 10 personas."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hanya gambar, Yaks, Divines, Untuk Anda, Hari ini di nostr, Temukan, Galeri, dan Artikel hanya terlihat jika Anda mengikuti lebih dari 10 orang."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alleen foto’s, Yaks, Divines, Voor jou, Deze dag op nostr, Ontdekken, Galerij en Artikelen zijn alleen zichtbaar als je meer dan 10 mensen volgt."
           }
         }
       }
@@ -36580,6 +36640,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gestemd in %lld polls"
+          }
+        }
+      }
+    },
+    "Popular posts from a day you choose" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publicaciones populares del día que elijas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Postingan populer dari hari pilihan Anda"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Populaire berichten van een dag naar keuze"
           }
         }
       }
@@ -39396,6 +39478,9 @@
           }
         }
       }
+    },
+    "Quotes" : {
+
     },
     "Raise hand" : {
       "localizations" : {
@@ -42876,6 +42961,16 @@
         }
       }
     },
+    "Reply to %@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reply to %1$@ · %2$@"
+          }
+        }
+      }
+    },
     "Reply..." : {
       "localizations" : {
         "es" : {
@@ -43312,6 +43407,9 @@
           }
         }
       }
+    },
+    "Reposted" : {
+
     },
     "Reposted by" : {
       "localizations" : {
@@ -44758,6 +44856,12 @@
         }
       }
     },
+    "Save a local copy from your relays and download media and profile pictures, including from other authors. Off keeps saved copies." : {
+
+    },
+    "Save a snapshot from a post menu or open a Nostur ZIP archive." : {
+
+    },
     "Save profile badges" : {
       "localizations" : {
         "es" : {
@@ -44842,6 +44946,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bewaar in kiezer"
+          }
+        }
+      }
+    },
+    "Saved %@" : {
+
+    },
+    "Saved %@ with %lld issues. Open Snapshots for details." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved %1$@ with %2$lld issues. Open Snapshots for details."
           }
         }
       }
@@ -44958,6 +45075,9 @@
         }
       }
     },
+    "Saved snapshots" : {
+
+    },
     "Saved to picker" : {
       "localizations" : {
         "es" : {
@@ -44998,6 +45118,29 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Opgeslagen totalen zijn niet beschikbaar."
+          }
+        }
+      }
+    },
+    "Saving embedded posts" : {
+
+    },
+    "Saving media (%lld of %lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saving media (%1$lld of %2$lld)"
+          }
+        }
+      }
+    },
+    "Saving profiles (%lld of %lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saving profiles (%1$lld of %2$lld)"
           }
         }
       }
@@ -48634,6 +48777,15 @@
         }
       }
     },
+    "Snapshot" : {
+
+    },
+    "Snapshot actions" : {
+
+    },
+    "Snapshots" : {
+
+    },
     "So far" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -48767,6 +48919,9 @@
         }
       }
     },
+    "Some embedded posts were unavailable." : {
+
+    },
     "Some existing private items could not be read. Saving is disabled so they are not lost." : {
       "localizations" : {
         "es" : {
@@ -48876,6 +49031,9 @@
           }
         }
       }
+    },
+    "Some relay requests failed or timed out." : {
+
     },
     "Some relays ask you to sign in. This shares the public key of the account you’re using, even when the report is about someone else." : {
       "localizations" : {
@@ -50851,28 +51009,6 @@
         }
       }
     },
-    "For You ranks posts by how many people you follow reacted to or reposted them in the last %lld hours." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para ti ordena las publicaciones según cuántas personas de las que sigues reaccionaron a ellas o las republicaron en las últimas %lld horas."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Untuk Anda mengurutkan postingan berdasarkan jumlah orang yang Anda ikuti yang bereaksi atau memposting ulang dalam %lld jam terakhir."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voor jou rangschikt berichten op basis van het aantal mensen dat je volgt dat er in de afgelopen %lld uur op reageerde of ze opnieuw plaatste."
-          }
-        }
-      }
-    },
     "The Hot feed shows posts most liked or reposted by people you follow in the last %lld hours" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -50941,6 +51077,9 @@
       }
     },
     "The invoice amount doesn’t match the requested amount." : {
+
+    },
+    "The local event limit was reached." : {
 
     },
     "The media server did not authorize this upload. Check your server settings and try again." : {
@@ -52422,6 +52561,9 @@
         }
       }
     },
+    "This post and interactions" : {
+
+    },
     "This post has %lld more items" : {
       "comment" : "Message shown when there are more items in a post",
       "localizations" : {
@@ -52467,6 +52609,9 @@
           }
         }
       }
+    },
+    "This post only" : {
+
     },
     "This relay connection is paused by your relay or VPN settings." : {
       "localizations" : {
@@ -52729,6 +52874,9 @@
         }
       }
     },
+    "This snapshot exceeds the archive size limit." : {
+
+    },
     "This video could not be read. Choose another video or try again." : {
 
     },
@@ -52799,6 +52947,9 @@
           }
         }
       }
+    },
+    "This ZIP is damaged or isn't a supported Nostur snapshot." : {
+
     },
     "Thread" : {
       "comment" : "Navigation title when viewing a Thread",
@@ -54276,6 +54427,9 @@
         }
       }
     },
+    "Unavailable items and warnings (%lld)" : {
+
+    },
     "Unavailable: accountPubkey missing" : {
       "localizations" : {
         "es" : {
@@ -55680,6 +55834,9 @@
           }
         }
       }
+    },
+    "View snapshots" : {
+
     },
     "viewState: %@" : {
       "extractionState" : "stale",
@@ -59047,6 +59204,9 @@
           }
         }
       }
+    },
+    "Zap receipt · %lld sats" : {
+
     },
     "Zap receipt from" : {
       "extractionState" : "stale",

@@ -1,0 +1,292 @@
+import XCTest
+import Nuke
+import UIKit
+import CoreData
+import NostrEssentials
+@testable import Nostur
+
+final class PostSnapshotTests: XCTestCase {
+    private func signed(_ text: String, kind: Int = 1, tags: [[String]] = [], keys: Keys? = nil) throws -> SnapshotEvent {
+        let signer = try keys ?? Keys.newKeys()
+        var event = NEvent(publicKey: signer.publicKeyHex, content: text, kind: NEventKind(id: kind), tags: tags.map(Nostur.NostrTag.init))
+        return try JSONDecoder().decode(SnapshotEvent.self, from: JSONEncoder().encode(event.sign(signer)))
+    }
+
+    private func storage() -> (URL, SnapshotFiles) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        return (folder, SnapshotFiles(base: folder))
+    }
+
+#if NOSTUR_RECORD
+    func testRealOpeningFiltersBackgroundAndPreservesDuplicates() async throws {
+        let post = try signed("opening")
+        let (folder, files) = storage()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let seed = PostSnapshot(version: 1, date: Date(), mode: .interactions, root: post,
+                                interactions: [], embedded: [], profiles: [:], media: [:], missing: [], warnings: [])
+        let recorder = OpeningRecorder(seed, animated: true)
+        let author = try Keys.newKeys()
+        let reply = try signed("test reply", tags: [["e", post.id, "", "root"], ["p", post.pubkey]], keys: author)
+        let profile = try signed(#"{"name":"Reply author"}"#, kind: 0, keys: author)
+        let unrelated = try signed("unrelated")
+        func send(_ event: SnapshotEvent, _ relay: String) throws {
+            let json = String(decoding: try JSONEncoder().encode(event), as: UTF8.self)
+            recorder.frame("[\"EVENT\",\"test\",\(json)]", relay: relay, sent: false)
+        }
+        recorder.begin()
+        defer { recorder.detach() }
+        recorder.detail(post.id)
+        for relay in ["a", "b"] {
+            recorder.frame(##"["REQ","test",{"#e":["\##(post.id)"]}]"##, relay: relay, sent: true)
+            try send(unrelated, relay)
+            try send(reply, relay)
+            recorder.frame(#"["EOSE","test"]"#, relay: relay, sent: false)
+        }
+        recorder.frame(#"["REQ","test",{"authors":["\#(reply.pubkey)"],"kinds":[0]}]"#, relay: "a", sent: true)
+        try send(profile, "a")
+        try await Task.sleep(nanoseconds: 20_000_000)
+        let record = try await recorder.finish(files: files)
+        XCTAssertNil(OpeningRecorder.active)
+        let zip = try await files.export(record)
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let imported = try await files.openZIP(zip)
+        let value = try await files.load(imported)
+        let trace = try XCTUnwrap(value.opening)
+        XCTAssertEqual(trace.requests.map(\.source), [0, 1, 0])
+        XCTAssertEqual(trace.requests.first?.terminal, "EOSE")
+        XCTAssertEqual(trace.seed, [post.id])
+        XCTAssertEqual(trace.arrivals.map(\.event), [reply.id, reply.id, profile.id])
+        XCTAssertEqual(value.interactions, [reply])
+    }
+#endif
+
+    func testCaptureModesUseLocalSignedEventsAndKeepVersions() async throws {
+        let (folder, files) = storage()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let author = try Keys.newKeys()
+        let quoted = try signed("embedded")
+        let root = try signed("root", tags: [["q", quoted.id]], keys: author)
+        let profile = try signed(#"{"name":"Original"}"#, kind: 0, keys: author)
+        let reply = try signed("reply", tags: [["e", root.id, "", "root"]])
+        let nested = try signed("child", tags: [["e", reply.id, "", "reply"]])
+        let reaction = try signed("+", kind: 7, tags: [["e", root.id]])
+        let repost = try signed("", kind: 6, tags: [["e", root.id]])
+        let quote = try signed("quote", tags: [["q", root.id]])
+        let zap = try signed("", kind: 9735, tags: [["e", root.id]])
+        let context = DataProvider.preview.newTaskContext()
+        try await context.perform {
+            for source in [root, profile, quoted, reply, nested, reaction, repost, quote, zap] {
+                let row = Event(context: context)
+                row.id = source.id
+                row.pubkey = source.pubkey
+                row.kind = Int64(source.kind)
+                row.created_at = source.createdAt
+                row.insertedAt = Date()
+                row.sig = source.sig
+                row.content = source.content
+                row.tagsSerialized = String(decoding: try JSONEncoder().encode(source.tags), as: UTF8.self)
+                row.replyToId = source.parentId
+                row.firstQuoteId = source.quotedIDs.first
+                if source.kind == 7 { row.reactionToId = root.id }
+                if source.kind == 9735 { row.zappedEventId = root.id }
+            }
+            try context.save()
+        }
+        let first = try await SnapshotCapture(provider: .preview, files: files) { _ in }
+            .collect(id: root.id, mode: .post, sources: [])
+        let second = try await SnapshotCapture(provider: .preview, files: files) { _ in }
+            .collect(id: root.id, mode: .interactions, sources: [])
+        let post = try await files.load(first)
+        XCTAssertEqual(post.root, root)
+        XCTAssertEqual(post.embedded, [quoted])
+        XCTAssertEqual(post.profiles[root.pubkey]?.metadata, profile)
+        XCTAssertTrue(post.interactions.isEmpty)
+        let thread = try await files.load(second)
+        XCTAssertEqual(Set(thread.interactions.map(\.id)), Set([reply, nested, reaction, repost, quote, zap].map(\.id)))
+        let archive = try await files.export(second)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let imported = try await files.openZIP(archive)
+        XCTAssertTrue(imported.imported)
+        let reopened = try await files.load(imported)
+        XCTAssertEqual(reopened.interactions, thread.interactions)
+        let records = try await files.records()
+        XCTAssertEqual(records.count, 3)
+    }
+
+    func testOriginalMediaSurvivesExportAndTamperingFails() async throws {
+        let (folder, files) = storage()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = "https://example.org/\(UUID().uuidString).png?v=42"
+        let post = try signed("Look \(source)", tags: [["imeta", "url \(source)"]])
+        XCTAssertEqual(post.snapshotMedia, [source])
+        let stage = try await files.stage()
+        let bytes = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).pngData { canvas in
+            UIColor.blue.setFill()
+            canvas.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        }
+        let request = ImageRequest(url: try XCTUnwrap(URL(string: source)))
+        let cache = ImageProcessing.shared.content.cache
+        cache.storeCachedData(bytes, for: request)
+        defer { cache.removeCachedData(for: request) }
+        let media = try await SnapshotMedia.collect([source, source, "file:///private/secret.jpg"], in: stage) { _ in }
+        XCTAssertEqual(media.count, 1)
+        let name = try XCTUnwrap(media[source])
+        XCTAssertTrue(name.hasSuffix(".png"))
+        let snapshot = PostSnapshot(version: 1, date: Date(), mode: .post, root: post, interactions: [], embedded: [],
+                                    profiles: [:], media: media, missing: [], warnings: [])
+        let record = try await files.save(snapshot, folder: stage)
+        let archive = try await files.export(record)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try await files.delete(record)
+        let copy = try await files.openZIP(archive)
+        let local = await files.mediaFolder(copy).appendingPathComponent(name)
+        XCTAssertEqual(try Data(contentsOf: local), bytes)
+        try Data("tampered".utf8).write(to: local)
+        let bad = try await files.export(copy)
+        defer { try? FileManager.default.removeItem(at: bad) }
+        do { _ = try await files.openZIP(bad); XCTFail("Accepted different bytes") }
+        catch SnapshotError.invalid {}
+        let after = try await files.records()
+        XCTAssertEqual(after.count, 1)
+    }
+
+    private func version(_ files: SnapshotFiles, post: SnapshotEvent, bytes: Data, ext: String = "png") async throws -> SnapshotRecord {
+        let stage = try await files.stage()
+        let input = stage.appendingPathComponent("input")
+        try bytes.write(to: input)
+        let name = try SnapshotFiles.digest(input) + "." + ext
+        try FileManager.default.moveItem(at: input, to: stage.appendingPathComponent(name))
+        let snapshot = PostSnapshot(version: 1, date: Date(), mode: .post, root: post,
+                                    interactions: [], embedded: [], profiles: [:],
+                                    media: ["https://example.org/avatar.png": name], missing: [], warnings: [])
+        return try await files.save(snapshot, folder: stage)
+    }
+
+    private func mediaURL(_ files: SnapshotFiles, _ record: SnapshotRecord) async throws -> URL {
+        let snapshot = try await files.load(record)
+        let name = try XCTUnwrap(snapshot.media.values.first)
+        return await files.mediaFolder(record).appendingPathComponent(name)
+    }
+
+    func testSharedMediaAcrossVersionsPostsAndIndependentZIPs() async throws {
+        let (base, files) = storage()
+        let (otherBase, other) = storage()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: base); try? fm.removeItem(at: otherBase) }
+        let post = try signed("one")
+        let bytes = Data("original".utf8)
+        let first = try await version(files, post: post, bytes: bytes)
+        let second = try await version(files, post: post, bytes: bytes)
+        let third = try await version(files, post: signed("two"), bytes: bytes, ext: "jpg")
+        let changed = try await version(files, post: post, bytes: Data("new".utf8))
+        let shared = try await mediaURL(files, first)
+        let updated = try await mediaURL(files, changed)
+        let directory = await files.directory(first)
+        XCTAssertEqual(directory.deletingLastPathComponent().lastPathComponent, post.id)
+        XCTAssertEqual(directory.lastPathComponent, first.id.uuidString)
+        XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: directory.path)), ["record.json", "snapshot.json"])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: shared.deletingLastPathComponent().path).count, 2)
+        XCTAssertNotEqual(shared, updated)
+        let archive = try await files.export(first)
+        defer { try? fm.removeItem(at: archive) }
+        let copy = try await files.openZIP(archive)
+        for record in [second, third, copy] {
+            let path = try await mediaURL(files, record)
+            XCTAssertEqual(path, shared)
+        }
+        try await files.delete(first)
+        try await files.delete(changed)
+        XCTAssertFalse(fm.fileExists(atPath: updated.path))
+        try await files.delete(second)
+        try await files.delete(copy)
+        XCTAssertFalse(fm.fileExists(atPath: directory.deletingLastPathComponent().path))
+        XCTAssertEqual(try Data(contentsOf: shared), bytes)
+        let survivingZIP = try await files.export(third)
+        defer { try? fm.removeItem(at: survivingZIP) }
+        try await files.delete(third)
+        XCTAssertFalse(fm.fileExists(atPath: shared.path))
+        for zip in [archive, survivingZIP] {
+            let imported = try await other.openZIP(zip)
+            let path = try await mediaURL(other, imported)
+            XCTAssertEqual(try Data(contentsOf: path), bytes)
+            try await other.delete(imported)
+        }
+    }
+
+    func testLegacyMigrationKeepsIDsAndDeduplicates() async throws {
+        let (base, files) = storage()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: base) }
+        let bytes = Data("old image".utf8)
+        let post = try signed("legacy")
+        let first = try await version(files, post: post, bytes: bytes)
+        let second = try await version(files, post: post, bytes: bytes)
+        let shared = try await mediaURL(files, first)
+        for record in [first, second] {
+            let folder = await files.directory(record)
+            let legacy = base.appendingPathComponent(record.id.uuidString)
+            try fm.moveItem(at: folder, to: legacy)
+            try fm.copyItem(at: shared, to: legacy.appendingPathComponent(shared.lastPathComponent))
+        }
+        try fm.removeItem(at: shared)
+        let migrated = try await files.records()
+        XCTAssertEqual(Set(migrated.map(\.id)), [first.id, second.id])
+        let repeated = try await files.records()
+        XCTAssertEqual(repeated.count, 2)
+        XCTAssertFalse(fm.fileExists(atPath: base.appendingPathComponent(first.id.uuidString).path))
+        try await files.delete(first)
+        XCTAssertEqual(try Data(contentsOf: shared), bytes)
+        try await files.delete(second)
+        XCTAssertFalse(fm.fileExists(atPath: shared.path))
+    }
+
+    func testUnreadableManifestPreventsUnsafeCleanup() async throws {
+        let (base, files) = storage()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let bytes = Data("shared".utf8)
+        let a = try await version(files, post: signed("a"), bytes: bytes)
+        let b = try await version(files, post: signed("b"), bytes: bytes)
+        let path = try await mediaURL(files, a)
+        let manifest = await files.directory(b).appendingPathComponent(SnapshotFiles.manifest)
+        try Data("damaged".utf8).write(to: manifest)
+        try await files.delete(a)
+        XCTAssertEqual(try Data(contentsOf: path), bytes)
+    }
+
+    func testPrivateRestrictedAndChangedEventsCannotBeArchived() throws {
+        XCTAssertFalse(PostSnapshot.isAllowed(try signed("private", kind: 4)))
+        XCTAssertFalse(PostSnapshot.isAllowed(try signed("protected", tags: [["-"]])))
+        let post = try signed("original")
+        XCTAssertTrue(PostSnapshot.isAllowed(post))
+        let changed = SnapshotEvent(id: post.id, pubkey: post.pubkey, createdAt: post.createdAt,
+                                    kind: post.kind, tags: post.tags, content: "changed", sig: post.sig)
+        XCTAssertFalse(PostSnapshot.isAllowed(changed))
+    }
+
+    func testResponseTimesTrackArrivalBeforeDecodingAndExcludeOtherTraffic() async throws {
+        let relay = "wss://relay.example.com"
+        let worker = DispatchQueue(label: "test.snapshot.decoder")
+        let inbox = YearReviewRelayInbox(worker: worker)
+        let event = try signed("hello")
+        let payload = String(decoding: try JSONEncoder().encode(event), as: UTF8.self)
+        let done = expectation(description: "snapshot page")
+        worker.suspend()
+        let start = ProcessInfo.processInfo.systemUptime
+        let arrivalCutoff = start + 0.1
+        inbox.register(id: "year-a", relay: relay, recordArrivals: true) { result in
+            defer { done.fulfill() }
+            guard case .success(let page) = result else { return XCTFail("Missing page") }
+            XCTAssertEqual(page.events, [event, event])
+            XCTAssertEqual(page.arrivals.count, 2)
+            XCTAssertTrue(page.arrivals.allSatisfy { $0 >= start && $0 < arrivalCutoff })
+        }
+        XCTAssertFalse(inbox.route(text: #"["EVENT","Following-1",{}]"#, relay: relay))
+        for _ in 0..<2 {
+            XCTAssertTrue(inbox.route(text: #"["EVENT","year-a",\#(payload)]"#, relay: relay))
+        }
+        XCTAssertTrue(inbox.route(text: #"["EOSE","year-a"]"#, relay: relay))
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        worker.resume()
+        await fulfillment(of: [done], timeout: 2)
+    }
+}

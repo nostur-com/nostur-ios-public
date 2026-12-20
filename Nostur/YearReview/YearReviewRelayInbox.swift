@@ -5,6 +5,7 @@ struct YearReviewRelayPage: Sendable {
     let events: [YearReviewEvent]
     let isExhaustive: Bool
     let hasMore: Bool
+    var arrivals: [TimeInterval] = []
 }
 
 /// Only explicitly registered year-* requests use this sink. Ordinary relay
@@ -25,6 +26,8 @@ final class YearReviewRelayInbox: @unchecked Sendable {
         var reservedBytes = 0
         var eoseReceived = false
         var events: [YearReviewEvent] = []
+        var recordArrivals = false
+        var arrivals: [TimeInterval] = []
         let authenticate: ((String, @escaping (String) -> Void) -> Void)?
         let retry: (() -> Void)?
         var authStarted = false
@@ -44,11 +47,12 @@ final class YearReviewRelayInbox: @unchecked Sendable {
         self.worker = worker
     }
 
-    func register(id: String, relay: String, timeout: TimeInterval = 18, processingTimeout: TimeInterval = 60,
+    func register(id: String, relay: String, timeout: TimeInterval = 18, processingTimeout: TimeInterval = 60, recordArrivals: Bool = false,
                   authenticate: ((String, @escaping (String) -> Void) -> Void)? = nil,
                   retry: (() -> Void)? = nil, completion: @escaping (Result<YearReviewRelayPage, Error>) -> Void) {
         lock.lock()
         pending[id] = Pending(relay: relay, authenticate: authenticate, retry: retry, completion: completion)
+        pending[id]?.recordArrivals = recordArrivals
         lock.unlock()
         // A saturated decoding queue must not delay the network watchdog.
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { [weak self] in
@@ -126,6 +130,8 @@ final class YearReviewRelayInbox: @unchecked Sendable {
         lock.unlock()
         // Late history payloads must not fall through to the live database.
         guard let request, request.relay == canonicalRelay else { return true }
+        // Timestamp before queuing JSON decoding. Only snapshot requests opt in.
+        let arrival = request.recordArrivals ? ProcessInfo.processInfo.systemUptime : nil
         if exceedsLimit {
             finish(id, .failure(YearReviewError.relay(String(localized: "A relay exceeded the history response limit. This source is incomplete."))))
             return true
@@ -147,13 +153,14 @@ final class YearReviewRelayInbox: @unchecked Sendable {
                     let data = try JSONSerialization.data(withJSONObject: envelope[2])
                     let event = try JSONDecoder().decode(YearReviewEvent.self, from: data)
                     request.events.append(event)
+                    if let arrival { request.arrivals.append(arrival) }
                 } else if type == "EOSE" {
                     let hints = envelope.count > 2 ? envelope[2] as? [String] ?? [] : []
                     if hints.contains("auth") {
                         self.finish(id, .failure(YearReviewError.relay(String(localized: "This relay requires authentication for more history."))))
                     } else {
                         self.finish(id, .success(YearReviewRelayPage(events: request.events,
-                            isExhaustive: hints.contains("finish"), hasMore: hints.contains("more"))))
+                            isExhaustive: hints.contains("finish"), hasMore: hints.contains("more"), arrivals: request.arrivals)))
                     }
                 } else {
                     let reason = envelope.last as? String ?? ""
@@ -245,7 +252,7 @@ final class YearReviewRelayInbox: @unchecked Sendable {
     }
 
     @MainActor
-    static func request(relay: RelayData, filter: [String: Any], onProgress: (@MainActor (Int) -> Void)? = nil) async throws -> YearReviewRelayPage {
+    static func request(relay: RelayData, filter: [String: Any], recordArrivals: Bool = false, onProgress: (@MainActor (Int) -> Void)? = nil) async throws -> YearReviewRelayPage {
         try Task.checkCancellation()
         guard !DisabledRelaysStore.isDisabled(relay.url), vpnGuardOK() else {
             throw YearReviewError.relay(String(localized: "This relay connection is paused by your relay or VPN settings."))
@@ -288,7 +295,7 @@ final class YearReviewRelayInbox: @unchecked Sendable {
         do {
             return try await withTaskCancellationHandler(operation: {
                 try await withCheckedThrowingContinuation { continuation in
-                    shared.register(id: id, relay: relay.url, authenticate: authenticate,
+                    shared.register(id: id, relay: relay.url, recordArrivals: recordArrivals, authenticate: authenticate,
                                     retry: {
                                         guard shared.receivedCount(id) != nil else { return }
                                         connection.sendMessage(message, subscriptionId: id)

@@ -76,10 +76,30 @@ final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
         return "\nhttps://\(host)/\(session)/\(index % images.count)/\(index).jpg"
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == host }
+    override class func canInit(with request: URLRequest) -> Bool { OpeningReplay.enabled || request.url?.host == host }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
+    private var pending: Task<Void, Never>?
+
     override func startLoading() {
+        if OpeningReplay.enabled, let url = request.url {
+            let (file, delay) = OpeningImages.shared.lookup(url)
+            pending = Task {
+                do {
+                    try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                    guard let file else { throw URLError(.resourceUnavailable) }
+                    let data = try Data(contentsOf: file)
+                    try Task.checkCancellation()
+                    let response = URLResponse(url: url, mimeType: nil, expectedContentLength: data.count, textEncodingName: nil)
+                    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                    client?.urlProtocol(self, didLoad: data)
+                    client?.urlProtocolDidFinishLoading(self)
+                } catch {
+                    if !Task.isCancelled { client?.urlProtocol(self, didFailWithError: error) }
+                }
+            }
+            return
+        }
         if let url = request.url, url.path.contains("/article/"),
            let index = Int(url.lastPathComponent),
            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
@@ -117,5 +137,5 @@ final class ReplayImageProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    override func stopLoading() {}
+    override func stopLoading() { pending?.cancel() }
 }

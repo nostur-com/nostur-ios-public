@@ -224,6 +224,18 @@ struct PostMenu: View {
             .listRowBackground(theme.background)
             
             
+#if NOSTUR_RECORD
+            if nrPost.kind == 1 && !nrPost.isPrivate && !nrPost.isRestricted {
+                Button {
+                    SnapshotLibrary.shared.recordOpening(nrPost, dismiss: dismiss)
+                } label: { Label("Record opening this post", systemImage: "record.circle") }
+                .listRowBackground(theme.background)
+            }
+#endif
+            PostSnapshotMenu(id: nrPost.id, account: la.pubkey,
+                             canCapture: !nrPost.isPrivate && !nrPost.isRestricted && PostSnapshot.kinds.contains(Int(nrPost.kind)))
+                .listRowBackground(theme.background)
+
             NavigationLink {
                 PostMenuShareSheet(nrPost: nrPost, rootDismiss: dismiss)
             } label: {

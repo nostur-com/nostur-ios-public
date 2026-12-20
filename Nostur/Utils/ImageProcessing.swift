@@ -252,7 +252,12 @@ class ImageProcessing {
         sharedConfiguration.makeImageDecoder = Self.makeLimitedImageDecoder(policy: .post)
         ImagePipeline.shared = ImagePipeline(configuration: sharedConfiguration)
         
-        pfp = ImagePipeline {
+#if NOSTUR_RECORD
+        let observer: (any ImagePipelineDelegate)? = OpeningImageObserver.shared
+#else
+        let observer: (any ImagePipelineDelegate)? = nil
+#endif
+        pfp = ImagePipeline(delegate: observer) {
 //            $0.isUsingPrepareForDisplay = true
 //            $0.isProgressiveDecodingEnabled = true
             $0.dataLoader = Self.makeLimitedDataLoader(byteLimit: Self.PFP_DOWNLOAD_SIZE_LIMIT)
@@ -279,7 +284,7 @@ class ImageProcessing {
         }
         
         let contentDataCache = Self.makeDataCache(name: "com.nostur.image.content", sizeLimit: 1_048_576 * Self.CONTENT_SIZE_MB)
-        content = ImagePipeline {
+        content = ImagePipeline(delegate: observer) {
 //            $0.isUsingPrepareForDisplay = true
             $0.isProgressiveDecodingEnabled = false
             $0.dataLoader = Self.makeLimitedDataLoader(byteLimit: Self.CONTENT_DOWNLOAD_SIZE_LIMIT)

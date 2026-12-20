@@ -192,6 +192,13 @@ struct InnerPFP: View {
                         }
                         else { color }
                     }
+#if NOSTUR_RECORD
+                    .onCompletion { result in
+                        if case .success(let response) = result, response.cacheType == .memory {
+                            OpeningRecorder.active?.image(response.request, task: nil, outcome: "memory", response: response, pipeline: ImageProcessing.shared.pfp)
+                        }
+                    }
+#endif
                     .pipeline(ImageProcessing.shared.pfp)
 //                    .drawingGroup()
                     
@@ -234,6 +241,13 @@ struct InnerPFP: View {
                         }
                     }
                     .priority(.low) // lower prio for animated gif, saves bandwidth?
+#if NOSTUR_RECORD
+                    .onCompletion { result in
+                        if case .success(let response) = result, response.cacheType == .memory {
+                            OpeningRecorder.active?.image(response.request, task: nil, outcome: "memory", response: response, pipeline: ImageProcessing.shared.pfp)
+                        }
+                    }
+#endif
                     .pipeline(ImageProcessing.shared.pfp) // NO PROCESSING FOR ANIMATED GIF (BREAKS ANIMATION)
                 }
             }
@@ -329,6 +343,13 @@ struct MiniPFP: View {
                 }
                 else { fallBackColor ?? Color.defaultSecondaryBackground }
             }
+#if NOSTUR_RECORD
+            .onCompletion { result in
+                if case .success(let response) = result, response.cacheType == .memory {
+                    OpeningRecorder.active?.image(response.request, task: nil, outcome: "memory", response: response, pipeline: ImageProcessing.shared.pfp)
+                }
+            }
+#endif
             .pipeline(ImageProcessing.shared.pfp)
 //            .drawingGroup()
             .frame(width: size, height: size)

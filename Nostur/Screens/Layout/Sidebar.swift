@@ -18,6 +18,7 @@ struct SideBar: View {
     @ObservedObject private var settings: SettingsStore = .shared
     @Binding var showSidebar: Bool
     
+    @State private var showSnapshots = false
     @State private var accountsSheetIsShown = false
     @State private var logoutAccount: CloudAccount? = nil
     @State private var showAnySigner = false
@@ -138,6 +139,15 @@ struct SideBar: View {
                                 .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
                         } icon: {
                             Image(systemName: "globe").frame(width: Self.ICON_WIDTH)
+                        }
+                        .padding(.vertical, Self.BUTTON_VPADDING)
+                        .contentShape(Rectangle())
+                    }
+                    Button { showSnapshots = true } label: {
+                        Label {
+                            Text("Snapshots").frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
+                        } icon: {
+                            Image(systemName: "archivebox").frame(width: Self.ICON_WIDTH)
                         }
                         .padding(.vertical, Self.BUTTON_VPADDING)
                         .contentShape(Rectangle())
@@ -373,6 +383,7 @@ struct SideBar: View {
             .padding(10)
         }
         .ignoresSafeArea(edges: (nativeNavigationEnabled || (IS_IPHONE && IS_DESKTOP_COLUMNS())) ? [] : .all)
+        .sheet(isPresented: $showSnapshots) { SnapshotViewerSheet() }
         .sheet(isPresented: $showProfileShare) {
             ProfileShareSheet(pubkey: account.publicKey, name: account.anyName, pictureUrl: account.pictureUrl)
         }

@@ -43,6 +43,9 @@ class EmbeddedVideoVM: ObservableObject {
     
     
     public func load(_ url: URL, nrPost: NRPost? = nil, autoLoad: Bool = false, metaDimensions: CGSize? = nil, availableWidth: CGFloat? = nil, availableHeight: CGFloat = DIMENSIONS.MAX_MEDIA_ROW_HEIGHT, loadAnyway: Bool = false) {
+#if NOSTUR_PERF
+        if OpeningReplay.enabled { return }
+#endif
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in
                 self?.load(

@@ -75,3 +75,19 @@ Each scenario gets its own first successful reference in `perf-results/<scenario
 Replay enters the real parser and importer without a WebSocket. The images exercise loading, decoding, resizing and layout without internet latency. Import completion is checked after measurement, so the scroll metrics do not measure end-to-end import latency.
 
 Run offline runner checks with `python3 -B -m unittest discover -s scripts/perf`.
+
+## Record and replay an opening
+
+1. Run `python3 -B scripts/perf/recorder.py` to install the opt-in Release build on the iPhone 13 Pro Max. It replaces the regular Nostur executable in place and keeps the existing account and data. Only this build has recorder hooks. It checks for an active session even while idle.
+2. In a list such as Bookmarks, tap **… → Record opening this post** on a public kind 1 post. The app reads available local thread data, closes the menu, starts the clock and opens the detail. Keep Nostur foregrounded there for 15 seconds, until **Saved recording** appears. A warm thread may receive few events. The recorder never clears your account or caches.
+3. Run `./scripts/perf/start.sh --replay-opening` to copy the last successful recording, build NosturPerf and replay on the same phone. The command prints the root ID and the path of a local ZIP. Confirm the ID, particularly after a failed or cancelled recording. Gigi's post starts with `4ffbe3c06798`.
+4. Repeat with `./scripts/perf/start.sh --replay-opening perf-results/openings/<digest>.zip --no-build` using the printed file name. Omitting the path reads the phone again. Omit `--no-build` after source changes. The first successful run creates a baseline per archive SHA-256. Use `--baseline` only to deliberately replace that recording's reference.
+5. Run `python3 -B scripts/perf/recorder.py --restore` to rebuild and reinstall ordinary Nostur with all recording hooks compiled out. Replaying a saved ZIP only needs NosturPerf.
+
+The recording is a snapshot version plus a standalone transfer copy at `Documents/LastOpening.zip` in Nostur. A successful new recording replaces that copy. Copies in NosturPerf and on the Mac are independent. Treat these files as personal data. They include public thread content, URLs, image data and timing information. Avoid committing or publishing them.
+
+### What the measurement means
+
+Replay seeds signed cached events and available contact data in a disposable account, follows thread authors and pushes the real detail view. It injects recorded deliveries, including repeats, through the message parser on a monotonic schedule. Each numbered source uses a separate simulated relay. This measures the recorded inbound workload even when a code change would issue different requests. It does not reproduce the original user's follow graph, entire database, unrelated traffic, network connections or scrolling gestures. A 500 ms tail allows UI updates after the final delivery.
+
+The report includes time to SwiftUI detail appearance, display-link gaps, CPU, peak memory, worst scheduling delay, imported non-profile event count and distinct visible avatars. Appearance can precede fully rendered content. Compare coverage as well as timing. A recording with zero deliveries measures a cached opening only. Image replay approximates first-request cache state and delay using captured Nuke observations. A processed image may stand in for unavailable original bytes. Link pages, streams and video playback are outside this scenario.

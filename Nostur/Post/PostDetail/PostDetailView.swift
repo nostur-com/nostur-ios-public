@@ -67,7 +67,15 @@ struct PostDetailView: View {
 //                    .background(theme.listBackground)
 //                    .background(Color.red)
                 }
+#if NOSTUR_RECORD
+                .overlay(alignment: .top) { OpeningStatus() }
+#endif
                 .onAppear {
+#if NOSTUR_RECORD
+                    OpeningRecorder.active?.detail(nrPost.id)
+#elseif NOSTUR_PERF
+                    OpeningReplay.detail(nrPost.id)
+#endif
                     guard !didLoad else { return }
                     didLoad = true
                     

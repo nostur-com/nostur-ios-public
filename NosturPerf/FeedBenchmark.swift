@@ -27,7 +27,12 @@ struct PerformanceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            BenchmarkScreen()
+#if NOSTUR_RECORD
+            RecordingScreen()
+#else
+            if OpeningReplay.enabled { OpeningScreen() }
+            else { BenchmarkScreen() }
+#endif
         }
     }
 }
@@ -110,7 +115,7 @@ final class FeedBenchmark: NSObject, ObservableObject {
     }
     private(set) var avatarURLs = Set<URL>()
     func avatarAppeared(_ url: URL) {
-        guard url.host == ReplayImageProtocol.host, url.path.contains("/avatar/") else { return }
+        guard OpeningReplay.enabled || (url.host == ReplayImageProtocol.host && url.path.contains("/avatar/")) else { return }
         avatarURLs.insert(url)
     }
 

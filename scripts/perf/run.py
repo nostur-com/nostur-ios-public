@@ -8,6 +8,7 @@ import json
 import math
 import os
 import signal
+import shutil
 from pathlib import Path
 import statistics
 import subprocess
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import zipfile
 
 RESULTS = Path("perf-results")
 NONINTERACTIVE = {"stdin": subprocess.DEVNULL, "start_new_session": True}
@@ -85,9 +87,17 @@ def extract_metrics(tests, quick=False):
 
 
 def render(report, baseline):
-    quick = report["environment"]["scenario"] in (*AUTO, "quick")
+    opening = report.get("opening")
+    quick = bool(opening) or report["environment"]["scenario"] in (*AUTO, "quick")
     lines = [report["run"], "Single sample. Confirm changes with --suite." if quick else
              "Five samples per metric. Median [min, max]."]
+    if opening:
+        lines[1] = (f"Opening {opening['root'][:12]} · {opening['sources']} sources, "
+                    f"{opening['requests']} requests, {opening['deliveries']} deliveries "
+                    f"({opening['unique']} unique), {opening['imports']}/{opening['expected']} new non-profile events stored, "
+                    f"{opening['media']} image files for {opening['images']} image observations")
+        if not opening["deliveries"]:
+            lines.append("Cached opening only. No live deliveries.")
     if "avatars" in report:
         lines.append(f'Distinct profile images shown: {report["avatars"]}')
     if "gifPlayback" in report:
@@ -100,7 +110,7 @@ def render(report, baseline):
         if not comparable(report["environment"], baseline["environment"]):
             raise ValueError("Device, OS, Xcode or workload changed. Use --baseline to start a new series.")
         if report["environment"] != baseline["environment"]:
-            lines.append("Comparing the unchanged XCTest scenario across reviewed harness extensions.")
+            lines.append("Comparing the unchanged feed scenario across reviewed harness extensions.")
         if report["metrics"].keys() != baseline["metrics"].keys():
             raise ValueError("Metric set changed. Inspect metrics.json before updating the baseline.")
     else:
@@ -132,6 +142,8 @@ def render(report, baseline):
 def save_report(directory, report, replace):
     # Earlier baseline.json runs used solid fallback circles. Preserve them.
     name = "baseline-gif.json" if report["environment"]["scenario"] in MIXED else "baseline-social.json"
+    if "opening" in report:
+        name = "baseline.json"
     reference = directory.parent / name
     baseline = None
     if reference.exists() and not replace:
@@ -173,8 +185,20 @@ def workload_id(scenario="unread"):
 def comparable(current, reference):
     if current == reference:
         return True
-    # Reviewed harness extensions preserve the XCTest scenarios. Autonomous uses
-    # exact matches only. Any further fixture edit requires another review.
+    # The opening-only route leaves the previous feed fixtures, timing and
+    # gestures unchanged. Limit the exception to this exact pair of builds.
+    scenario = current["scenario"]
+    if scenario in (*TESTS, *AUTO):
+        pair = ({
+            "f366b3ba649410384c236155df5cc110c1b158486c705cb0faa939b201a5d312",
+            "71191392d45af21bc763ece3b30d87c4dc621ab2aeadd67d5aeec191eb33f284",
+        } if scenario in MIXED else {
+            "924b80cbb3b1c0a5ef52b674167350e678ae0023e95bc8fa51090d847fc892c2",
+            "83f24a38c6a7f5fdd5ca1e15f6ca11c35d8192c109ba5a336e40f7c2ca6a531d",
+        })
+        if {current["workload"], reference["workload"]} == pair:
+            return dict(current, workload=reference["workload"]) == reference
+    # Earlier reviewed harness extensions preserve only the XCTest scenarios.
     plain = {
         "4ba5234c9af10936882e8e5f9db600ed89afc4eaf5a7dc15e1a2033ab6f1ac29",
         "b59181c2a84504e2e0e073138a639671dc4b948cadc9800be6f5e6fef50755ca",
@@ -359,7 +383,62 @@ def autonomous_metrics(raw, stress, gif_heavy=False):
     return metrics
 
 
-def run_autonomous(udid, scenario, record, directory, replace):
+def opening_fixture(udid, source):
+    folder = RESULTS / "openings"
+    folder.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        path = Path(temp).resolve() / "opening.zip"
+        if source == "device":
+            print("Reading the last saved opening from Nostur…", flush=True)
+            copy = subprocess.run(
+                ["xcrun", "devicectl", "--timeout", "90", "device", "copy", "from", "--device", udid,
+                 "--domain-type", "appDataContainer", "--domain-identifier", "nostur.com.Nostur",
+                 "--source", "Documents/LastOpening.zip", "--destination", str(path)],
+                text=True, capture_output=True, timeout=100, **NONINTERACTIVE)
+            if copy.returncode:
+                if "7005" in copy.stderr or "No such file" in copy.stderr:
+                    raise ValueError("No recording saved. In Nostur choose Record opening this post "
+                                     "from the post menu and wait for Saved recording.")
+                raise ValueError("Could not copy the opening. " + copy.stderr[:300])
+        else:
+            shutil.copyfile(source, path)
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if archive.getinfo("snapshot.json").file_size > 32 * 1024 * 1024:
+                    raise ValueError("Opening manifest too large")
+                manifest = json.loads(archive.read("snapshot.json"))
+        except zipfile.BadZipFile as error:
+            raise ValueError("Invalid opening archive") from error
+        if not manifest.get("opening"):
+            raise ValueError("Use Record opening this post. Ordinary snapshots have no opening timeline.")
+        root = manifest["root"]["id"]
+        if len(root) != 64 or any(c not in "0123456789abcdef" for c in root):
+            raise ValueError("Invalid post ID")
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        target = folder.resolve() / (digest.hexdigest() + ".zip")
+        path.replace(target)
+        print(f"Recorded post {root} · saved locally at {target}", flush=True)
+        return target, root
+
+
+def opening_metrics(raw):
+    gaps = [sample[1] / 1000 for sample in raw["samples"]]
+    if not gaps or raw["appeared"] < 0 or raw["samples"][-1][0] < raw["durationMS"] * 1000:
+        raise ValueError("Incomplete opening measurement")
+    values = [
+        ("Detail appeared", "ms", raw["appeared"] * 1000),
+        ("Display gaps over 33.3 ms", "count", sum(x > 33.333 for x in gaps)),
+        ("Display gaps over 250 ms", "count", sum(x > 250 for x in gaps)),
+        ("Worst display gap", "ms", max(gaps)),
+        ("CPU", "s", raw["cpu"]), ("Peak memory", "MiB", raw["peak"] / 2**20),
+        ("Worst delivery scheduling delay", "ms", raw["late"] * 1000)]
+    return {name: dict(name=name, unit=unit, median=value) for name, unit, value in values}
+
+
+def run_autonomous(udid, scenario, record, directory, replace, opening=None):
     stress = scenario in ("auto-stress", "gif-stress")
     gif_heavy = scenario == "gif-stress"
     app = Path(record["products"]) / "NosturPerf.app"
@@ -381,36 +460,45 @@ def run_autonomous(udid, scenario, record, directory, replace):
     print("Launching autonomous replay…", flush=True)
     # Separate app flags with -- so devicectl cannot parse them as short options.
     args = ["-benchmarkAuto", "-benchmarkQuick", "-benchmarkMixed", "-benchmarkUnread"]
+    if opening:
+        device(["copy", "to"], 90, ["--domain-type", "appDataContainer",
+                                    "--domain-identifier", "nostur.com.NosturPerf",
+                                    "--source", str(opening[0]), "--destination", "Documents/Opening.zip"])
+        args = ["-benchmarkAuto", "-benchmarkOpening", opening[0].stem]
     if stress:
         args.append("-benchmarkStress")
     if gif_heavy:
         args.append("-benchmarkGIFStress")
-    console = device(["process", "launch", "--terminate-existing", "--console"], 190 if stress else 55,
+    console = device(["process", "launch", "--terminate-existing", "--console"], 190 if stress or opening else 55,
                      ["nostur.com.NosturPerf", "--", *args])
     try:
         raw = decode_console(console)
     except ValueError as error:
         raise ValueError(f"{error}. See {log}") from error
     (directory / "timeline.json").write_text(json.dumps(raw) + "\n")
-    metrics = autonomous_metrics(raw, stress, gif_heavy)
+    metrics = opening_metrics(raw) if opening else autonomous_metrics(raw, stress, gif_heavy)
     if source_version() != record["version"]:
         raise ValueError("Sources changed during measurement. Retry.")
     environment = dict(scenario=scenario, device=udid, model="iPhone 13 Pro Max", os=raw["os"],
                        xcode=record["xcode"], workload=workload_id(scenario))
+    if opening:
+        details = {key: raw[key] for key in ("sources", "requests", "deliveries", "unique", "imports", "expected", "images", "media")}
+        report = dict(run=directory.name, environment=environment, metrics=metrics, avatars=raw["avatars"], opening=dict(details, root=opening[1]))
+        return report, save_report(directory, report, replace)
     report = dict(run=directory.name, environment=environment, metrics=metrics,
                   imports=raw["imports"], images=raw["images"], avatars=raw["avatars"],
                   gifPlayback=raw["gifPlayback"], socialViews=raw["socialViews"], distance=raw["distance"])
     return report, save_report(directory, report, replace)
 
 
-def run_scenario(udid, scenario, no_build, replace):
+def run_scenario(udid, scenario, no_build, replace, opening=None):
     version = source_version()
     settings = ["-project", "Nostur.xcodeproj", "-scheme", "NosturPerf",
                 "-configuration", "Release", "-destination", f"platform=iOS,id={udid}",
                 "-disableAutomaticPackageResolution"]
     if no_build:
         record = json.loads(BUILD_RECORD.read_text()) if BUILD_RECORD.exists() else {}
-        if scenario in AUTO:
+        if scenario in AUTO or opening:
             valid = "products" in record and record == fingerprint(version, Path(record["products"]))
         else:
             valid = record and record == build_record(version, settings)
@@ -430,8 +518,8 @@ def run_scenario(udid, scenario, no_build, replace):
             raise ValueError("Sources changed during build. Retry.")
         record = build_record(version, settings)
         BUILD_RECORD.write_text(json.dumps(record, indent=2))
-    if scenario in AUTO:
-        return run_autonomous(udid, scenario, record, directory, replace)
+    if scenario in AUTO or opening:
+        return run_autonomous(udid, scenario, record, directory, replace, opening)
     print("xcodebuild test-without-building", flush=True)
     command = ["xcodebuild", "test-without-building", *settings,
                "-parallel-testing-enabled", "NO", "-enableCodeCoverage", "NO",
@@ -514,6 +602,8 @@ def main():
     parser.add_argument("--no-build", action="store_true",
                         help="Run the last matching Release build without compiling")
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--replay-opening", nargs="?", const="device", metavar="ZIP",
+                           help="Replay the phone's last recorded opening or a saved recording ZIP")
     selection.add_argument("--suite", action="store_true", help="Run all scenarios with one build and a short report")
     selection.add_argument("--quick", dest="scenario", action="store_const", const="auto-quick",
                            help="One measured unread jump and mixed scroll with imports (default)")
@@ -531,7 +621,12 @@ def main():
     print("Looking for iPhone 13 Pro Max…", flush=True)
     udid = device_id()
     if not args.suite:
-        report, baseline = run_scenario(udid, args.scenario, args.no_build, args.baseline)
+        opening = opening_fixture(udid, args.replay_opening) if args.replay_opening else None
+        if opening:
+            args.scenario = "opening-" + opening[0].stem
+            report, baseline = run_scenario(udid, args.scenario, args.no_build, args.baseline, opening)
+        else:
+            report, baseline = run_scenario(udid, args.scenario, args.no_build, args.baseline)
         elapsed = time.monotonic() - started
         label = "no build" if args.no_build else "including build"
         timing = f"Elapsed ({label}): {elapsed:.1f}s"

@@ -195,7 +195,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     private var sendAfterAuthSubject = PassthroughSubject<Void, Never>()
     
     public func connect(andSend: String? = nil, forceConnectionAttempt: Bool = false, reason: String = #function) {
-#if NOSTUR_PERF
+#if NOSTUR_PERF && !NOSTUR_RECORD
         // The benchmark replays signed relay frames at the parser boundary.
         return
 #else
@@ -356,7 +356,13 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
 #endif
                     return
                 }
+#if NOSTUR_RECORD
+                if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(text, relay: self.url, sent: true) }
+#endif
                 webSocketTask.send(.string(text)) { error in
+#if NOSTUR_RECORD
+                    if error != nil { if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(text, relay: self.url, sent: true, failed: true) } }
+#endif
                     if let error {
                         self.didReceiveError(error, from: webSocketTask)
                     }
@@ -369,7 +375,13 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
 #if DEBUG
                 L.sockets.debug("🟠🟠🏎️🔌🔌 SEND (bypassQueue) \(self.url) conn=\(self.diagnosticID) socket=\(self.diagnosticSocketGeneration): \(text) -[LOG]-")
 #endif
+#if NOSTUR_RECORD
+                    if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(text, relay: self.url, sent: true) }
+#endif
                     webSocketTask.send(.string(text)) { error in
+#if NOSTUR_RECORD
+                        if error != nil { if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(text, relay: self.url, sent: true, failed: true) } }
+#endif
                         if let error {
                             self.didReceiveError(error, from: webSocketTask)
                         }
@@ -439,7 +451,13 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
             self.nreqSubscriptions.remove(subscriptionId)
             guard hadActive, self.isSocketConnected, let webSocketTask = self.webSocketTask else { return }
             let closeMessage = ClientMessage.close(subscriptionId: subscriptionId)
+#if NOSTUR_RECORD
+            if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(closeMessage, relay: self.url, sent: true) }
+#endif
             webSocketTask.send(.string(closeMessage)) { error in
+#if NOSTUR_RECORD
+                if error != nil { if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(closeMessage, relay: self.url, sent: true, failed: true) } }
+#endif
                 if let error {
                     self.didReceiveError(error, from: webSocketTask)
                 }
@@ -555,7 +573,13 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                 }
             }
 
+#if NOSTUR_RECORD
+            if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(out.text, relay: self.url, sent: true) }
+#endif
             webSocketTask.send(.string(out.text)) { error in
+#if NOSTUR_RECORD
+                if error != nil { if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(out.text, relay: self.url, sent: true, failed: true) } }
+#endif
                 if let error {
                     self.didReceiveError(error, from: webSocketTask, retryMessage: out)
                 }
@@ -821,6 +845,9 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
                     now: ProcessInfo.processInfo.systemUptime)
             }
             if !retryingDM {
+#if NOSTUR_RECORD
+                if !self.isNC && !self.isNWC { OpeningRecorder.active?.frame(string, relay: self.url, sent: false) }
+#endif
                 MessageParser.shared.socketReceivedMessage(text: string, relayUrl: self.url, client: self)
             }
             self.lastMessageReceivedAt = .now

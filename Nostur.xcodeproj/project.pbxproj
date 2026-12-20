@@ -39,6 +39,8 @@
 		1FCF2E673004EDC700BF1A91 /* Share with Nostur.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1FCF2E5D3004EDC700BF1A91 /* Share with Nostur.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1FE8828B2B48E9DC00A903F0 /* NavigationBackport in Frameworks */ = {isa = PBXBuildFile; productRef = 1FE8828A2B48E9DC00A903F0 /* NavigationBackport */; };
 		1FEF2B302F01D6A40078188A /* SwiftCBOR in Frameworks */ = {isa = PBXBuildFile; productRef = 1FEF2B2F2F01D6A40078188A /* SwiftCBOR */; };
+		B1880ABC1234567800000003 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = B1880ABC1234567800000002 /* ZIPFoundation */; };
+		B1880ABC1234567800000004 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = B1880ABC1234567800000002 /* ZIPFoundation */; };
 		FA13BEEF0000000000000065 /* secp256k1 in Frameworks */ = {isa = PBXBuildFile; productRef = 1F3C8B742D22D175008231A9 /* secp256k1 */; };
 		FA13BEEF0000000000000066 /* NukeExtensions in Frameworks */ = {isa = PBXBuildFile; productRef = 1F75257729962AA300477AF2 /* NukeExtensions */; };
 		FA13BEEF0000000000000067 /* SwiftUIIntrospect in Frameworks */ = {isa = PBXBuildFile; productRef = 1FA6D5522C5A6A90001C3FDB /* SwiftUIIntrospect */; };
@@ -209,6 +211,7 @@
 				1FC4D40B2997E58E004E88CD /* KeychainAccess in Frameworks */,
 				1F006B0A29D0A9BE0048C6DD /* Algorithms in Frameworks */,
 				1F75257A29962AA300477AF2 /* NukeUI in Frameworks */,
+				B1880ABC1234567800000003 /* ZIPFoundation in Frameworks */,
 				1F7B21912AE3D6C000CE972E /* NostrEssentials in Frameworks */,
 				1FA97AA62C3F61480091446A /* LiveKit in Frameworks */,
 			);
@@ -262,6 +265,7 @@
 				FA13BEEF0000000000000074 /* KeychainAccess in Frameworks */,
 				FA13BEEF0000000000000075 /* Algorithms in Frameworks */,
 				FA13BEEF0000000000000076 /* NukeUI in Frameworks */,
+				B1880ABC1234567800000004 /* ZIPFoundation in Frameworks */,
 				FA13BEEF0000000000000077 /* NostrEssentials in Frameworks */,
 				FA13BEEF0000000000000078 /* LiveKit in Frameworks */,
 			);
@@ -362,6 +366,7 @@
 				1F91D8F52A17C55F00C419A3 /* Collections */,
 				1F77AD0A2A42133000585E12 /* MarkdownUI */,
 				1F7B21902AE3D6C000CE972E /* NostrEssentials */,
+				B1880ABC1234567800000002 /* ZIPFoundation */,
 				1F747A0F2B3F1E9D0020F4A5 /* RepresentableKit */,
 				1FE8828A2B48E9DC00A903F0 /* NavigationBackport */,
 				1FC5834E2BDDBA5B000C3588 /* SwiftUIFlow */,
@@ -472,6 +477,7 @@
 				1F91D8F52A17C55F00C419A3 /* Collections */,
 				1F77AD0A2A42133000585E12 /* MarkdownUI */,
 				1F7B21902AE3D6C000CE972E /* NostrEssentials */,
+				B1880ABC1234567800000002 /* ZIPFoundation */,
 				1F747A0F2B3F1E9D0020F4A5 /* RepresentableKit */,
 				1FE8828A2B48E9DC00A903F0 /* NavigationBackport */,
 				1FC5834E2BDDBA5B000C3588 /* SwiftUIFlow */,
@@ -585,6 +591,7 @@
 			);
 			mainGroup = 1FB448B12965F3D000038671;
 			packageReferences = (
+				B1880ABC1234567800000001 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
 				1F75257429962AA300477AF2 /* XCRemoteSwiftPackageReference "Nuke" */,
 				1FC4D4092997E58E004E88CD /* XCRemoteSwiftPackageReference "KeychainAccess" */,
 				1F006B0829D0A9BE0048C6DD /* XCRemoteSwiftPackageReference "swift-algorithms" */,
@@ -1495,6 +1502,14 @@
 				revision = fd929a6d8f7651ce0f63fc99397fd5762358cc29;
 			};
 		};
+		B1880ABC1234567800000001 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.9.20;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1597,6 +1612,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1FEF2B2E2F01D6A40078188A /* XCRemoteSwiftPackageReference "SwiftCBOR" */;
 			productName = SwiftCBOR;
+		};
+		B1880ABC1234567800000002 /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B1880ABC1234567800000001 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
