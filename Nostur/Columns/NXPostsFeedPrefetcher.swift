@@ -81,7 +81,10 @@ class NXPostsFeedPrefetcher: NSObject, UICollectionViewDataSourcePrefetching {
                         imageRequests.append(makeImageRequest(
                             mediaContent.url,
                             label: "prefetch",
-                            targetSize: imageRequestTargetSize
+                            targetSize: MediaFrameLayout.rowTargetSize(
+                                for: mediaContent.dimensions,
+                                feedTarget: imageRequestTargetSize
+                            )
                         ))
                     case .imageGrid(let items):
                         let gridTargetSize = imageRequestTargetSize.map {
@@ -182,7 +185,10 @@ class NXPostsFeedPrefetcher: NSObject, UICollectionViewDataSourcePrefetching {
                         imageRequests.append(makeImageRequest(
                             mediaContent.url,
                             label: "cancel prefetch",
-                            targetSize: imageRequestTargetSize
+                            targetSize: MediaFrameLayout.rowTargetSize(
+                                for: mediaContent.dimensions,
+                                feedTarget: imageRequestTargetSize
+                            )
                         ))
                     case .imageGrid(let items):
                         let gridTargetSize = imageRequestTargetSize.map {
@@ -283,7 +289,10 @@ class NXPostsFeedTablePrefetcher: NSObject, UITableViewDataSourcePrefetching {
                         imageRequests.append(makeImageRequest(
                             mediaContent.url,
                             label: "prefetch",
-                            targetSize: imageRequestTargetSize
+                            targetSize: MediaFrameLayout.rowTargetSize(
+                                for: mediaContent.dimensions,
+                                feedTarget: imageRequestTargetSize
+                            )
                         ))
                     case .imageGrid(let items):
                         let gridTargetSize = imageRequestTargetSize.map {
@@ -384,7 +393,10 @@ class NXPostsFeedTablePrefetcher: NSObject, UITableViewDataSourcePrefetching {
                         imageRequests.append(makeImageRequest(
                             mediaContent.url,
                             label: "cancel prefetch",
-                            targetSize: imageRequestTargetSize
+                            targetSize: MediaFrameLayout.rowTargetSize(
+                                for: mediaContent.dimensions,
+                                feedTarget: imageRequestTargetSize
+                            )
                         ))
                     case .imageGrid(let items):
                         let gridTargetSize = imageRequestTargetSize.map {

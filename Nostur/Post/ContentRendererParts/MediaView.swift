@@ -44,6 +44,16 @@ struct MediaFrameLayout {
         return CGSize(width: max(1, availableWidth), height: max(1, maxHeight))
     }
 
+    static func rowTargetSize(for dimensions: CGSize?, feedTarget: CGSize?, availableWidth: CGFloat? = nil) -> CGSize? {
+        // The row center-crops tall images. Fit the source to the row width before
+        // clipping, with a ceiling on the height retained in the preview cache.
+        guard let width = feedTarget?.width ?? availableWidth, width > 0,
+              let aspect = aspect(for: dimensions) else { return feedTarget }
+        let height = width / aspect
+        guard height > DIMENSIONS.MAX_MEDIA_ROW_HEIGHT else { return feedTarget }
+        return CGSize(width: width, height: min(4000, ceil(height)))
+    }
+
     static func aspect(for dimensions: CGSize?) -> CGFloat? {
         guard let dimensions,
               dimensions.width.isFinite, dimensions.height.isFinite,
@@ -168,7 +178,14 @@ struct MediaPlaceholder: View {
     private var height: CGFloat { layout.height }
 
     private var imageRequestTargetSize: CGSize? {
-        MediaFrameLayout.requestTargetSize(
+        if !fullScreen && !resizeToDecodedAspect && contentMode == .fit && !cropImageRequestToTarget {
+            return MediaFrameLayout.rowTargetSize(
+                for: galleryItem.dimensions,
+                feedTarget: feedImageRequestTargetSize,
+                availableWidth: availableWidth
+            )
+        }
+        return MediaFrameLayout.requestTargetSize(
             availableWidth: availableWidth,
             maxHeight: maxHeight,
             resizeToDecodedAspect: resizeToDecodedAspect || fullScreen,

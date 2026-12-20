@@ -157,6 +157,33 @@ final class ProfileImageSafetyTests: XCTestCase {
     }
 
     @MainActor
+    func testTallRowKeepsDisplayWidthAndCappedLayout() async throws {
+        let size = CGSize(width: 882, height: 8195)
+        let feed = CGSize(width: 400, height: 700)
+        let target = MediaFrameLayout.rowTargetSize(for: size, feedTarget: feed, availableWidth: 313)
+        XCTAssertEqual(target, MediaFrameLayout.rowTargetSize(for: size, feedTarget: feed))
+        XCTAssertEqual(MediaFrameLayout.rowTargetSize(for: nil, feedTarget: feed), feed)
+        XCTAssertEqual(MediaFrameLayout.rowTargetSize(for: CGSize(width: 900, height: 1200), feedTarget: feed), feed)
+        XCTAssertEqual(MediaFrameLayout.rowTargetSize(for: size, feedTarget: nil, availableWidth: 600)?.height, 4000)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jpg")
+        try XCTUnwrap(image.jpegData(compressionQuality: 0.9)).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let request = makeImageRequest(url, overrideLowDataMode: true, targetSize: target)
+        let response = try await ImageProcessing.shared.content.imageTask(with: request).response
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(response.image.cgImage).width, min(882, Int(313 * UIScreen.main.scale)))
+        let layout = MediaFrameLayout(availableWidth: 313, aspect: size.width / size.height, placeholderAspect: 4 / 3, maxHeight: DIMENSIONS.MAX_MEDIA_ROW_HEIGHT, contentMode: .fit)
+        XCTAssertEqual(layout.height, DIMENSIONS.MAX_MEDIA_ROW_HEIGHT)
+        XCTAssertEqual(layout.contentMode, .fill)
+    }
+
+    @MainActor
     func testTallPostDetailRetainsWidthAfterFeedPreview() async throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
