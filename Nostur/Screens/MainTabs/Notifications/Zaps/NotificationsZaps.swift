@@ -18,11 +18,6 @@ struct NotificationsZaps: View {
     @State private var backlog = Backlog(backlogDebugName: "NotificationsZaps")
     @Binding private var navPath: NBNavigationPath
     
-    private var selectedTab: String {
-        get { UserDefaults.standard.string(forKey: "selected_tab") ?? "Main" }
-        set { setSelectedTab(newValue) }
-    }
-    
     private var selectedNotificationsTab: String {
         get { UserDefaults.standard.string(forKey: "selected_notifications_tab") ?? "Zaps" }
         set { setSelectedNotificationsTab(newValue) }
@@ -137,9 +132,7 @@ struct NotificationsZaps: View {
         .onReceive(receiveNotification(.newNotification)) { notifcation in
             let newNotification = notifcation.object as! NewNotification
             guard newNotification.pubkey == pubkey && newNotification.type == .newZaps else { return }
-            model.load(limit: 150) { mostRecentCreatedAt in
-                saveLastSeenZapCreatedAt(mostCreatedAt: mostRecentCreatedAt)
-            }
+            model.load(limit: 150)
         }
         .onReceive(Importer.shared.importedMessagesFromSubscriptionIds.receive(on: RunLoop.main)) { [weak backlog] subscriptionIds in
             bg().perform {
@@ -188,18 +181,6 @@ struct NotificationsZaps: View {
         model.load(limit: 500) { _ in
             if notifications.isEmpty {
                 model.nothingHere = true
-            }
-        }
-    }
-    
-    private func saveLastSeenZapCreatedAt(mostCreatedAt: Int64) {
-        guard IS_DESKTOP_COLUMNS() || (selectedTab == "Notifications" && selectedNotificationsTab == "Zaps") else { return }
-        guard mostCreatedAt != 0, let account = model.account else { return }
-        
-        if self.pubkey == account.publicKey {
-            if account.lastSeenZapCreatedAt < mostCreatedAt {
-                account.lastSeenZapCreatedAt = mostCreatedAt
-                DataProvider.shared().saveToDiskNow(.viewContext)
             }
         }
     }

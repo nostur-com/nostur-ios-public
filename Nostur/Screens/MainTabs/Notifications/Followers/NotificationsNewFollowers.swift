@@ -20,11 +20,6 @@ struct NotificationsFollowers: View {
     @Binding private var navPath: NBNavigationPath
     private let pubkey: String
     
-    private var selectedTab: String {
-        get { UserDefaults.standard.string(forKey: "selected_tab") ?? "Main" }
-        set { setSelectedTab(newValue) }
-    }
-    
     private var selectedNotificationsTab: String {
         get { UserDefaults.standard.string(forKey: "selected_notifications_tab") ?? "Followers" }
         set { setSelectedNotificationsTab(newValue) }
@@ -82,21 +77,6 @@ struct NotificationsFollowers: View {
         .onReceive(receiveNotification(.activeAccountChanged)) { notification in
             let account = notification.object as! CloudAccount
             notifications.nsPredicate = NSPredicate(format: "pubkey == %@ AND type_ == %@ AND NOT id == nil", account.publicKey, PNType.newFollowers.rawValue)
-        }
-        .onReceive(receiveNotification(.newNotification)) { notifcation in
-            let newNotification = notifcation.object as! NewNotification
-            guard newNotification.pubkey == pubkey && newNotification.type == .newFollowers else { return }
-            saveLastSeenFollowersCreatedAt()
-        }
-    }
-    
-    private func saveLastSeenFollowersCreatedAt() {
-        guard IS_DESKTOP_COLUMNS() || (selectedTab == "Notifications" && selectedNotificationsTab == "Followers") else { return }
-        if let first = notifications.first, let account = AccountsState.shared.accounts.first(where: { $0.publicKey == pubkey }) {
-            if account.lastFollowerCreatedAt < Int64(first.createdAt.timeIntervalSince1970) {
-                account.lastFollowerCreatedAt = Int64(first.createdAt.timeIntervalSince1970)
-                DataProvider.shared().saveToDiskNow(.viewContext)
-            }
         }
     }
 

@@ -954,6 +954,34 @@ class NotificationsViewModel: ObservableObject {
         }
     }
 
+    // Muted tabs skip unread counting, but opening them still records read progress.
+    func needsRead(forTab tab: String) -> Bool {
+        switch tab {
+        case "Mentions", "Posts": return unreadMentions_ > 0
+        case "New Posts": return isMain && (muteNewPosts || unreadNewPosts_ > 0)
+        case "Reactions": return muteReactions || unreadReactions_ > 0
+        case "Reposts": return muteReposts || unreadReposts_ > 0
+        case "Zaps": return muteZaps || unreadZaps_ + unreadFailedZaps_ > 0
+        case "Followers": return muteFollows || unreadNewFollowers_ > 0
+        default: return false
+        }
+    }
+
+    @MainActor func markVisibleNotificationsAsRead(_ target: NotificationReadTarget) {
+        guard pubkey == target.pubkey else { return }
+        if unreadRelayConfig > 0 { markRelayConfigAsRead() }
+        guard needsRead(forTab: target.tab) else { return }
+        switch target.tab {
+        case "Mentions", "Posts": markMentionsAsRead()
+        case "New Posts": markNewPostsAsRead()
+        case "Reactions": markReactionsAsRead()
+        case "Reposts": markRepostsAsRead()
+        case "Zaps": markZapsAsRead()
+        case "Followers": markNewFollowersAsRead()
+        default: break
+        }
+    }
+
     @MainActor public func markMentionsAsRead() {
         self.unreadMentions_ = 0
         guard let account = self.account else { return }

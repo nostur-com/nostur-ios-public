@@ -19,11 +19,6 @@ struct NotificationsMentions: View {
 
     @State private var backlog = Backlog(timeout: 12, backlogDebugName: "NotificationsMentions")
     
-    private var selectedTab: String {
-        get { UserDefaults.standard.string(forKey: "selected_tab") ?? "Notifications" }
-        set { setSelectedTab(newValue) }
-    }
-    
     private var selectedNotificationsTab: String {
         get { UserDefaults.standard.string(forKey: "selected_notifications_tab") ?? "Mentions" }
         set { setSelectedNotificationsTab(newValue) }
@@ -100,10 +95,7 @@ struct NotificationsMentions: View {
         .onReceive(receiveNotification(.newNotification)) { notifcation in
             let newNotification = notifcation.object as! NewNotification
             guard newNotification.pubkey == pubkey && newNotification.type == .newMentions else { return }
-            // Receive here for logged in account (from NotificationsViewModel). In multi-column we don't track .newReposts for other accounts (unread badge)
-            model.load(limit: 50) { mostRecentCreatedAt in
-                saveLastSeenMentionCreatedAt(mostCreatedAt: mostRecentCreatedAt)
-            }
+            model.load(limit: 50)
         }
         .onReceive(Importer.shared.importedMessagesFromSubscriptionIds.receive(on: RunLoop.main)) { [weak backlog] subscriptionIds in
             bg().perform {
@@ -152,18 +144,6 @@ struct NotificationsMentions: View {
         model.load(limit: 500) { _ in
             if model.mentions.isEmpty {
                 model.nothingHere = true
-            }
-        }
-    }
-    
-    private func saveLastSeenMentionCreatedAt(mostCreatedAt: Int64) {
-        guard IS_DESKTOP_COLUMNS() || (selectedTab == "Notifications" && selectedNotificationsTab == "Mentions") else { return }
-        guard mostCreatedAt != 0, let account = model.account else { return }
-        
-        if self.pubkey == account.publicKey {
-            if account.lastSeenPostCreatedAt < mostCreatedAt {
-                account.lastSeenPostCreatedAt = mostCreatedAt
-                DataProvider.shared().saveToDiskNow(.viewContext)
             }
         }
     }

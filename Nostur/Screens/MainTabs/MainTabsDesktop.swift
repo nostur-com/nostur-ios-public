@@ -98,10 +98,6 @@ struct MainTabsDesktop: View {
                         UserDefaults.standard.setValue("Followers", forKey: "selected_notifications_tab")
                     }
                 }
-                
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    sendNotification(.notificationsTabAppeared) // use for resetting unread count
-                }
             }
         }
         

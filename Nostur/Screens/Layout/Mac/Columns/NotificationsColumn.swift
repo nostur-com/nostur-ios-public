@@ -71,7 +71,6 @@ struct NotificationsColumnInner: View {
                     TabButton(action: {
                         withAnimation {
                             nvm.tab = "Mentions"
-                            nvm.markMentionsAsRead()
                         }
                     }, systemIcon: "text.bubble", selected: nvm.tab == "Mentions", unread: nvm.unreadMentions)
                     
@@ -79,7 +78,6 @@ struct NotificationsColumnInner: View {
                         TabButton(action: {
                             withAnimation {
                                 nvm.tab = "New Posts"
-                                nvm.markNewPostsAsRead()
                             }
                         }, systemIcon: "bell", selected: nvm.tab == "New Posts", unread: nvm.unreadNewPosts)
                     }
@@ -87,28 +85,24 @@ struct NotificationsColumnInner: View {
                     TabButton(action: {
                         withAnimation {
                             nvm.tab = "Reactions"
-                            nvm.markReactionsAsRead()
                         }
                     }, systemIcon: "heart", selected: nvm.tab == "Reactions", unread: nvm.unreadReactions_, muted: nvm.muteReactions)
                     
                     TabButton(action: {
                         withAnimation {
                             nvm.tab = "Reposts"
-                            nvm.markRepostsAsRead()
                         }
                     }, systemIcon: "arrow.2.squarepath", selected: nvm.tab == "Reposts", unread: nvm.unreadReposts_, muted: nvm.muteReposts)
                     
                     TabButton(action: {
                         withAnimation {
                             nvm.tab = "Zaps"
-                            nvm.markZapsAsRead()
                         }
                     }, systemIcon: "bolt", selected: nvm.tab == "Zaps", unread: nvm.muteZaps ? nvm.unreadFailedZaps_ : (nvm.unreadZaps_ + nvm.unreadFailedZaps_), muted: nvm.muteZaps)
                     
                     TabButton(action: {
                         withAnimation {
                             nvm.tab = "Followers"
-                            nvm.markNewFollowersAsRead()
                         }
                     }, systemIcon: "person.3", selected: nvm.tab == "Followers", unread: nvm.unreadNewFollowers_, muted: nvm.muteFollows)
                 }
@@ -158,10 +152,9 @@ struct NotificationsColumnInner: View {
             }
         }
         
+        .modifier(NotificationReadVisibility(nvm: nvm, pubkey: pubkey, tab: nvm.tab,
+                                             isVisible: navPath.count == 0))
         .onAppear {
-            if nvm.isMain {
-                nvm.markRelayConfigAsRead()
-            }
             guard !nvm.didLoad else { return }
             nvm.load(pubkey)
         }

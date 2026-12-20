@@ -63,7 +63,7 @@ struct NotificationsScreen: View {
     @ObservedObject private var nvm: NotificationsViewModel = .shared
     @ObservedObject private var settings: SettingsStore = .shared
     
-    @State private var markAsReadDelayer: Timer?
+    @AppStorage("selected_tab") private var selectedTab = "Main"
     @State private var showNotificationSettings = false
     
     @AppStorage("notifications_mute_reactions") private var muteReactions: Bool = false
@@ -79,42 +79,36 @@ struct NotificationsScreen: View {
                     TabButton(action: {
                         withAnimation {
                             tab = "Mentions"
-                            nvm.markMentionsAsRead()
                         }
                     }, systemIcon: "text.bubble", selected: tab == "Mentions", unread: nvm.unreadMentions)
                     
                     TabButton(action: {
                         withAnimation {
                             tab = "New Posts"
-                            nvm.markNewPostsAsRead()
                         }
                     }, systemIcon: "bell", selected: tab == "New Posts", unread: nvm.unreadNewPosts)
                     
                     TabButton(action: {
                         withAnimation {
                             tab = "Reactions"
-                            nvm.markReactionsAsRead()
                         }
                     }, systemIcon: "heart", selected: tab == "Reactions", unread: nvm.unreadReactions_, muted: nvm.muteReactions)
                     
                     TabButton(action: {
                         withAnimation {
                             tab = "Reposts"
-                            nvm.markRepostsAsRead()
                         }
                     }, systemIcon: "arrow.2.squarepath", selected: tab == "Reposts", unread: nvm.unreadReposts_, muted: nvm.muteReposts)
                     
                     TabButton(action: {
                         withAnimation {
                             tab = "Zaps"
-                            nvm.markZapsAsRead()
                         }
                     }, systemIcon: "bolt", selected: tab == "Zaps", unread: nvm.muteZaps ? nvm.unreadFailedZaps_ : (nvm.unreadZaps_ + nvm.unreadFailedZaps_), muted: nvm.muteZaps)
                     
                     TabButton(action: {
                         withAnimation {
                             tab = "Followers"
-                            nvm.markNewFollowersAsRead()
                         }
                     }, systemIcon: "person.3", selected: tab == "Followers", unread: nvm.unreadNewFollowers_, muted: nvm.muteFollows)
                 }
@@ -151,18 +145,8 @@ struct NotificationsScreen: View {
             
             AudioOnlyBarSpace()
         }
-        .onReceive(receiveNotification(.notificationsTabAppeared)) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                markActiveTabAsRead(tab)
-                nvm.markRelayConfigAsRead()
-            }
-        }
-        .onChange(of: tab) { [oldValue = self.tab] newValue in
-            guard oldValue != newValue else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                markActiveTabAsRead(newValue)
-            }
-        }
+        .modifier(NotificationReadVisibility(nvm: nvm, pubkey: account.publicKey, tab: tab,
+                                             isVisible: selectedTab == "Notifications" && navPath.count == 0 && !showNotificationSettings))
         .overlay(alignment: .bottom) {
             if settings.statusBubble {
                 ProcessingStatus()
@@ -189,25 +173,6 @@ struct NotificationsScreen: View {
             }
             .nosturNavigationStackCompat()
         })
-    }
-    
-    func markActiveTabAsRead(_ tab:String) {
-        switch tab {
-        case "Mentions":
-            nvm.markMentionsAsRead()   
-        case "New Posts":
-            nvm.markNewPostsAsRead()
-        case "Reactions":
-            nvm.markReactionsAsRead()
-        case "Reposts":
-            nvm.markRepostsAsRead()
-        case "Zaps":
-            nvm.markZapsAsRead()
-        case "Followers":
-            nvm.markNewFollowersAsRead()
-        default:
-            break
-        }
     }
 }
 
@@ -324,3 +289,81 @@ struct NotificationsView_Previews: PreviewProvider {
         }
     }
 }
+
+// A mounted feed may be hidden behind another tab or a navigation destination.
+// Keep refreshes independent of read progress, including in detached Mac windows.
+struct NotificationReadVisibility: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject var nvm: NotificationsViewModel
+    let pubkey: String
+    let tab: String
+    let isVisible: Bool
+    @State private var keyWindow = !IS_CATALYST
+
+    func body(content: Content) -> some View {
+        let target = NotificationReadTarget.resolve(
+            active: scenePhase == .active, keyWindow: keyWindow, visible: isVisible,
+            pubkey: pubkey, tab: tab, needsRead: nvm.needsRead(forTab: tab),
+            relayUnread: nvm.unreadRelayConfig
+        )
+        content
+#if targetEnvironment(macCatalyst)
+            .background(NotificationWindowObserver(isKey: $keyWindow))
+#endif
+            .task(id: target) { @MainActor in
+                guard let target else { return }
+                // Allow automatic tab selection to settle. Changing tabs or losing
+                // focus cancels this task before it can clear the previous tab.
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+                nvm.markVisibleNotificationsAsRead(target)
+            }
+    }
+}
+
+struct NotificationReadTarget: Equatable {
+    let pubkey: String
+    let tab: String
+    let needsRead: Bool
+    let relayUnread: Int
+
+    static func resolve(active: Bool, keyWindow: Bool, visible: Bool, pubkey: String,
+                        tab: String, needsRead: Bool, relayUnread: Int) -> Self? {
+        guard active, keyWindow, visible, !pubkey.isEmpty, needsRead || relayUnread > 0 else { return nil }
+        return Self(pubkey: pubkey, tab: tab, needsRead: needsRead, relayUnread: relayUnread)
+    }
+}
+
+#if targetEnvironment(macCatalyst)
+private struct NotificationWindowObserver: UIViewRepresentable {
+    @Binding var isKey: Bool
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.changed = { isKey = $0 }
+        return probe
+    }
+
+    func updateUIView(_ uiView: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        var changed: ((Bool) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            if let window {
+                for name in [UIWindow.didBecomeKeyNotification, UIWindow.didResignKeyNotification] {
+                    center.addObserver(self, selector: #selector(updateKey), name: name, object: window)
+                }
+            }
+            DispatchQueue.main.async { [weak self] in self?.updateKey() }
+        }
+
+        @objc private func updateKey() {
+            changed?(window?.isKeyWindow == true)
+        }
+    }
+}
+#endif

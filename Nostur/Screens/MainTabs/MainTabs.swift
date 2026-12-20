@@ -98,10 +98,6 @@ struct MainTabs15: View {
                         UserDefaults.standard.setValue("Followers", forKey: "selected_notifications_tab")
                     }
                 }
-                
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    sendNotification(.notificationsTabAppeared) // use for resetting unread count
-                }
             }
         }
         
@@ -234,10 +230,6 @@ struct MainTabs26: View {
                     else if NotificationsViewModel.shared.unreadNewFollowers > 0 {
                         UserDefaults.standard.setValue("Followers", forKey: "selected_notifications_tab")
                     }
-                }
-                
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    sendNotification(.notificationsTabAppeared) // use for resetting unread count
                 }
             }
         }
@@ -398,10 +390,6 @@ struct MainTabs27: View {
                     else if NotificationsViewModel.shared.unreadNewFollowers > 0 {
                         UserDefaults.standard.setValue("Followers", forKey: "selected_notifications_tab")
                     }
-                }
-                
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    sendNotification(.notificationsTabAppeared) // use for resetting unread count
                 }
             }
         }

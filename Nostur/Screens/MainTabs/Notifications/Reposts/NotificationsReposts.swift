@@ -20,11 +20,6 @@ struct NotificationsReposts: View {
 
     @State private var backlog = Backlog(backlogDebugName: "NotificationsReposts")
     
-    private var selectedTab: String {
-        get { UserDefaults.standard.string(forKey: "selected_tab") ?? "Main" }
-        set { setSelectedTab(newValue) }
-    }
-    
     private var selectedNotificationsTab: String {
         get { UserDefaults.standard.string(forKey: "selected_notifications_tab") ?? "Reposts" }
         set { setSelectedNotificationsTab(newValue) }
@@ -109,10 +104,7 @@ struct NotificationsReposts: View {
         .onReceive(receiveNotification(.newNotification)) { notification in
             let newNotification = notification.object as! NewNotification
             guard newNotification.pubkey == pubkey && newNotification.type == .newReposts else { return }
-            // Receive here for logged in account (from NotificationsViewModel). In multi-column we don't track .newReposts for other accounts (unread badge)
-            model.load(limit: 50) { mostRecentCreatedAt in
-                saveLastSeenRepostCreatedAt(mostCreatedAt: mostRecentCreatedAt)
-            }
+            model.load(limit: 50)
         }
         .onReceive(Importer.shared.importedMessagesFromSubscriptionIds.receive(on: RunLoop.main)) { [weak backlog] subscriptionIds in
             bg().perform {
@@ -161,18 +153,6 @@ struct NotificationsReposts: View {
         model.load(limit: 500) { _ in
             if model.reposts.isEmpty {
                 model.nothingHere = true
-            }
-        }
-    }
-    
-    private func saveLastSeenRepostCreatedAt(mostCreatedAt: Int64) {
-        guard IS_DESKTOP_COLUMNS() || (selectedTab == "Notifications" && selectedNotificationsTab == "Reposts") else { return }
-        guard mostCreatedAt != 0, let account = model.account else { return }
-        
-        if self.pubkey == account.publicKey {
-            if account.lastSeenRepostCreatedAt < mostCreatedAt {
-                account.lastSeenRepostCreatedAt = mostCreatedAt
-                DataProvider.shared().saveToDiskNow(.viewContext)
             }
         }
     }

@@ -18,11 +18,6 @@ struct NotificationsReactions: View {
     @State private var backlog = Backlog(backlogDebugName: "NotificationsReactions")
     @ObservedObject private var settings: SettingsStore = .shared
     
-    private var selectedTab: String {
-        get { UserDefaults.standard.string(forKey: "selected_tab") ?? "Main" }
-        set { setSelectedTab(newValue) }
-    }
-    
     private var selectedNotificationsTab: String {
         get { UserDefaults.standard.string(forKey: "selected_notifications_tab") ?? "Reactions" }
         set { setSelectedNotificationsTab(newValue) }
@@ -84,9 +79,7 @@ struct NotificationsReactions: View {
         .onReceive(receiveNotification(.newNotification)) { notifcation in
             let newNotification = notifcation.object as! NewNotification
             guard newNotification.pubkey == pubkey && newNotification.type == .newReactions else { return }
-            model.load(limit: 150) { mostRecentCreatedAt in
-                saveLastSeenReactionCreatedAt(mostCreatedAt: mostRecentCreatedAt)
-            }
+            model.load(limit: 150)
         }
         .onReceive(Importer.shared.importedMessagesFromSubscriptionIds.receive(on: RunLoop.main)) { [weak backlog] subscriptionIds in
             bg().perform {
@@ -135,18 +128,6 @@ struct NotificationsReactions: View {
         model.load(limit: 500) { _ in
             if model.groupedReactions.isEmpty {
                 model.nothingHere = true
-            }
-        }
-    }
-    
-    func saveLastSeenReactionCreatedAt(mostCreatedAt: Int64) {
-        guard IS_DESKTOP_COLUMNS() || (selectedTab == "Notifications" && selectedNotificationsTab == "Reactions") else { return }
-        guard mostCreatedAt != 0, let account = model.account else { return }
-        
-        if self.pubkey == account.publicKey {
-            if account.lastSeenReactionCreatedAt < mostCreatedAt {
-                account.lastSeenReactionCreatedAt = mostCreatedAt
-                DataProvider.shared().saveToDiskNow(.viewContext)
             }
         }
     }

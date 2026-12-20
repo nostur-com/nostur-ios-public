@@ -256,10 +256,6 @@ extension Notification.Name {
         return Notification.Name("showNoteMenu")
     }
     
-    static var notificationsTabAppeared: Notification.Name {
-        return Notification.Name("notificationsTabAppeared")
-    }
-    
     static var nwcCallbackReceived: Notification.Name {
         return Notification.Name("nwcCallbackReceived")
     }
