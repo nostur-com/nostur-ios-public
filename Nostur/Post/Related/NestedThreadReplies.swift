@@ -97,11 +97,21 @@ struct NestedThreadReplies: View {
             if lists.primary.isEmpty && lists.secondary.isEmpty {
                 Color.clear.frame(height: 30)
             }
-            
-            ForEach(Array(lists.primary.enumerated()), id: \.element.nrPost.feedRowID) { index, node in
-                NestedReplyRow(node: node, path: "\(index + 1)", visualInset: 0)
+
+            // Keep the first conversation ready even below a tall detail post.
+            // Eagerly laying out every other tree during relay bursts stalls the
+            // main thread. Defer whole trees so each branch keeps its rail geometry.
+            ForEach(lists.primary.prefix(1), id: \.nrPost.feedRowID) { node in
+                NestedReplyRow(node: node, path: "1", visualInset: 0)
             }
-            
+            if lists.primary.count > 1 {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(lists.primary.dropFirst().enumerated()), id: \.element.nrPost.feedRowID) { index, node in
+                        NestedReplyRow(node: node, path: "\(index + 2)", visualInset: 0)
+                    }
+                }
+            }
+
             if !lists.secondary.isEmpty {
                 Divider().padding(.vertical, 8)
                 if WOT_FILTER_ENABLED() && !showNotWoT {
