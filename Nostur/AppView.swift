@@ -197,6 +197,7 @@ extension AppView {
             RefreshDiagnostics.background()
             #endif
             if UIDevice.current.userInterfaceIdiom == .phone {
+                BackgroundFeedRefresh.prepare(nil)
                 ImageProcessing.trimForBackground()
             }
             if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
@@ -219,6 +220,9 @@ extension AppView {
                 UserDefaults.standard.setValue(Date.now.timeIntervalSince1970, forKey: accountSpecificKey(pubkey, forKey: "last_dm_local_notification_timestamp"))
                 UserDefaults.standard.setValue(Date.now.timeIntervalSince1970, forKey: accountSpecificKey(pubkey, forKey: "last_local_notification_timestamp"))
                 UserDefaults.standard.setValue(Date.now.timeIntervalSince1970, forKey: "last_new_posts_local_notification_timestamp")
+            }
+            if SettingsStore.shared.receiveLocalNotifications ||
+                BackgroundFeedRefresh.pending(account: AccountsState.shared.activeAccountPublicKey) != nil {
                 scheduleAppRefresh()
             }
             

@@ -4717,7 +4717,13 @@ class NXColumnViewModel: ObservableObject {
         // Deferring it can deliver the pause after a later foreground resume.
         pauseFeedSub = FeedsCoordinator.shared.pauseFeedsSubject
             .sink { [weak self] _ in
-                self?.pause()
+                guard let self else { return }
+                if UIDevice.current.userInterfaceIdiom == .phone,
+                   let config = self.config, let newest = self.currentNRPostsOnScreen.first?.created_at,
+                   let plan = config.backgroundRefreshPlan(newest: newest) {
+                    BackgroundFeedRefresh.prepare(plan)
+                }
+                self.pause()
             }
     }
     
@@ -6600,6 +6606,28 @@ func separateFeedKindsToRemove(
     if yakFeedEnabled { kinds.formUnion([1222, 1244]) }
     if vineFeedEnabled { kinds.insert(34236) }
     return kinds
+}
+
+extension NXColumnConfig {
+    @MainActor
+    func backgroundRefreshPlan(newest: Int64) -> BackgroundFeedRefresh? {
+        let account = AccountsState.shared.activeAccountPublicKey
+        guard !account.isEmpty, account != EXPLORER_PUBKEY, let feed else { return nil }
+        var list: BackgroundFeedRefresh.ListIdentity?
+        var kinds = feed.kinds.isEmpty ? FETCH_FOLLOWING_FEED_KINDS_WITH_REPLIES : feed.kinds
+        switch columnType {
+        case .following:
+            guard feed.accountPubkey == account else { return nil }
+            if feed.kinds.isEmpty { kinds.subtract(currentSeparateFeedKindsToRemove()) }
+        case .pubkeys:
+            guard let id = feed.id, feed.showAsTab else { return nil }
+            list = .init(id: id, subscriptionID: feed.subscriptionId)
+        default:
+            return nil
+        }
+        return BackgroundFeedRefresh(account: account, list: list, since: Int(newest) - 300,
+            kinds: BackgroundFeedRefresh.postKinds(kinds, replies: feed.repliesEnabled))
+    }
 }
 
 private func currentSeparateFeedKindsToRemove() -> Set<Int> {

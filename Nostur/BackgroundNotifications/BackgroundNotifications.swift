@@ -119,16 +119,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         L.og.debug(".appRefresh()")
 #endif
         
-        guard SettingsStore.shared.receiveLocalNotifications else {
-#if DEBUG
-            L.og.debug(".appRefresh() - receiveLocalNotifications: false - skipping")
-#endif
-            task.setTaskCompleted(success: true)
-            return
-        }
-        // Always schedule the next refresh
-        scheduleAppRefresh(seconds: 180.0)
-        
         // Check for any new notifications (relays), if there are unread mentions or new posts (notification bell) it will trigger a (iOS) notification
         let completion = BackgroundRefreshCompletion { success in
             task.setTaskCompleted(success: success)
@@ -137,6 +127,12 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             var success = false
             defer { completion.finish(success && !Task.isCancelled) }
             guard !Task.isCancelled else { return }
+            let notify = SettingsStore.shared.receiveLocalNotifications
+            let plan = BackgroundFeedRefresh.pending(account: AccountsState.shared.activeAccountPublicKey)
+            guard notify || plan != nil else { success = true; return }
+            scheduleAppRefresh(seconds: 180)
+            let refresh = SettingsStore.shared.lowDataMode || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil : plan
+            guard notify || refresh != nil else { success = true; return }
             // Prepare
             guard !AccountsState.shared.activeAccountPublicKey.isEmpty else {
                 success = true
@@ -153,30 +149,40 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                 return
             }
             let accountData = account.toStruct()
-            if !WebOfTrust.shared.theWoTisReady {
+            if notify && !WebOfTrust.shared.theWoTisReady {
                 WebOfTrust.shared.loadWoT()
             }
             
             // Setup connections
             let relays: [RelayData] = CloudRelay.fetchAll(context: DataProvider.shared().viewContext).map { $0.toStruct() }
-            for relay in relays {
-                ConnectionPool.shared.addConnection(relay)
+            let targets = BackgroundFeedRefresh.targets(relays, account: accountData.publicKey)
+            if notify {
+                for relay in relays {
+                    ConnectionPool.shared.addConnection(relay)
+                }
+                ConnectionPool.shared.connectAll()
+                await checkForNotifications(accountData: accountData)
+                guard !Task.isCancelled else { return }
+                await checkForDMNotifications(accountData: accountData)
+                guard !Task.isCancelled else { return }
+                NewPostNotifier.shared.runCheck(force: true)
+                if UserDefaults.standard.bool(forKey: SettingsStore.Keys.enableLiveEvents) {
+                    LiveEventsModel.shared.fetchFromRelays()
+                }
             }
-            ConnectionPool.shared.connectAll()
-            
-            // Do checks
-            await checkForNotifications(accountData: accountData)
-            guard !Task.isCancelled else { return }
-            await checkForDMNotifications(accountData: accountData)
-            guard !Task.isCancelled else { return }
-            
-            // Check new posts
-            NewPostNotifier.shared.runCheck(force: true)
-            
-            if UserDefaults.standard.bool(forKey: SettingsStore.Keys.enableLiveEvents) {
-                LiveEventsModel.shared.fetchFromRelays()
+
+            if let refresh, refresh.account == accountData.publicKey, !targets.isEmpty,
+               UIApplication.shared.applicationState == .background {
+                let authors = refresh.list == nil
+                    ? accountData.followingPubkeys.union(accountData.privateFollowingPubkeys)
+                    : await refresh.listAuthors(in: DataProvider.shared().newTaskContext())
+                if let authors, !authors.isEmpty, !Task.isCancelled, UIApplication.shared.applicationState == .background {
+                    if !notify { ConnectionPool.shared.connectFeedRelays(relays: targets) }
+                    await refresh.run(authors: authors, relays: targets)
+                    guard !Task.isCancelled else { return }
+                }
             }
-            
+
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
                 guard UIApplication.shared.applicationState == .background else { return }
                 ConnectionPool.shared.disconnectAll()

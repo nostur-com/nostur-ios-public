@@ -62,7 +62,9 @@ class NXGapFiller {
         if currentGap == 0 {
             didAttemptUnscopedCatchUp = false
         }
-        let range = NXRememberOnCatchUp.requestRange(since: since)
+        let refresh = config.backgroundCatchUp
+        let floor = refresh?.floor
+        let range = NXRememberOnCatchUp.requestRange(since: min(since, floor.map { Int64($0) } ?? since))
         
         guard ConnectionPool.shared.anyConnected else {
 #if DEBUG
@@ -89,7 +91,7 @@ class NXGapFiller {
         // send REQ
         if let (cmd, subId, targets) = columnVM.getFillGapReqStatement(config, since: range.since, until: range.until) {
             if let targets {
-                runBoundedRequest(config: config, command: cmd, subscriptionId: subId, targets: targets())
+                runBoundedRequest(config: config, command: cmd, subscriptionId: subId, targets: targets(), catchUp: refresh?.request(since: range.since))
                 return
             }
             
@@ -107,6 +109,7 @@ class NXGapFiller {
                 },
                 processResponseCommand: { [weak self] subId, _, _ in
                     guard let self else { return }
+                    refresh?.request(since: range.since).complete()
                     self.columnVM?.feed?.lastLocalFetchAt = Date()
 
                     self.columnVM?.speedTest?.relayFinished()
@@ -219,7 +222,14 @@ class NXGapFiller {
         guard let columnVM, let config = columnVM.config else { return }
         let sessionGeneration = latestSessionGeneration
         let window = phase == .fill ? LATEST_FEED_FILL_WINDOW : LATEST_FEED_FIRST_PAINT_WINDOW
-        let latestSince = sinceOverride ?? Int(Date().addingTimeInterval(-window).timeIntervalSince1970)
+        let refresh = config.backgroundCatchUp
+        var latestSince = sinceOverride ?? Int(Date().addingTimeInterval(-window).timeIntervalSince1970)
+        if let refreshFloor = refresh?.floor, phase == .newer {
+            // fetchSimple already paints from disk. Short resumes normally wait for relays.
+            latestSince = NXRememberOnCatchUp.requestRange(since: Int64(min(latestSince, refreshFloor))).since
+            columnVM.loadLocal(config)
+        }
+        let catchUp = phase == .firstPaint ? nil : refresh?.request(since: latestSince)
         let limit = phase == .firstPaint ? LATEST_FEED_FIRST_PAINT_LIMIT : latestFillLimit
         let includeOutbox = true
 #if DEBUG
@@ -264,7 +274,8 @@ class NXGapFiller {
                     subscriptionId: subId,
                     targets: targets(),
                     advanceWindows: false,
-                    latestPhase: phase
+                    latestPhase: phase,
+                    catchUp: catchUp
                 )
                 return
             }
@@ -283,6 +294,7 @@ class NXGapFiller {
                 },
                 processResponseCommand: { [weak self] _, _, _ in
                     guard let self, self.latestSessionGeneration == sessionGeneration else { return }
+                    catchUp?.complete()
                     self.columnVM?.feed?.lastLocalFetchAt = Date()
                     self.handleLatestPhaseResponse(config: config, phase: phase, timedOut: false)
                 },
@@ -432,7 +444,8 @@ class NXGapFiller {
         subscriptionId: String,
         targets: ConnectionPool.RequestTargetSnapshot,
         advanceWindows: Bool = true,
-        latestPhase: LatestPhase? = nil
+        latestPhase: LatestPhase? = nil,
+        catchUp: BackgroundCatchUp.Request? = nil
     ) {
         if let boundedSubscriptionId {
             ConnectionPool.shared.closeSubscription(boundedSubscriptionId)
@@ -480,6 +493,7 @@ class NXGapFiller {
 
                     switch outcome {
                     case .finished:
+                        if !requestTargets.relayIds.isEmpty { catchUp?.complete() }
                         columnVM.feed?.lastLocalFetchAt = Date()
                         if config.mediaFeedSourceSnapshot != nil,
                            columnVM.currentNRPostsOnScreen.isEmpty {
@@ -567,4 +581,41 @@ class NXGapFiller {
         )
     }
 #endif
+}
+
+// Capture the account and list before sending. A later selection change must
+// never clear another feed's lower bound, even for an account-independent list.
+private struct BackgroundCatchUp {
+    let scope: String
+    let floor: Int
+
+    struct Request {
+        let scope: String
+        let since: Int
+
+        @MainActor func complete() {
+            guard !AppState.shared.appIsInBackground else { return }
+            BackgroundFeedRefresh.completed(scope, since: since, now: Int(Date().timeIntervalSince1970))
+        }
+    }
+
+    func request(since: Int) -> Request { Request(scope: scope, since: since) }
+}
+
+private extension NXColumnConfig {
+    @MainActor var backgroundCatchUp: BackgroundCatchUp? {
+        let scope: String
+        switch columnType {
+        case .following:
+            guard let accountPubkey else { return nil }
+            scope = accountPubkey
+        case .pubkeys(let feed):
+            guard let id = feed.id else { return nil }
+            scope = BackgroundFeedRefresh.scope(AccountsState.shared.activeAccountPublicKey, listID: id)
+        default:
+            return nil
+        }
+        guard let floor = BackgroundFeedRefresh.floor(scope) else { return nil }
+        return BackgroundCatchUp(scope: scope, floor: floor)
+    }
 }
