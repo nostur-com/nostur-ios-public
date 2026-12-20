@@ -26,6 +26,11 @@ struct OverlayPlayer: View {
     
     @Environment(\.theme) private var theme
     @ObservedObject var vm: AnyPlayerModel = .shared
+    var streamSessionID: UUID? = nil
+
+    private var hostsPlayer: Bool {
+        vm.isShown && vm.detachedStreamID == streamSessionID
+    }
     
     private var videoHeight: CGFloat {
         if vm.viewMode == .detailstream {
@@ -407,10 +412,12 @@ struct OverlayPlayer: View {
     
     private var fullscreenTopControls: some View {
         HStack(spacing: 16) {
-            controlButton(systemName: "xmark", label: "Close") {
-                rotateToPortrait()
-                withAnimation {
-                    vm.close()
+            if streamSessionID == nil {
+                controlButton(systemName: "xmark", label: "Close") {
+                    rotateToPortrait()
+                    withAnimation {
+                        vm.close()
+                    }
                 }
             }
             
@@ -551,7 +558,7 @@ struct OverlayPlayer: View {
 #endif
         GeometryReader { safeGeometry in
             GeometryReader { geometry in
-            if vm.isShown {
+            if hostsPlayer {
                 ZStack(alignment: videoAlignment) {
                     VStack(spacing: 0) {
                         NRNavigationStack {
@@ -744,7 +751,7 @@ struct OverlayPlayer: View {
                             .toolbar { // MARK: Toolbar for detailstream
                                 // CLOSE BUTTON
                                 ToolbarItem(placement: .topBarLeading) {
-                                    if vm.viewMode == .detailstream, !vm.isNativePictureInPictureActive {
+                                    if streamSessionID == nil, vm.viewMode == .detailstream, !vm.isNativePictureInPictureActive {
                                         Button("Close", systemImage: "xmark") {
                                             withAnimation {
                                                 vm.close()
@@ -755,6 +762,15 @@ struct OverlayPlayer: View {
                                     }
                                 }
 
+#if targetEnvironment(macCatalyst)
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    if #available(macCatalyst 17.0, *), vm.viewMode == .detailstream,
+                                       streamSessionID == nil, !vm.isNativePictureInPictureActive {
+                                        OpenStreamWindowButton(sessionID: vm.mediaSessionID)
+                                            .foregroundColor(theme.accent)
+                                    }
+                                }
+#endif
                                 // SHARE BUTTON
                                 ToolbarItem(placement: .topBarTrailing) {
                                     if !vm.isStream && vm.viewMode == .detailstream, !vm.isNativePictureInPictureActive {
@@ -1092,7 +1108,7 @@ struct OverlayPlayer: View {
             // fullscreen controls inside the independently measured safe region.
             .ignoresSafeArea(.container, edges: IS_CATALYST ? .bottom : .all)
             .overlay {
-                if vm.isShown, vm.viewMode == .fullscreen, !vm.isNativePictureInPictureActive {
+                if hostsPlayer, vm.viewMode == .fullscreen, !vm.isNativePictureInPictureActive {
                     fullscreenChromeOverlays(geometry: safeGeometry)
                 }
             }
@@ -1121,6 +1137,9 @@ struct OverlayPlayer: View {
     private func avPlayerHeight(geometry: GeometryProxy) -> CGFloat {
         if vm.viewMode == .fullscreen {
             return geometry.size.height
+        }
+        if vm.viewMode == .detailstream, streamSessionID != nil {
+            return min(geometry.size.height / 3, geometry.size.width / vm.aspect)
         }
         return avPlayerHeight
     }

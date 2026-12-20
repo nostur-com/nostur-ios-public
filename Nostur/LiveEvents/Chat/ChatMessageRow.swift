@@ -55,13 +55,6 @@ struct ChatMessageRow: View {
             .contentShape(Rectangle())
             .highPriorityGesture(TapGesture().onEnded({ _ in
                 selectedContact = nrContact
-                if AnyPlayerModel.shared.viewMode == .detailstream {
-                    AnyPlayerModel.shared.viewMode = .overlay
-                }
-                else if LiveKitVoiceSession.shared.visibleNest != nil {
-                    LiveKitVoiceSession.shared.visibleNest = nil
-                }
-                
                 navigateTo(NRContactPath(nrContact: nrContact, navigationTitle: nrContact.anyName), context: containerID)
             }))
 

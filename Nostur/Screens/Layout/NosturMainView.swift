@@ -10,6 +10,7 @@ import NavigationBackport
 
 struct NosturMainView: View {
     var windowColumn: Binding<MacColumnConfig?>? = nil
+    var streamSessionID: UUID? = nil
     @Environment(\.windowSheets) private var sheets
     @ObservedObject private var ss: SettingsStore = .shared
     @EnvironmentObject private var la: LoggedInAccount
@@ -23,7 +24,13 @@ struct NosturMainView: View {
     
     var body: some View {
         AppEnvironment(la: la) {
-            if let windowColumn, let config = windowColumn.wrappedValue {
+            if let streamSessionID {
+                Zoomable {
+                    OverlayPlayer(streamSessionID: streamSessionID)
+                        .withSheets()
+                        .withLightningEffect()
+                }
+            } else if let windowColumn, let config = windowColumn.wrappedValue {
                 ColumnWindow(config: config) { windowColumn.wrappedValue = $0 }
             } else {
                 NosturProLayout(settings: ss) {

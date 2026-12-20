@@ -64,13 +64,6 @@ struct ChatPendingZapRow: View {
             .contentShape(Rectangle())
             .highPriorityGesture(TapGesture().onEnded({ _ in
                 selectedContact = nrContact
-                if AnyPlayerModel.shared.viewMode == .detailstream {
-                    AnyPlayerModel.shared.viewMode = .overlay
-                }
-                else if LiveKitVoiceSession.shared.visibleNest != nil {
-                    LiveKitVoiceSession.shared.visibleNest = nil
-                }
-                
                 navigateToContact(pubkey: nrContact.pubkey, nrContact: nrContact, context: containerID)
             }))
             .foregroundColor(theme.accent)

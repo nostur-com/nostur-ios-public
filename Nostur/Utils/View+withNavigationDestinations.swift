@@ -187,35 +187,17 @@ func navigateTo(_ path: any IdentifiableDestination, context: String) {
         sendNotification(.navigateTo, NavigationDestination(destination: path, context: context))
     }
     
-    // minimize stream
-    if AnyPlayerModel.shared.isShown && AnyPlayerModel.shared.viewMode == .detailstream {
-        AnyPlayerModel.shared.viewMode = .overlay
-    }
-    else if LiveKitVoiceSession.shared.visibleNest != nil {
-        LiveKitVoiceSession.shared.visibleNest = nil
-    }
+    minimizeStreamForNavigation()
 }
 
 func navigateToOnMain(_ path: any IdentifiableDestination) {
     sendNotification(.navigateToOnMain, NavigationDestination(destination: path, context: "Default"))
-    // minimize stream
-    if AnyPlayerModel.shared.isShown && AnyPlayerModel.shared.viewMode == .detailstream {
-        AnyPlayerModel.shared.viewMode = .overlay
-    }
-    else if LiveKitVoiceSession.shared.visibleNest != nil {
-        LiveKitVoiceSession.shared.visibleNest = nil
-    }
+    minimizeStreamForNavigation()
 }
 
 func navigateOnDetail(_ path: any IdentifiableDestination) {
     sendNotification(.navigateToOnDetail, NavigationDestination(destination: path, context: "DetailPane"))
-    // minimize stream
-    if AnyPlayerModel.shared.isShown && AnyPlayerModel.shared.viewMode == .detailstream {
-        AnyPlayerModel.shared.viewMode = .overlay
-    }
-    else if LiveKitVoiceSession.shared.visibleNest != nil {
-        LiveKitVoiceSession.shared.visibleNest = nil
-    }
+    minimizeStreamForNavigation()
 }
 
 // Navigate to contact helper
@@ -229,10 +211,12 @@ func navigateToContact(pubkey: String, nrContact: NRContact? = nil, nrPost: NRPo
     else {
         navigateTo(ContactPath(key: pubkey), context: context)
     }
-    
-    // minimize stream
-    if AnyPlayerModel.shared.isShown && AnyPlayerModel.shared.viewMode == .detailstream {
-        AnyPlayerModel.shared.viewMode = .overlay
+}
+
+func minimizeStreamForNavigation() {
+    let player = AnyPlayerModel.shared
+    if player.isShown && player.viewMode == .detailstream {
+        if player.detachedStreamID == nil { player.viewMode = .overlay }
     }
     else if LiveKitVoiceSession.shared.visibleNest != nil {
         LiveKitVoiceSession.shared.visibleNest = nil

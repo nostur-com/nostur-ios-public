@@ -62,12 +62,6 @@ struct ChatZapPill: View {
         }
         .clipShape(Capsule())
         .onTapGesture {
-            if AnyPlayerModel.shared.viewMode == .detailstream {
-                AnyPlayerModel.shared.viewMode = .overlay
-            }
-            else if LiveKitVoiceSession.shared.visibleNest != nil {
-                LiveKitVoiceSession.shared.visibleNest = nil
-            }
             navigateTo(NRContactPath(nrContact: nrContact, navigationTitle: nrContact.anyName), context: containerID)
         }
     }

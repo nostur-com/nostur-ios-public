@@ -137,6 +137,18 @@ struct iOSApp: App {
             .defaultSize(width: 480, height: 840)
             .windowResizability(.contentMinSize)
             .commandsRemoved()
+
+            WindowGroup(for: StreamWindowID.self) { $stream in
+                StreamWindow(id: stream)
+                    .frame(minWidth: ColumnWindow.minimumSize.width, maxWidth: .infinity,
+                           minHeight: ColumnWindow.minimumSize.height, maxHeight: .infinity)
+                    .environmentObject(themes)
+                    .environmentObject(accountsState)
+                    .environment(\.managedObjectContext, DataProvider.shared().container.viewContext)
+            }
+            .defaultSize(width: 640, height: 840)
+            .windowResizability(.contentMinSize)
+            .commandsRemoved()
         }
 #endif
     }

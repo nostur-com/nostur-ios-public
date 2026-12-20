@@ -26,7 +26,25 @@ class AnyPlayerModel: ObservableObject {
     private var playbackTask: Task<Void, Never>?
     private var playbackRequest: UUID?
     private var mediaLoadRequest: UUID?
-    @Published private(set) var mediaSessionID = UUID()
+    @Published private(set) var mediaSessionID = UUID() {
+        didSet { detachedStreamID = nil }
+    }
+    @Published private(set) var detachedStreamID: UUID?
+
+    @MainActor
+    func attachStreamWindow(_ id: UUID) -> Bool {
+        guard id == mediaSessionID, isShown, viewMode == .detailstream,
+              !isNativePictureInPictureActive else { return false }
+        detachedStreamID = id
+        return true
+    }
+
+    @MainActor
+    func releaseStreamWindow(_ id: UUID) {
+        guard detachedStreamID == id else { return }
+        detachedStreamID = nil
+    }
+
     private var temporaryPlaybackFile: URL?
     @Published var didFinishPlaying = false // to show Like/Zap
     @Published var showsPlaybackControls = false
@@ -49,6 +67,9 @@ class AnyPlayerModel: ObservableObject {
     
     @Published var viewMode: AnyPlayerViewMode = .overlay {
         didSet {
+            if viewMode == .overlay || viewMode == .audioOnlyBar {
+                detachedStreamID = nil
+            }
             showsPlaybackControls = viewMode != .overlay
             if viewMode == .detailstream {
                 LiveKitVoiceSession.shared.objectWillChange.send() // Force update

@@ -34495,6 +34495,28 @@
         }
       }
     },
+    "Open stream in new window" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir la transmisión en una ventana nueva"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka siaran di jendela baru"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open stream in een nieuw venster"
+          }
+        }
+      }
+    },
     "Open this column in new window" : {
       "localizations" : {
         "es" : {

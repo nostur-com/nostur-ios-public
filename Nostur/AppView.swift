@@ -11,11 +11,13 @@ import AVKit
 
 struct AppView: View {
     var windowColumn: Binding<MacColumnConfig?>?
+    let streamSessionID: UUID?
     @StateObject private var sheets: AppSheetsModel
 
-    init(windowColumn: Binding<MacColumnConfig?>? = nil) {
+    init(windowColumn: Binding<MacColumnConfig?>? = nil, streamSessionID: UUID? = nil) {
+        self.streamSessionID = streamSessionID
         self.windowColumn = windowColumn
-        _sheets = StateObject(wrappedValue: windowColumn == nil ? .main : AppSheetsModel())
+        _sheets = StateObject(wrappedValue: windowColumn == nil && streamSessionID == nil ? .main : AppSheetsModel())
     }
 
 #if targetEnvironment(macCatalyst)
@@ -44,7 +46,7 @@ struct AppView: View {
             case .onboarding:
                 Onboarding()
             case .loggedIn(let loggedInAccount):
-                NosturMainView(windowColumn: windowColumn)
+                NosturMainView(windowColumn: windowColumn, streamSessionID: streamSessionID)
                     .sheet(item: $sheets.hiveTalk) { meeting in
                         HiveTalkRoom(meeting: meeting.room, activity: meeting.activity, account: loggedInAccount.account)
                     }
@@ -57,7 +59,7 @@ struct AppView: View {
                     .accentColor(themes.theme.accent)
                     .environmentObject(loggedInAccount)
                     .onAppear {
-                        guard windowColumn == nil else { return }
+                        guard windowColumn == nil && streamSessionID == nil else { return }
                         ImageDecoderRegistry.shared.register(ImageDecoders.Video.init)
                         NotificationsViewModel.shared.load(loggedInAccount.pubkey)
                         if #available(iOS 17.0, macOS 14.0, macCatalyst 17.0, *) {
@@ -68,7 +70,7 @@ struct AppView: View {
                         if !IS_CATALYST { Self.handleNewScenePhase(newScenePhase) }
                     }
                     .onReceive(AppState.shared.minuteTimer) { _ in
-                        guard windowColumn == nil else { return }
+                        guard windowColumn == nil && streamSessionID == nil else { return }
                         NewPostNotifier.shared.runCheck()
                         WoTBackgroundRefresh.refreshOnMacIfNeeded()
                     }
@@ -89,7 +91,7 @@ struct AppView: View {
         .ignoresSafeArea(.container, edges: columnUsesTitlebarRow ? .top : [])
         .onPreferenceChange(ColumnUsesTitlebarRow.self) { columnUsesTitlebarRow = $0 }
         .background {
-            WindowFocusReader(sheets: sheets, columnID: windowColumn?.wrappedValue?.id,
+            WindowFocusReader(sheets: sheets, columnID: streamSessionID ?? windowColumn?.wrappedValue?.id,
                               usesTitlebarRow: columnUsesTitlebarRow, columnTitlebarHeight: $columnTitlebarHeight)
                 .allowsHitTesting(false)
         }

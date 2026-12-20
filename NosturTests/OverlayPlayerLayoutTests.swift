@@ -6,6 +6,42 @@ import XCTest
 
 @MainActor
 final class OverlayPlayerLayoutTests: XCTestCase {
+    func testStreamWindowKeepsPlaybackAndRejectsStaleSessions() {
+        let player = AnyPlayerModel.shared
+        let originalMode = player.viewMode
+        defer {
+            player.close()
+            player.viewMode = originalMode
+        }
+        player.isShown = true
+        player.viewMode = .detailstream
+        let session = player.mediaSessionID
+        let originalPlayer = player.player
+        XCTAssertTrue(player.attachStreamWindow(session))
+        minimizeStreamForNavigation()
+        XCTAssertEqual(player.viewMode, .detailstream)
+        player.viewMode = .fullscreen
+        XCTAssertEqual(player.detachedStreamID, session)
+        player.releaseStreamWindow(session)
+        XCTAssertNil(player.detachedStreamID)
+        XCTAssertTrue(player.isShown)
+        XCTAssertTrue(player.player === originalPlayer)
+        XCTAssertEqual(player.mediaSessionID, session)
+
+        player.viewMode = .detailstream
+        XCTAssertTrue(player.attachStreamWindow(session))
+        player.close()
+        XCTAssertNil(player.detachedStreamID)
+        player.isShown = true
+        player.viewMode = .detailstream
+        XCTAssertFalse(player.attachStreamWindow(session))
+        XCTAssertTrue(player.attachStreamWindow(player.mediaSessionID))
+        player.releaseStreamWindow(session)
+        XCTAssertEqual(player.detachedStreamID, player.mediaSessionID)
+        player.viewMode = .overlay
+        XCTAssertNil(player.detachedStreamID)
+    }
+
     @available(iOS 26.1, *)
     func testNativeAudioAccessoryDoesNotReserveExtraFeedSpace() throws {
         try XCTSkipIf(IS_CATALYST || IS_DESKTOP_COLUMNS())

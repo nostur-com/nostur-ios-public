@@ -110,7 +110,7 @@ struct Zoomable<Content: View>: View {
             .onAppear {
                 screenSize = geometry.size
                 fullScreenSize = geometry.size
-                if id == "Default" {
+                if id == "Default", sheets === AppSheetsModel.main {
                     // Need to set because on Desktop full screen size should be just the window size
                     ScreenSpace.shared.screenSize = geometry.size
                 }
@@ -118,7 +118,7 @@ struct Zoomable<Content: View>: View {
             .onChange(of: geometry.size) { newSize in
                 screenSize = newSize
                 fullScreenSize = newSize
-                if id == "Default" {
+                if id == "Default", sheets === AppSheetsModel.main {
                     // Need to set because on Desktop full screen size should be just the window size
                     ScreenSpace.shared.screenSize = newSize
                 }
