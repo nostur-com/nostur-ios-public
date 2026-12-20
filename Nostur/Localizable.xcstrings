@@ -2462,6 +2462,16 @@
         }
       }
     },
+    "%lld %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld %2$@"
+          }
+        }
+      }
+    },
     "%lld %@ · %@" : {
       "localizations" : {
         "en" : {
@@ -3138,12 +3148,6 @@
           }
         }
       }
-    },
-    "%lld interactions" : {
-
-    },
-    "%lld issues" : {
-
     },
     "%lld items received, including duplicates" : {
       "localizations" : {
@@ -6257,6 +6261,9 @@
           }
         }
       }
+    },
+    "About the snapshot format (NID-05)" : {
+
     },
     "About these permissions" : {
       "localizations" : {
@@ -13974,6 +13981,9 @@
         }
       }
     },
+    "Collapsed" : {
+
+    },
     "Collecting conversations, reactions, reposts and zaps." : {
       "localizations" : {
         "es" : {
@@ -21539,6 +21549,9 @@
     "Expand player" : {
 
     },
+    "Expanded" : {
+
+    },
     "Expired" : {
       "comment" : "Button of an expired lightning invoice (disabled)",
       "localizations" : {
@@ -25412,7 +25425,7 @@
         }
       }
     },
-    "Imported" : {
+    "Import ZIP archive" : {
 
     },
     "Imported archive. Media and completeness are supplied by the archive creator." : {
@@ -26303,9 +26316,6 @@
           }
         }
       }
-    },
-    "Keep any snapshots already saved." : {
-
     },
     "Keep downloaded files" : {
       "localizations" : {
@@ -29346,9 +29356,6 @@
         }
       }
     },
-    "Media unavailable" : {
-
-    },
     "Media upload authorization is disabled in website controls." : {
       "localizations" : {
         "es" : {
@@ -30398,7 +30405,6 @@
       }
     },
     "Mute" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -32135,9 +32141,6 @@
           }
         }
       }
-    },
-    "No interactions were captured." : {
-
     },
     "No internet connection" : {
       "comment" : "Relay no internet status",
@@ -34604,9 +34607,6 @@
           }
         }
       }
-    },
-    "Open ZIP archive" : {
-
     },
     "Opens the square crop editor" : {
       "localizations" : {
@@ -42296,6 +42296,12 @@
         }
       }
     },
+    "Remind me 5 min before" : {
+
+    },
+    "Remind me at start" : {
+
+    },
     "Reminder set!" : {
       "localizations" : {
         "es" : {
@@ -43069,16 +43075,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Antwoord thread-indeling"
-          }
-        }
-      }
-    },
-    "Reply to %@ · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Reply to %1$@ · %2$@"
           }
         }
       }
@@ -44968,7 +44964,7 @@
         }
       }
     },
-    "Save a snapshot from a post menu or open a Nostur ZIP archive." : {
+    "Save a snapshot from a post menu or import a ZIP archive." : {
 
     },
     "Save another snapshot" : {
@@ -48889,6 +48885,12 @@
 
     },
     "Snapshot actions" : {
+
+    },
+    "Snapshot format (NID-05)" : {
+
+    },
+    "Snapshot information" : {
 
     },
     "Snapshots" : {
@@ -54786,7 +54788,6 @@
       }
     },
     "Unmute" : {
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {

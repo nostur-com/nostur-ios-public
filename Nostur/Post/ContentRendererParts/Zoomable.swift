@@ -256,11 +256,19 @@ struct ZoomRequested {
 // Normally use \.fullScreenSize environment key, but we need access in makeImageRequest() so store in this singleton
 // Only update from Zoomable.id == "Default" (.sheet on on Desktop can have separate Zoomable with smaller size)
 class ScreenSpace {
-    public var screenSize: CGSize = UIScreen.main.bounds.size
-    public var mainTabSize: CGSize = UIScreen.main.bounds.size
+    public var screenSize: CGSize = .zero
+    public var mainTabSize: CGSize = .zero
     public var columnWidth: CGFloat = 200.0 // Needed for setting audio only bar width. Set from MacMainWindow
     
     static let shared = ScreenSpace()
     private init() { }
-    
+
+    // Reading UIScreen during App.init can trigger early AppKit registration on Catalyst.
+    // Seed both sizes after UIKit launches, then let window geometry take over.
+    @MainActor
+    func initializeForLaunch() {
+        let size = UIScreen.main.bounds.size
+        screenSize = size
+        mainTabSize = size
+    }
 }

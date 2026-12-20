@@ -20,6 +20,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     }
     
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
+        ScreenSpace.shared.initializeForLaunch()
         #if DEBUG
         RefreshDiagnostics.launch()
         #endif

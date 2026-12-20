@@ -49,7 +49,6 @@ struct iOSApp: App {
     private let nsecBunker = RemoteSignerManager.shared
     private let feedsCoordinator = FeedsCoordinator.shared
     private let deduplicator = Deduplicator.shared
-    private let screenSpace = ScreenSpace.shared // Needed for "full screen" window size on desktop
     private let unpublisher = Unpublisher.shared
     
     private let dataProvider = DataProvider.shared()
