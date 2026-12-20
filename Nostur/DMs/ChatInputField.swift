@@ -212,6 +212,7 @@ struct MentionHighlightingTextView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
+        private var pendingHeight: CGFloat?
         var parent: MentionHighlightingTextView
         private var isUpdating = false
         private var isApplyingExternalText = false
@@ -308,7 +309,9 @@ struct MentionHighlightingTextView: UIViewRepresentable {
                 }
             }
 
-            invalidateSemanticMentions(in: range, textView: textView)
+            if parent.attributedText != nil {
+                invalidateSemanticMentions(in: range, textView: textView)
+            }
             return true
         }
 
@@ -410,6 +413,14 @@ struct MentionHighlightingTextView: UIViewRepresentable {
         }
 
         func styleSemanticMentions(in textView: UITextView) {
+            // Plain drafts have no semantic runs. Avoid rewriting the entire
+            // text storage on each keystroke or conversation update.
+            guard parent.attributedText != nil else {
+                let font = UIFont.nosturBody()
+                if textView.font != font { textView.font = font }
+                if textView.textColor != .label { textView.textColor = .label }
+                return
+            }
             let fullRange = NSRange(location: 0, length: textView.textStorage.length)
             if fullRange.length > 0 {
                 textView.textStorage.addAttributes([
@@ -434,8 +445,9 @@ struct MentionHighlightingTextView: UIViewRepresentable {
         }
 
         func syncAttributedText(from textView: UITextView) {
-            guard parent.attributedText?.wrappedValue != textView.attributedText else { return }
-            parent.attributedText?.wrappedValue = NSAttributedString(
+            guard let attributedText = parent.attributedText,
+                  attributedText.wrappedValue != textView.attributedText else { return }
+            attributedText.wrappedValue = NSAttributedString(
                 attributedString: textView.attributedText
             )
         }
@@ -479,10 +491,24 @@ struct MentionHighlightingTextView: UIViewRepresentable {
             guard width.isFinite, width > 0 else { return 36 }
             let fittingSize = CGSize(width: width, height: .greatestFiniteMagnitude)
             let newHeight = max(36, textView.sizeThatFits(fittingSize).height)
-            textView.isScrollEnabled = newHeight > 120
-            if abs(parent.height - newHeight) > 0.5 {
-                DispatchQueue.main.async {
-                    self.parent.height = newHeight
+            let needsScrolling = newHeight > 120
+            if textView.isScrollEnabled != needsScrolling {
+                textView.isScrollEnabled = needsScrolling
+            }
+
+            // UIKit and SwiftUI can measure several times during one edit. Publish
+            // only the final visible height, even when a long draft keeps growing.
+            let visibleHeight = min(newHeight, 120)
+            if pendingHeight != nil {
+                pendingHeight = visibleHeight
+            } else if abs(parent.height - visibleHeight) > 0.5 {
+                pendingHeight = visibleHeight
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let height = self.pendingHeight else { return }
+                    self.pendingHeight = nil
+                    if abs(self.parent.height - height) > 0.5 {
+                        self.parent.height = height
+                    }
                 }
             }
             return newHeight
@@ -664,7 +690,60 @@ func selectionAfterExternalTextChange(
     )
 }
 
-// Copy pasta with replyingNow and quotingNow added
+struct DMComposerRow<Editor: View>: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let showsAttachments: Bool
+    let canSend: Bool
+    let onPickPhotos: (() -> Void)?
+    let onPickFiles: (() -> Void)?
+    let send: () -> Void
+    @ViewBuilder let editor: () -> Editor
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            if showsAttachments {
+                Menu {
+                    Button("Photos", systemImage: "photo") { onPickPhotos?() }
+                    Button("Files", systemImage: "doc") { onPickFiles?() }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                        .frame(width: 30, height: 30)
+                        .background(theme.accent.opacity(0.13), in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .accessibilityLabel(Text("Photos & media"))
+                .fixedSize()
+            }
+
+            editor()
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.leading, showsAttachments ? 0 : 10)
+
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(canSend ? Color.white : Color.secondary)
+                    .frame(width: 30, height: 30)
+                    .background(canSend ? theme.accent : Color.secondary.opacity(0.14), in: Circle())
+                    .scaleEffect(canSend || reduceMotion ? 1 : 0.94)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("Send"))
+            .buttonStyle(.plain)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!canSend)
+        }
+    }
+}
+
 struct DMChatInputField: View {
     @Environment(\.theme) private var theme
     @Binding var message: String
@@ -692,14 +771,6 @@ struct DMChatInputField: View {
         !isLoadingMedia && (!message.isEmpty || vm.pendingFileAttachment != nil)
     }
 
-    private var plusButtonIcon: some View {
-        Image(systemName: "plus.circle.fill")
-            .resizable()
-            .scaledToFit()
-            .frame(width: 28, height: 28)
-            .foregroundStyle(theme.accent)
-    }
-
     // NIP-40 composer chip, shown while this conversation has disappearing messages enabled.
     @ViewBuilder
     private var expiryChip: some View {
@@ -720,103 +791,77 @@ struct DMChatInputField: View {
     }
 
     var body: some View {
-        HStack(alignment: .center) {
-            if vm.pendingFileAttachment == nil {
-                Group {
-                    if showAttachmentButton {
-                        Menu {
-                            Button("Photos", systemImage: "photo") { onPickPhotos?() }
-                            Button("Files", systemImage: "doc") { onPickFiles?() }
-                        } label: {
-                            plusButtonIcon
+        VStack(spacing: 0) {
+            expiryChip
+
+            if let replyingNow = vm.replyingNow {
+                EmbeddedChatMessage(nrChatMessage: replyingNow, isSentByCurrentUser: false)
+                    .clipShape(.rect(cornerRadius: 14))
+                    .overlay(alignment: .topTrailing) {
+                        Button("Remove", systemImage: "xmark.circle.fill") {
+                            withAnimation {
+                                vm.replyingNow = nil
+                            }
                         }
+                        .labelStyle(.iconOnly)
+                        .offset(x: -3, y: 3)
                     }
-                }
-                .padding(.leading, 4)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 10)
             }
-            VStack(alignment: .center) {
 
-                expiryChip
-
-                if let replyingNow = vm.replyingNow {
-                    EmbeddedChatMessage(nrChatMessage: replyingNow, isSentByCurrentUser: false)
-                        .clipShape(.rect(cornerRadius: 14))
-                        .overlay(alignment: .topTrailing) {
-                            Button("Remove", systemImage: "xmark.circle.fill") {
-                                withAnimation {
-                                    vm.replyingNow = nil
-                                }
-                            }
-                            .labelStyle(.iconOnly)
-                            .offset(x: -3, y: 3)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.top, 10)
-                }
-                
-                if isLoadingMedia {
-                    ProgressView()
-                        .padding(.top, 10)
-                }
-
-                // File attachment preview
-                if let pending = vm.pendingFileAttachment {
-                    filePreview(pending)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 10)
-                }
-                
-                self.textField
-                    .textInputAutocapitalization(.sentences)
-                    .padding(10)
-                    .padding(.trailing, 40)
-                    .background(Color.clear)
-                    .focused($focusedField, equals: .message)
-                
-                if let quotingNow = vm.quotingNow {
-                    EmbeddedChatMessage(nrChatMessage: quotingNow, isSentByCurrentUser: false)
-                        .clipShape(.rect(cornerRadius: 14))
-                        .overlay(alignment: .topTrailing) {
-                            Button("Remove", systemImage: "xmark.circle.fill") {
-                                withAnimation {
-                                    vm.quotingNow = nil
-                                    focusedField = .message
-                                }
-                            }
-                            .labelStyle(.iconOnly)
-                            .offset(x: -3, y: 3)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 10)
-                }
+            if isLoadingMedia {
+                ProgressView()
+                    .padding(.top, 10)
             }
-            .overlay(alignment: .bottomTrailing) {
-                Button("Send", systemImage: "arrow.up") {
+
+            // File attachment preview
+            if let pending = vm.pendingFileAttachment {
+                filePreview(pending)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 10)
+            }
+
+            DMComposerRow(
+                showsAttachments: showAttachmentButton && vm.pendingFileAttachment == nil,
+                canSend: canSend,
+                onPickPhotos: onPickPhotos,
+                onPickFiles: onPickFiles,
+                send: {
                     MediaPasteTextView.requestFocusHold()
-                    if let onSubmit {
-                        onSubmit()
-                    }
-                    // Stay in the field so the next message can be typed.
+                    onSubmit?()
                     focusedField = .message
                 }
-                .buttonStyleGlassProminent()
-                .labelStyle(.iconOnly)
-                .tint(theme.accent)
-                .fontWeightBold()
-                // Return sends from the text view. Command-Return still hits this button.
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!canSend)
-                .opacity(canSend ? 1.0 : 0.5)
-                .padding(.trailing, 5)
-                .padding(.bottom, 5)
+            ) {
+                textField
+                    .textInputAutocapitalization(.sentences)
+                    .focused($focusedField, equals: .message)
+            }
+
+            if let quotingNow = vm.quotingNow {
+                EmbeddedChatMessage(nrChatMessage: quotingNow, isSentByCurrentUser: false)
+                    .clipShape(.rect(cornerRadius: 14))
+                    .overlay(alignment: .topTrailing) {
+                        Button("Remove", systemImage: "xmark.circle.fill") {
+                            withAnimation {
+                                vm.quotingNow = nil
+                                focusedField = .message
+                            }
+                        }
+                        .labelStyle(.iconOnly)
+                        .offset(x: -3, y: 3)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
             }
         }
-        .background(theme.listBackground)
-        .containerShape(.rect(cornerRadius: 14))
-        .padding(1)
-        .background(theme.lineColor)
-        .containerShape(.rect(cornerRadius: 14))
-        .padding([.leading, .trailing], 10)
+        .background(theme.listBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(focusedField == .message ? theme.accent.opacity(0.55) : theme.lineColor)
+                .allowsHitTesting(false)
+        }
+        .padding(.horizontal, 10)
         .quickLookPreview($attachmentPreviewURL)
         .onAppear {
             if startWithFocus {
@@ -909,6 +954,8 @@ struct DMChatInputField: View {
         ZStack(alignment: .topLeading) {
             if message.isEmpty {
                 Text(String(localized: "Type your message...", comment: "Placeholder for input field for new direct message"))
+                    .font(.nosturBody())
+                    .lineLimit(1)
                     .foregroundStyle(.secondary)
                     .padding(.top, 8)
                     .padding(.leading, 5)

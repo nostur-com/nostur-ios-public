@@ -168,6 +168,9 @@ struct DMComposerLayoutTests {
             let editor = try #require(findEditor(in: host.view))
             let initialWidth = editor.bounds.width
             #expect(initialWidth > 0)
+            let initialFrame = editor.convert(editor.bounds, to: host.view)
+            #expect(abs(initialFrame.midX - host.view.bounds.midX) < 1)
+            #expect(abs(initialFrame.midY - host.view.safeAreaLayoutGuide.layoutFrame.midY) < 1)
 
             // Exercise typing into the UIKit view and its SwiftUI binding, rather
             // than just measuring a standalone text view at a manually fixed size.
@@ -184,6 +187,13 @@ struct DMComposerLayoutTests {
                 #expect(editor.bounds.height <= 120)
                 #expect(editor.isScrollEnabled)
             }
+
+            editor.selectedRange = NSRange(location: 0, length: editor.textStorage.length)
+            editor.insertText("Hi")
+            try await Task.sleep(nanoseconds: 50_000_000)
+            host.view.layoutIfNeeded()
+            #expect(!editor.isScrollEnabled)
+            #expect(abs(editor.bounds.height - initialFrame.height) < 1)
         }
     }
 
@@ -203,9 +213,10 @@ private struct EditorLayoutProbe: View {
     @State private var height: CGFloat = 36
 
     var body: some View {
-        HStack {
-            Image(systemName: "plus.circle.fill")
-                .frame(width: 28, height: 28)
+        DMComposerRow(
+            showsAttachments: true, canSend: !text.isEmpty,
+            onPickPhotos: nil, onPickFiles: nil, send: { onSubmit?() }
+        ) {
             MentionHighlightingTextView(
                 text: $text,
                 attributedText: nil,
@@ -216,8 +227,6 @@ private struct EditorLayoutProbe: View {
             )
             .frame(maxWidth: .infinity)
             .frame(height: min(height, 120))
-            .padding(10)
-            .padding(.trailing, 40)
         }
         .padding(.horizontal, 10)
     }
