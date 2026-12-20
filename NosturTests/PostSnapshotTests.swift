@@ -17,6 +17,26 @@ final class PostSnapshotTests: XCTestCase {
         return (folder, SnapshotFiles(base: folder))
     }
 
+    func testOpeningModesEnforceStartingState() throws {
+        let id = String(repeating: "a", count: 64)
+        XCTAssertEqual(OpeningMode.postID(" nostr:" + id.uppercased()), id)
+        XCTAssertNil(OpeningMode.postID("not an identifier"))
+        func check(_ mode: OpeningMode, _ seed: [String], _ delivered: Bool = false) throws {
+            let trace = OpeningTrace(duration: 1000, appeared: 800, animatedProfiles: true, seed: seed,
+                                     requests: [.init(source: 1, sent: 5, filter: "ids", targets: [id], kinds: [])],
+                                     arrivals: delivered ? [.init(request: 0, event: id, time: 200)] : [],
+                                     images: [], mode: mode)
+            try trace.validate(events: [id, "reply"], root: id)
+        }
+        try check(.cold, [], true)
+        XCTAssertThrowsError(try check(.cold, []))
+        XCTAssertThrowsError(try check(.cold, [id], true))
+        try check(.root, [id])
+        XCTAssertThrowsError(try check(.root, [id, "reply"]))
+        try check(.existing, [id, "reply"])
+        XCTAssertThrowsError(try check(.existing, []))
+    }
+
 #if NOSTUR_RECORD
     func testRealOpeningFiltersBackgroundAndPreservesDuplicates() async throws {
         let post = try signed("opening")

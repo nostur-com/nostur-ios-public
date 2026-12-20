@@ -93,69 +93,100 @@ final class SnapshotLibrary: ObservableObject {
     func cancel() { capture?.cancel() }
 }
 
-struct PostSnapshotMenu: View {
+struct PostSnapshotSheet: View {
     let id: String
     let account: String
     let canCapture: Bool
+    let rootDismiss: () -> Void
+    @Environment(\.theme) private var theme
     @ObservedObject private var library = SnapshotLibrary.shared
     @State private var showViewer = false
-    @State private var exporting = false
-    @State private var share: SnapshotShare?
+    @State private var loaded = false
 
     var body: some View {
-        Section {
-            if canCapture {
-                Menu {
-                    Picker("Snapshot", selection: Binding(get: { library.mode(id) }, set: {
-                        library.select($0, id: id, account: account)
-                    })) {
-                        Text("Off").tag(SnapshotMode.off)
-                        Text("This post only").tag(SnapshotMode.post)
-                        Text("This post and interactions").tag(SnapshotMode.interactions)
-                    }
-                    .pickerStyle(.inline)
-                    .disabled(library.activeID != nil)
-                    if let latest = library.latest(id), library.mode(id) != .off {
-                        Button {
-                            exporting = true
-                            Task {
-                                defer { exporting = false }
-                                do { share = SnapshotShare(url: try await SnapshotFiles.shared.export(latest)) }
-                                catch { library.failure = error.localizedDescription }
-                            }
-                        } label: { Label("Download", systemImage: "arrow.down.doc") }
-                        .disabled(exporting || library.activeID == id)
-                    }
-                    Button { showViewer = true } label: { Label("View snapshots", systemImage: "archivebox") }
-                } label: {
-                    HStack {
-                        Label("Snapshot", systemImage: "camera")
-                        Spacer()
-                        if exporting { ProgressView() }
-                        else { Text(library.mode(id).label).foregroundColor(.secondary) }
-                    }
-                }
-            } else {
-                Button { showViewer = true } label: { Label("View snapshots", systemImage: "archivebox") }
+        NXList {
+            if !loaded {
+                ProgressView()
+            } else if canCapture {
+                SnapshotOptions(id: id, account: account)
             }
-            if library.activeID != nil { SnapshotProgress() }
-            if let failure = library.failure { Text(failure).font(.footnote).foregroundColor(.secondary) }
-        } footer: {
-            if canCapture && library.activeID == nil {
-                if let latest = library.latest(id), library.mode(id) != .off {
-                    if latest.missing > 0 {
-                        Text("Saved \(latest.date.formatted()) with \(latest.missing) issues. Open Snapshots for details.")
-                    } else {
-                        Text("Saved \(latest.date.formatted())")
-                    }
-                } else {
-                    Text("Save a local copy from your relays and download media and profile pictures, including from other authors. Off keeps saved copies.")
-                }
+            if library.activeID == id { SnapshotProgress() }
+            if let failure = library.failure {
+                Text(failure).font(.footnote).foregroundColor(.secondary)
+            }
+            SavedSnapshots(items: library.records.filter { $0.rootID == id }, forPost: true)
+            Button { showViewer = true } label: {
+                Label("View all snapshots", systemImage: "archivebox")
+                    .foregroundColor(theme.accent)
             }
         }
-        .task { await library.reload() }
-        .sheet(isPresented: $showViewer) { SnapshotViewerSheet(rootID: id) }
-        .sheet(item: $share) { SnapshotShareView(share: $0) }
+        .navigationTitle("Snapshot")
+        .navigationBarTitleDisplayMode(.inline)
+        .tint(theme.accent)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button { rootDismiss() } label: { Image(systemName: "xmark") }
+                    .accessibilityLabel("Close")
+            }
+        }
+        .task {
+            await library.reload()
+            loaded = true
+        }
+        .sheet(isPresented: $showViewer) { SnapshotViewerSheet() }
+    }
+}
+
+private struct SnapshotOptions: View {
+    let id: String
+    let account: String
+    @Environment(\.theme) private var theme
+    @ObservedObject private var library = SnapshotLibrary.shared
+
+    var body: some View {
+        let current = library.mode(id)
+        Section {
+            choice(.off, current: current, detail: "Keep any snapshots already saved.")
+            choice(.post, current: current, detail: "Include media, quoted posts, profiles and profile pictures.")
+            choice(.interactions, current: current, detail: "Also include replies, reposts, quotes, reactions, zaps and their authors.")
+            if current != .off && library.activeID == nil {
+                Button { library.select(current, id: id, account: account) } label: {
+                    Label("Save another snapshot", systemImage: "plus.circle")
+                        .foregroundColor(theme.accent)
+                }
+            }
+        } header: {
+            Text("What to save")
+        } footer: {
+            if let active = library.activeID, active != id {
+                Text("A snapshot of another post is being saved.")
+            } else {
+                Text("Choosing a save option downloads a copy to this device.")
+            }
+        }
+        .disabled(library.activeID != nil)
+    }
+
+    private func choice(_ mode: SnapshotMode, current: SnapshotMode, detail: LocalizedStringKey) -> some View {
+        Button {
+            guard current != mode else { return }
+            library.select(mode, id: id, account: account)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(mode.label).foregroundColor(.primary)
+                    Text(detail).font(.footnote).foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                if current == mode {
+                    Image(systemName: "checkmark").foregroundColor(theme.accent)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(current == mode ? .isSelected : [])
     }
 }
 
@@ -198,14 +229,11 @@ private struct SnapshotShareView: View {
 }
 
 struct SnapshotViewerSheet: View {
-    var rootID: String? = nil
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var library = SnapshotLibrary.shared
     @State private var importing = false
     @State private var busy = false
     @State private var selected: SnapshotRecord?
-    @State private var deleting: SnapshotRecord?
-    @State private var share: SnapshotShare?
 
     var body: some View {
         NavigationView {
@@ -215,11 +243,7 @@ struct SnapshotViewerSheet: View {
                 if busy { ProgressView() }
                 if library.activeID != nil { SnapshotProgress() }
                 if let failure = library.failure { Text(failure).foregroundColor(.secondary) }
-                if let rootID {
-                    section("This post", items: library.records.filter { $0.rootID == rootID })
-                }
-                section(rootID == nil ? "Saved snapshots" : "Other snapshots",
-                        items: library.records.filter { $0.rootID != rootID })
+                SavedSnapshots(items: library.records, forPost: false)
                 if library.records.isEmpty && !busy {
                     Text("Save a snapshot from a post menu or open a Nostur ZIP archive.").foregroundColor(.secondary)
                 }
@@ -244,6 +268,71 @@ struct SnapshotViewerSheet: View {
                 }
             }
             .sheet(item: $selected) { SnapshotReader(record: $0) }
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
+private struct SavedSnapshots: View {
+    let items: [SnapshotRecord]
+    let forPost: Bool
+    @ObservedObject private var library = SnapshotLibrary.shared
+    @State private var exporting: UUID?
+    @State private var selected: SnapshotRecord?
+    @State private var deleting: SnapshotRecord?
+    @State private var share: SnapshotShare?
+
+    var body: some View {
+        if !items.isEmpty {
+            Section {
+                ForEach(items) { record in
+                    HStack {
+                        Button { selected = record } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                if forPost {
+                                    Text(record.date, format: .dateTime.day().month().year().hour().minute())
+                                        .foregroundColor(.primary)
+                                    Text(record.mode.label).font(.subheadline).foregroundColor(.secondary)
+                                    if record.mode == .interactions {
+                                        Text("\(record.count) interactions").font(.caption).foregroundColor(.secondary)
+                                    }
+                                    if record.imported { Text("Imported").font(.caption) }
+                                } else {
+                                    Text(verbatim: record.title).lineLimit(3).foregroundColor(.primary)
+                                    Text(record.date.formatted()).font(.caption).foregroundColor(.secondary)
+                                    Text(record.mode.label).font(.caption)
+                                }
+                                if record.missing > 0 {
+                                    Label("\(record.missing) issues", systemImage: "exclamationmark.triangle").font(.caption)
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        Menu {
+                            Button {
+                                exporting = record.id
+                                library.failure = nil
+                                Task {
+                                    defer { exporting = nil }
+                                    do { share = SnapshotShare(url: try await SnapshotFiles.shared.export(record)) }
+                                    catch { library.failure = error.localizedDescription }
+                                }
+                            } label: { Label("Download", systemImage: "arrow.down.doc") }
+                            Button(role: .destructive) { deleting = record } label: { Label("Delete", systemImage: "trash") }
+                        } label: {
+                            if exporting == record.id {
+                                ProgressView().padding(8)
+                            } else {
+                                Image(systemName: "ellipsis.circle").padding(8)
+                            }
+                        }
+                        .disabled(exporting != nil)
+                        .accessibilityLabel("Snapshot actions")
+                    }
+                }
+            } header: {
+                Text("Saved snapshots")
+            }
+            .sheet(item: $selected) { SnapshotReader(record: $0) }
             .sheet(item: $share) { SnapshotShareView(share: $0) }
             .alert("Delete this snapshot?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                    presenting: deleting) { record in
@@ -255,41 +344,6 @@ struct SnapshotViewerSheet: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in Text("Media used by other snapshots will be kept.") }
-        }
-        .navigationViewStyle(.stack)
-    }
-
-    @ViewBuilder private func section(_ title: LocalizedStringKey, items: [SnapshotRecord]) -> some View {
-        if !items.isEmpty {
-            Section(header: Text(title)) {
-                ForEach(items) { record in
-                    HStack {
-                        Button { selected = record } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(verbatim: record.title).lineLimit(3).foregroundColor(.primary)
-                                Text(record.date.formatted()).font(.caption).foregroundColor(.secondary)
-                                Text(record.mode.label).font(.caption)
-                                if record.missing > 0 {
-                                    Label("\(record.missing) issues", systemImage: "exclamationmark.triangle").font(.caption)
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
-                        Menu {
-                            Button {
-                                busy = true
-                                Task {
-                                    defer { busy = false }
-                                    do { share = SnapshotShare(url: try await SnapshotFiles.shared.export(record)) }
-                                    catch { library.failure = error.localizedDescription }
-                                }
-                            } label: { Label("Download", systemImage: "arrow.down.doc") }
-                            Button(role: .destructive) { deleting = record } label: { Label("Delete", systemImage: "trash") }
-                        } label: { Image(systemName: "ellipsis.circle").padding(8) }
-                        .disabled(busy)
-                        .accessibilityLabel("Snapshot actions")
-                    }
-                }
-            }
         }
     }
 }

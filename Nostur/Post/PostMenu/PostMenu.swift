@@ -232,10 +232,6 @@ struct PostMenu: View {
                 .listRowBackground(theme.background)
             }
 #endif
-            PostSnapshotMenu(id: nrPost.id, account: la.pubkey,
-                             canCapture: !nrPost.isPrivate && !nrPost.isRestricted && PostSnapshot.kinds.contains(Int(nrPost.kind)))
-                .listRowBackground(theme.background)
-
             NavigationLink {
                 PostMenuShareSheet(nrPost: nrPost, rootDismiss: dismiss)
             } label: {
@@ -258,6 +254,16 @@ struct PostMenu: View {
                 }
             } label: {
                 Label(String(localized:"Add private note to post", comment: "Post context menu button"), systemImage: "note.text")
+                    .foregroundColor(theme.accent)
+            }
+            .listRowBackground(theme.background)
+
+            NavigationLink {
+                PostSnapshotSheet(id: nrPost.id, account: la.pubkey,
+                                  canCapture: !nrPost.isPrivate && !nrPost.isRestricted && PostSnapshot.kinds.contains(Int(nrPost.kind)),
+                                  rootDismiss: dismiss)
+            } label: {
+                Label("Snapshot", systemImage: "camera")
                     .foregroundColor(theme.accent)
             }
             .listRowBackground(theme.background)
