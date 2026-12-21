@@ -50,6 +50,7 @@ Paths relative to `Nostur/`. Swift filenames omit `.swift`.
 
 ## Navigation and sharing
 
+- When adding or moving sheets, popovers, full-screen covers or navigation destinations, audit all descendants’ `@EnvironmentObject` dependencies. Preserve explicit injections from the original presentation, especially `LoggedInAccount`. Never assume the new presentation inherits everything it needs.
 - Shared post, profile, wallet and badge views depend on NBNavigationStack environment objects even at destination registration. Preserve AppEnvironment wrappers and explicit sheet injections. Home uses HomeNavigationStack in both modes. Use `.whenAvailable` for native navigation UI.
 - Before switching shared stacks to plain NavigationStack audit descendants and test pushes, sheets and full-screen covers. After stack ownership changes verify native and legacy modes with HomeNavigationCompatibilityTests and ProfileNavigationTests.
 - Follow comparable sheets. Use icon-only toolbar actions with specific localized accessibility labels. Commit via `checkmark` in `.confirmationAction`, close/cancel via `xmark` in `.cancellationAction` (including read-only and autosaving sheets), share via `square.and.arrow.up`.
