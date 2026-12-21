@@ -235,7 +235,12 @@ struct KindResolver: View {
 
         case 6, 16:
             Repost(nrPost: nrPost, hideFooter: hideFooter, missingReplyTo: missingReplyTo, connect: connect, fullWidth: fullWidth, isReply: isReply, isDetail: isDetail, isEmbedded: isEmbedded)
-            
+
+        case 34259:
+            Kind34259(nrPost: nrPost, hideFooter: hideFooter, missingReplyTo: missingReplyTo, connect: connect, isReply: isReply, isDetail: isDetail, isEmbedded: isEmbedded, fullWidth: fullWidth, forceAutoload: shouldAutoload)
+                .onAppear { self.enqueue() }
+                .onDisappear { self.dequeue() }
+
         default:
             UnknownKind(nrPost: nrPost, hideFooter: hideFooter, missingReplyTo: missingReplyTo, connect: connect, isDetail: isDetail, isEmbedded: isEmbedded, fullWidth: fullWidth, forceAutoload: shouldAutoload)
                 .onAppear { self.enqueue() }
