@@ -49,10 +49,26 @@ struct ThisDayColumnTests {
         #expect(yesterday.window(now: midnight.addingTimeInterval(-1), calendar: calendar) == ThisDaySelection.custom(year: 2025, month: 12, day: 30).window(calendar: calendar))
     }
 
-    @Test func storedSelectionRoundTrips() {
-        let selections: [ThisDaySelection] = [.yearAgo, .yesterday, .custom(year: 2023, month: 5, day: 10)]
+    @Test func shortcutsAdvanceAfterTwoDaysAway() throws {
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 21)))
+        let resumed = try #require(calendar.date(byAdding: .day, value: 2, to: now))
+        for (index, shortcut) in ThisDaySelection.anniversaries.enumerated() {
+            let before = ThisDaySelection.custom(year: 2025 - index, month: 12, day: 31)
+            let after = ThisDaySelection.custom(year: 2026 - index, month: 1, day: 2)
+            #expect(shortcut.window(now: now, calendar: calendar) == before.window(calendar: calendar))
+            #expect(shortcut.window(now: resumed, calendar: calendar) == after.window(calendar: calendar))
+        }
+        let threeDays = ThisDaySelection.daysAgo(3)
+        #expect(threeDays.window(now: resumed, calendar: calendar) == ThisDaySelection.custom(year: 2026, month: 12, day: 30).window(calendar: calendar))
+        #expect(ThisDaySelection.fixed(now, calendar: calendar).relativeTitle == nil)
+    }
+
+    @Test func storedSelectionRoundTrips() throws {
+        let selections = ThisDaySelection.anniversaries + ThisDaySelection.recent + [.custom(year: 2023, month: 5, day: 10)]
         for selection in selections {
             #expect(ThisDaySelection(storageKey: selection.storageKey) == selection)
+            let data = try JSONEncoder().encode(MacColumnType.thisDay(selection))
+            #expect(try JSONDecoder().decode(MacColumnType.self, from: data) == .thisDay(selection))
         }
         #expect(ThisDaySelection(storageKey: "nope") == .yearAgo)
     }

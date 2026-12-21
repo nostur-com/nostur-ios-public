@@ -8,6 +8,8 @@ extension EnvironmentValues {
 enum ThisDaySelection: Codable, Equatable {
     case yearAgo
     case yesterday
+    case yearsAgo(Int)
+    case daysAgo(Int)
     case custom(year: Int, month: Int, day: Int)
 
     static var calendar: Calendar {
@@ -35,15 +37,33 @@ enum ThisDaySelection: Codable, Equatable {
                 day: calendar.component(.day, from: date))
     }
 
-    func date(now: Date = .now, calendar: Calendar = calendar) -> Date {
+    // Keep the original one-year and yesterday cases for saved column layouts.
+    static let anniversaries: [Self] = [.yearAgo] + (2...5).map(Self.yearsAgo)
+    static let recent: [Self] = [.yesterday, .daysAgo(2), .daysAgo(3)]
+
+    private var offset: DateComponents? {
         switch self {
-        case .yearAgo:
-            return calendar.date(byAdding: .year, value: -1, to: now) ?? now
-        case .yesterday:
-            return calendar.date(byAdding: .day, value: -1, to: now) ?? now
-        case let .custom(year, month, day):
+        case .yearAgo: return DateComponents(year: -1)
+        case .yearsAgo(let count): return DateComponents(year: -count)
+        case .yesterday: return DateComponents(day: -1)
+        case .daysAgo(let count): return DateComponents(day: -count)
+        case .custom: return nil
+        }
+    }
+
+    var relativeTitle: String? {
+        guard let offset else { return nil }
+        if self == .yesterday { return String(localized: "Yesterday") }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.formattingContext = .standalone
+        return formatter.localizedString(from: offset)
+    }
+
+    func date(now: Date = .now, calendar: Calendar = calendar) -> Date {
+        if case let .custom(year, month, day) = self {
             return calendar.date(from: DateComponents(year: year, month: month, day: day)) ?? now
         }
+        return calendar.date(byAdding: offset ?? DateComponents(), to: now) ?? now
     }
 
     func window(now: Date = .now, calendar: Calendar = calendar) -> Range<Int> {
@@ -59,6 +79,10 @@ enum ThisDaySelection: Codable, Equatable {
             return "yearAgo"
         case .yesterday:
             return "yesterday"
+        case .yearsAgo(let count):
+            return "yearsAgo-\(count)"
+        case .daysAgo(let count):
+            return "daysAgo-\(count)"
         case let .custom(year, month, day):
             return String(format: "%04d-%02d-%02d", year, month, day)
         }
@@ -70,10 +94,8 @@ enum ThisDaySelection: Codable, Equatable {
            let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
            (1...12).contains(month), (1...31).contains(day) {
             self = .custom(year: year, month: month, day: day)
-        } else if storageKey == "yesterday" {
-            self = .yesterday
         } else {
-            self = .yearAgo
+            self = (Self.anniversaries + Self.recent).first { $0.storageKey == storageKey } ?? .yearAgo
         }
     }
 }
@@ -113,7 +135,7 @@ private struct ThisDayBrowser: View {
         ThisDayFeed(window: window, chooseDate: { editing = true }, showsRefreshButton: stylesColumnHeader)
             .id(window)
             .safeAreaInset(edge: .top, spacing: 0) {
-                ThisDayDateBar(day: day, now: now, chooseDate: { editing = true }, save: save)
+                ThisDayDateBar(selection: selection, day: day, now: now, chooseDate: { editing = true }, save: save)
                     .background(theme.listBackground.ignoresSafeArea(.container, edges: .top))
             }
             .modifier { content in
@@ -133,13 +155,14 @@ private struct ThisDayBrowser: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in now = .now }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
             .sheet(isPresented: $editing) {
-                ThisDayEditor(selection: selection, save: save)
+                ThisDayEditor(selection: selection, now: now, save: save)
             }
     }
 }
 
 private struct ThisDayDateBar: View {
     @Environment(\.theme) private var theme
+    let selection: ThisDaySelection
     let day: Date
     let now: Date
     let chooseDate: () -> Void
@@ -152,10 +175,16 @@ private struct ThisDayDateBar: View {
                 Spacer(minLength: 0)
                 Button(action: chooseDate) {
                     HStack(spacing: 6) {
-                        Image(systemName: "calendar")
+                        if let title = selection.relativeTitle {
+                            Text(title)
+                            Text("·").foregroundStyle(.secondary)
+                        } else {
+                            Image(systemName: "pin.fill").accessibilityLabel("Custom date")
+                        }
                         Text(day, format: .dateTime.month(.abbreviated).day().year())
-                            .lineLimit(1)
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(theme.accent)
                     .frame(minHeight: 44)
@@ -230,75 +259,91 @@ private struct ThisDayFeed: View {
 private struct ThisDayEditor: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @State private var relative: ThisDaySelection?
+    @State private var choosingCustomDate = false
     @State private var date: Date
+    let selection: ThisDaySelection
+    let now: Date
     let save: (ThisDaySelection) -> Void
 
-    init(selection: ThisDaySelection, save: @escaping (ThisDaySelection) -> Void) {
-        if case .custom = selection {
-            _relative = State(initialValue: nil)
-        } else {
-            _relative = State(initialValue: selection)
-        }
-        _date = State(initialValue: selection.date())
+    init(selection: ThisDaySelection, now: Date, save: @escaping (ThisDaySelection) -> Void) {
+        self.selection = selection
+        self.now = now
+        _date = State(initialValue: selection.date(now: now))
         self.save = save
     }
 
-    private func option(_ title: LocalizedStringKey, _ value: ThisDaySelection?) -> some View {
-        Button {
-            relative = value
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "checkmark")
-                    .font(.body.bold())
-                    .foregroundStyle(theme.accent)
-                    .opacity(relative == value ? 1 : 0)
-                    .accessibilityHidden(true)
-                Text(title)
-                Spacer()
-                if let value {
-                    Text(value.date(), format: .dateTime.month(.abbreviated).day().year())
+    private func choose(_ value: ThisDaySelection) {
+        save(value)
+        dismiss()
+    }
+
+    private func shortcuts(_ values: [ThisDaySelection]) -> some View {
+        ForEach(values, id: \.storageKey) { value in
+            Button { choose(value) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark")
+                        .font(.body.bold())
+                        .foregroundStyle(theme.accent)
+                        .opacity(selection == value ? 1 : 0)
+                        .accessibilityHidden(true)
+                    Text(value.relativeTitle ?? "")
+                    Spacer()
+                    Text(value.date(now: now), format: .dateTime.month(.abbreviated).day().year())
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
             }
-            .frame(minHeight: 48)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selection == value ? .isSelected : [])
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(relative == value ? .isSelected : [])
     }
 
     var body: some View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 0) {
-                    option("1 year ago today", .yearAgo)
-                    Divider()
-                    option("Yesterday", .yesterday)
-                    Divider()
-                    option("Custom date", nil)
-                    if relative == nil {
+                    if choosingCustomDate {
                         DatePicker("Date", selection: $date, in: ...Date.now, displayedComponents: .date)
                             .datePickerStyle(.graphical)
+                    } else {
+                        shortcuts(ThisDaySelection.anniversaries)
+                        Divider().padding(.vertical, 6)
+                        shortcuts(ThisDaySelection.recent)
+                        Divider().padding(.vertical, 6)
+                        Button { choosingCustomDate = true } label: {
+                            HStack {
+                                Label("Custom date", systemImage: "calendar")
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.footnote.bold())
+                            }
+                            .frame(minHeight: 46)
+                            .contentShape(Rectangle())
+                        }
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
             }
             .background(theme.listBackground)
-            .navigationTitle("This day on nostr")
+            .navigationTitle(choosingCustomDate ? Text("Custom date") : Text("This day on nostr"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Cancel")
+                    if choosingCustomDate {
+                        Button { choosingCustomDate = false } label: { Image(systemName: "chevron.backward") }
+                            .accessibilityLabel("Back")
+                    } else {
+                        Button { dismiss() } label: { Image(systemName: "xmark") }
+                            .accessibilityLabel("Dismiss")
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        save(relative ?? .fixed(date))
-                        dismiss()
-                    } label: { Image(systemName: "checkmark") }
-                    .accessibilityLabel("Save")
+                    if choosingCustomDate {
+                        Button { choose(.fixed(date)) } label: { Image(systemName: "checkmark") }
+                            .accessibilityLabel("Save")
+                    }
                 }
             }
         }
@@ -306,7 +351,7 @@ private struct ThisDayEditor: View {
         .tint(theme.accent)
         .modifier {
             if #available(iOS 16.0, *) {
-                $0.presentationDetents([.height(relative == nil ? 620 : 270), .large])
+                $0.presentationDetents([.height(540), .large])
             } else {
                 $0
             }
