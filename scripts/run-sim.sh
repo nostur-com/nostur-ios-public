@@ -3,10 +3,10 @@
 #
 # Usage:
 #   ./scripts/run-sim.sh
-#   ./scripts/run-sim.sh "iPhone 17 Pro"
+#   ./scripts/run-sim.sh "iPhone 18 Pro Max"
 #   ./scripts/run-sim.sh "iPhone Duo"
 #   DEVICE="iPhone Air" ./scripts/run-sim.sh
-#   ./scripts/run-sim.sh --build-only
+#   ./scripts/run-sim.sh --build-only  # build and install without launching
 #   ./scripts/run-sim.sh --no-build   # reinstall/launch last build only
 #   ./scripts/run-sim.sh --no-ui      # leave simulator windows and other devices alone
 #
@@ -22,7 +22,7 @@ cd "$ROOT"
 
 SCHEME="${SCHEME:-Nostur}"
 BUNDLE_ID="${BUNDLE_ID:-nostur.com.Nostur}"
-DEVICE="${DEVICE:-iPhone 17 Pro}"
+DEVICE="${DEVICE:-iPhone 18 Pro Max}"
 DO_BUILD=1
 DO_LAUNCH=1
 OPEN_UI=1
@@ -59,16 +59,16 @@ Build, install, and launch Nostur on the iOS Simulator (Xcode Play equivalent).
 
 Usage:
   ./scripts/run-sim.sh
-  ./scripts/run-sim.sh "iPhone 17 Pro"
+  ./scripts/run-sim.sh "iPhone 18 Pro Max"
   ./scripts/run-sim.sh "iPhone Duo"
   DEVICE="iPhone Air" ./scripts/run-sim.sh
-  ./scripts/run-sim.sh --build-only
+  ./scripts/run-sim.sh --build-only  # build and install without launching
   ./scripts/run-sim.sh --no-build   # reinstall/launch last build only
   ./scripts/run-sim.sh --no-ui      # do not open the UI or change other devices
 
 Env:
   DEVELOPER_DIR Optional Xcode Developer directory; otherwise uses xcode-select.
-  DEVICE        Simulator name (default: iPhone 17 Pro)
+  DEVICE        Exact simulator name or UDID (default: iPhone 18 Pro Max)
   SCHEME        Xcode scheme (default: Nostur)
   BUNDLE_ID     App id (default: nostur.com.Nostur)
   DERIVED_DATA  Optional isolated build root. Leave unset to use Xcode’s default
@@ -92,24 +92,26 @@ else
 fi
 echo "==> Bundle ID:   ${BUNDLE_ID}"
 
-# Resolve device name -> UDID (first available match)
-UDID="$(xcrun simctl list devices available | awk -v name="$DEVICE" '
-  index($0, name) && $0 ~ /\([A-F0-9-]{36}\)/ {
-    if (match($0, /\([A-F0-9-]{36}\)/)) {
-      print substr($0, RSTART + 1, RLENGTH - 2)
-      exit
-    }
-  }
-')"
+# Runtime IDs can include device-specific suffixes (e.g. iOS-27-2-iPhone19-4).
+selection="$(xcrun simctl list devices available --json | python3 -c '
+import json, re, sys
 
-if [[ -z "${UDID:-}" ]]; then
-  echo "error: no available simulator named \"$DEVICE\""
-  echo "Available devices:"
-  xcrun simctl list devices available | grep -E "iPhone|iPad" || true
-  exit 1
-fi
-
-echo "==> UDID:        ${UDID}"
+target = sys.argv[1]
+matches = []
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    version = re.search(r"\.iOS-(\d+(?:-\d+)*)", runtime)
+    if not version:
+        continue
+    for device in devices:
+        if target == device["name"] or target.upper() == device["udid"]:
+            matches.append((tuple(map(int, version[1].split("-"))), device["state"] == "Booted", device["udid"]))
+if not matches:
+    sys.exit(f"No available iOS simulator matching {target!r}. Run xcrun simctl list devices available")
+version, _, udid = max(matches)
+print(udid, ".".join(map(str, version)))
+' "$DEVICE")"
+read -r UDID IOS_VERSION <<< "$selection"
+echo "==> UDID:        ${UDID} (iOS ${IOS_VERSION})"
 
 # Resolve the UI from the same Xcode that supplies simctl and xcodebuild.
 # Xcode 27 moved the simulator UI to Contents/Applications/DeviceHub.app.
@@ -174,34 +176,15 @@ if [[ "$DO_BUILD" -eq 1 ]]; then
   echo "==> Build succeeded"
 fi
 
-# Resolve Nostur.app from build settings (respects default or custom DerivedData).
-resolve_app_path() {
-  local settings products_dir
-  local sb_args=(-scheme "$SCHEME" -destination "$DESTINATION")
-  if [[ -n "$DERIVED_DATA" ]]; then
-    sb_args+=(-derivedDataPath "$DERIVED_DATA")
-  fi
-  settings="$(xcodebuild "${sb_args[@]}" -showBuildSettings 2>/dev/null)" || true
-  products_dir="$(printf '%s\n' "$settings" | sed -n 's/^ *BUILT_PRODUCTS_DIR = //p' | head -1)"
-  if [[ -n "$products_dir" && -d "${products_dir}/Nostur.app" ]]; then
-    printf '%s\n' "${products_dir}/Nostur.app"
-    return 0
-  fi
-
-  # Fallback: newest Debug-iphonesimulator product under the relevant root
-  local search_root="${DERIVED_DATA:-$DEFAULT_DD_PARENT}"
-  find "$search_root" -name 'Nostur.app' -path '*/Debug-iphonesimulator/*' 2>/dev/null \
-    | while IFS= read -r p; do
-        [[ -d "$p" ]] || continue
-        # mtime (epoch) then path — newest first
-        stat -f '%m %N' "$p" 2>/dev/null || true
-      done \
-    | sort -rn \
-    | head -1 \
-    | cut -d' ' -f2-
-}
-
-APP_PATH="$(resolve_app_path)"
+# Only install the product for this workspace and destination.
+APP_PATH="$(xcodebuild "${XCODEBUILD_ARGS[@]}" -showBuildSettings -json | python3 -c '
+import json, os, sys
+for target in json.load(sys.stdin):
+    settings = target["buildSettings"]
+    if settings.get("FULL_PRODUCT_NAME") == "Nostur.app":
+        print(os.path.join(settings["TARGET_BUILD_DIR"], settings["FULL_PRODUCT_NAME"]))
+        break
+')"
 if [[ -z "${APP_PATH:-}" || ! -d "$APP_PATH" ]]; then
   echo "error: could not find Nostur.app"
   echo "Run without --no-build first (or check DERIVED_DATA)."
@@ -210,6 +193,12 @@ fi
 
 echo "==> Installing: $APP_PATH"
 xcrun simctl install "$UDID" "$APP_PATH"
+
+# Match BuildIdentity.swift using the product just installed.
+binary="$APP_PATH/Nostur.debug.dylib"
+[[ -f "$binary" ]] || binary="$APP_PATH/Nostur"
+build_id="$(xcrun dwarfdump --uuid "$binary" | awk '/^UUID:/ && !id {id=tolower(substr($2,1,8))} END {print id}')" || build_id=""
+echo "==> TEST_BUILD_ID: ${build_id:-unknown}"
 
 if [[ "$DO_LAUNCH" -eq 1 ]]; then
   echo "==> Launching $BUNDLE_ID"
