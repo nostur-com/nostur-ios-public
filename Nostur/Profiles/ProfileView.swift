@@ -82,7 +82,7 @@ struct ProfileView: View {
                     HStack {
                         CopyableTextView(text: vm.npub)
                             .lineLimit(1)
-                            .frame(width: 140, alignment: .leading)
+                            .frame(maxWidth: 140, alignment: .leading)
                         
                         if let mainContact {
                             ContactPrivateNoteToggle(contact: mainContact)
@@ -329,14 +329,64 @@ struct ProfileView: View {
     
     @ViewBuilder
     var firstRowItemsView: some View {
-        HStack(alignment: .top) {
-            if (!settings.hideBadges) {
-                ProfileBadgesContainer(pubkey: nrContact.pubkey)
-                    .offset(x: 85, y: 0)
+        if #available(iOS 16.0, *) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    profileBadges
+                    Spacer(minLength: 0)
+                    profileActions
+                }
+                .padding(.leading, DIMENSIONS.PFP_BIG + 8)
+
+                stackedProfileActions
             }
-            
-            Spacer()
-            
+        }
+        else {
+            stackedProfileActions
+        }
+    }
+
+    @ViewBuilder
+    private var profileBadges: some View {
+        if !settings.hideBadges {
+            ProfileBadgesContainer(pubkey: nrContact.pubkey)
+        }
+    }
+
+    private var stackedProfileActions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                profileBadges
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, DIMENSIONS.PFP_BIG + 8)
+            .frame(minHeight: DIMENSIONS.PFP_BIG / 2)
+            if #available(iOS 16.0, *) {
+                ViewThatFits(in: .horizontal) {
+                    profileActions
+                    VStack(alignment: .trailing) {
+                        profileIcons
+                        profileFollowAction
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            else {
+                profileActions
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    private var profileActions: some View {
+        HStack(spacing: 6) {
+            profileIcons
+            profileFollowAction
+        }
+    }
+
+    private var profileIcons: some View {
+        HStack(spacing: 6) {
             if vm.newPostsNotificationsEnabled {
                 Image(systemName: "bell")
                     .resizable()
@@ -395,22 +445,26 @@ struct ProfileView: View {
                     sideStrikeWidth: max(0, availableWidth - (DIMENSIONS.PFP_BIG + 20.0))
                 )
             }
-            
-            if nrContact.pubkey == AccountsState.shared.activeAccountPublicKey {
-                Button {
-                    guard let account = account() else { return }
-                    guard isFullAccount(account) else { showReadOnlyMessage(); return }
-                    editingAccount = account
-                } label: {
-                    Text("Edit profile", comment: "Button to edit own profile")
-                }
-                .buttonStyle(NosturButton())
+        }
+    }
+
+    @ViewBuilder
+    private var profileFollowAction: some View {
+        if nrContact.pubkey == AccountsState.shared.activeAccountPublicKey {
+            Button {
+                guard let account = account() else { return }
+                guard isFullAccount(account) else { showReadOnlyMessage(); return }
+                editingAccount = account
+            } label: {
+                Text("Edit profile", comment: "Button to edit own profile")
             }
-            else {
-                FollowButton(pubkey: nrContact.pubkey)
+            .buttonStyle(NosturButton())
+        }
+        else {
+            FollowButton(pubkey: nrContact.pubkey)
                 .buttonStyle(.borderless)
-            }
-        }    }
+        }
+    }
     
     private var showsPersonalInteractions: Bool {
         nrContact.pubkey != AccountsState.shared.activeAccountPublicKey
