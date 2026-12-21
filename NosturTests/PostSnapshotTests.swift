@@ -222,6 +222,71 @@ final class PostSnapshotTests: XCTestCase {
     }
 #endif
 
+    func testLocalOnlyRestrictedPostsAndOptInPrivateReplies() async throws {
+        let (folder, files) = storage()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let restricted = try signed("protected", tags: [["-"]])
+        let root = try signed("public")
+        let account = root.pubkey
+        let reply = try signed("secret", tags: [["e", root.id, "", "reply"], ["p", account]])
+        let unrelated = try signed("another account", tags: [["e", root.id, "", "reply"], ["p", restricted.pubkey]])
+        let dm = try signed("dm", kind: 14, tags: reply.tags)
+        let context = DataProvider.preview.newTaskContext()
+        try await context.perform {
+            for source in [restricted, root, reply, unrelated, dm] {
+                let row = Event(context: context)
+                row.id = source.id
+                row.pubkey = source.pubkey
+                row.kind = Int64(source.kind)
+                row.created_at = source.createdAt
+                row.insertedAt = Date()
+                row.content = source.content
+                row.tagsSerialized = String(decoding: try JSONEncoder().encode(source.tags), as: UTF8.self)
+                if source == restricted || source == root {
+                    row.sig = source.sig
+                } else {
+                    row.sig = ""
+                    row.otherId = source.id
+                    row.replyToId = root.id
+                }
+            }
+            try context.save()
+        }
+        func capture(_ post: SnapshotEvent, _ mode: SnapshotMode, owner: String? = nil) async throws -> SnapshotRecord {
+            try await SnapshotCapture(provider: .preview, files: files) { _ in }
+                .collect(id: post.id, mode: mode, sources: [], privateAccount: owner)
+        }
+        for mode in [SnapshotMode.post, .interactions] {
+            let record = try await capture(restricted, mode)
+            XCTAssertEqual(record.restricted, true)
+            let saved = try await files.load(record)
+            XCTAssertEqual(saved.root, restricted)
+            do {
+                _ = try await files.export(record)
+                XCTFail("Restricted snapshot exported")
+            } catch SnapshotError.localOnly {}
+        }
+        let normal = try await capture(root, .interactions)
+        let post = try await capture(root, .post, owner: account)
+        let optedIn = try await capture(root, .interactions, owner: account)
+        let local = try await files.privateReplies(optedIn, account: account)
+        XCTAssertEqual(local.map(\.content), ["secret"])
+        XCTAssertEqual(local.first?.parentId, root.id)
+        let other = try await files.privateReplies(optedIn, account: restricted.pubkey)
+        XCTAssertTrue(other.isEmpty)
+        let archive = try await files.export(optedIn)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let imported = try await files.openZIP(archive)
+        for record in [normal, post, imported] {
+            let excluded = try await files.privateReplies(record, account: account)
+            XCTAssertTrue(excluded.isEmpty)
+        }
+        let portable = try await files.load(imported)
+        XCTAssertTrue(portable.interactions.isEmpty)
+        let document = SnapshotDocument(snapshot: portable, folder: folder, nested: true, privateReplies: local)
+        XCTAssertEqual(document.replies.first?.id, reply.id)
+    }
+
     func testCaptureModesUseLocalSignedEventsAndKeepVersions() async throws {
         let (folder, files) = storage()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -471,7 +536,7 @@ final class PostSnapshotTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: path), bytes)
     }
 
-    func testPrivateRestrictedAndChangedEventsCannotBeArchived() throws {
+    func testPrivateRestrictedAndChangedEventsCannotBeImported() throws {
         XCTAssertFalse(PostSnapshot.isAllowed(try signed("private", kind: 4)))
         XCTAssertFalse(PostSnapshot.isAllowed(try signed("protected", tags: [["-"]])))
         let post = try signed("original")

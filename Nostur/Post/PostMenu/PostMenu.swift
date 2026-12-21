@@ -260,7 +260,8 @@ struct PostMenu: View {
 
             NavigationLink {
                 PostSnapshotSheet(id: nrPost.id, account: la.pubkey,
-                                  canCapture: !nrPost.isPrivate && !nrPost.isRestricted && PostSnapshot.kinds.contains(Int(nrPost.kind)),
+                                  restricted: nrPost.isRestricted,
+                                  canCapture: !nrPost.isPrivate && PostSnapshot.kinds.contains(Int(nrPost.kind)),
                                   rootDismiss: dismiss)
             } label: {
                 Label("Snapshot", systemImage: "camera")

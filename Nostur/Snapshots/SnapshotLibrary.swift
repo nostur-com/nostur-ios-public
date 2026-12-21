@@ -28,7 +28,7 @@ final class SnapshotLibrary: ObservableObject {
         return disabled.contains(id) ? .off : latest(id)?.mode ?? .off
     }
 
-    func select(_ mode: SnapshotMode, id: String, account: String) {
+    func select(_ mode: SnapshotMode, id: String, account: String, includePrivateReplies: Bool = false) {
         if mode == .off {
             if activeID == id { cancel() }
             disabled.insert(id)
@@ -44,7 +44,7 @@ final class SnapshotLibrary: ObservableObject {
             defer { activeID = nil; capture = nil }
             let collector = SnapshotCapture { value in self.progress = value }
             do {
-                _ = try await collector.run(id: id, mode: mode, account: account)
+                _ = try await collector.run(id: id, mode: mode, account: account, includePrivateReplies: includePrivateReplies)
                 if !Task.isCancelled {
                     disabled.remove(id)
                     UserDefaults.standard.set(Array(disabled), forKey: "snapshotOff")
@@ -98,6 +98,7 @@ final class SnapshotLibrary: ObservableObject {
 struct PostSnapshotSheet: View {
     let id: String
     let account: String
+    let restricted: Bool
     let canCapture: Bool
     let rootDismiss: () -> Void
     @Environment(\.theme) private var theme
@@ -109,7 +110,7 @@ struct PostSnapshotSheet: View {
             if !loaded {
                 ProgressView()
             } else if canCapture {
-                SnapshotOptions(id: id, account: account)
+                SnapshotOptions(id: id, account: account, restricted: restricted)
             }
             if library.activeID == id { SnapshotProgress() }
             if let failure = library.failure {
@@ -139,19 +140,28 @@ struct PostSnapshotSheet: View {
 }
 
 private struct SnapshotOptions: View {
+    @State private var includePrivateReplies = false
     let id: String
     let account: String
+    let restricted: Bool
     @Environment(\.theme) private var theme
     @ObservedObject private var library = SnapshotLibrary.shared
 
     var body: some View {
         let current = library.mode(id)
         Section {
+            Toggle("Include private replies", isOn: $includePrivateReplies)
+                .tint(theme.accent)
+        } footer: {
+            Text("With interactions, also save private reply text already on this device for this account. ZIPs never include private replies.")
+        }
+        .disabled(library.activeID != nil)
+        Section {
             choice(.off, current: current)
             choice(.post, current: current, detail: "Include media, quoted posts, profiles and profile pictures.")
             choice(.interactions, current: current, detail: "Also include replies, reposts, quotes, reactions, zaps and their authors.")
             if current != .off && library.activeID == nil {
-                Button { library.select(current, id: id, account: account) } label: {
+                Button { save(current) } label: {
                     Label("Save another snapshot", systemImage: "plus.circle")
                         .foregroundColor(theme.accent)
                 }
@@ -161,6 +171,8 @@ private struct SnapshotOptions: View {
         } footer: {
             if let active = library.activeID, active != id {
                 Text("A snapshot of another post is being saved.")
+            } else if restricted {
+                Text("Restricted post. Saved locally from available events. ZIP export is unavailable.")
             } else {
                 Text("Choosing a save option downloads a copy to this device.")
             }
@@ -168,10 +180,15 @@ private struct SnapshotOptions: View {
         .disabled(library.activeID != nil)
     }
 
+    private func save(_ mode: SnapshotMode) {
+        library.select(mode, id: id, account: account, includePrivateReplies: includePrivateReplies)
+        includePrivateReplies = false
+    }
+
     private func choice(_ mode: SnapshotMode, current: SnapshotMode, detail: LocalizedStringKey? = nil) -> some View {
         Button {
             guard current != mode else { return }
-            library.select(mode, id: id, account: account)
+            save(mode)
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -381,6 +398,7 @@ private struct SavedSnapshots: View {
                                     catch { library.failure = error.localizedDescription }
                                 }
                             } label: { Label("Download", systemImage: "arrow.down.doc") }
+                            .disabled(record.restricted == true)
                             Button(role: .destructive) { deleting = record } label: { Label("Delete", systemImage: "trash") }
                         } label: {
                             if exporting == record.id {

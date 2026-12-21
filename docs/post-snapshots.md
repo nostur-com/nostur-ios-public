@@ -1,10 +1,18 @@
 # Post snapshots
 
-Choose **Snapshot** in a public post menu. **This post only** saves a point-in-time copy of the signed post, embedded posts, available profiles, and media. **This post and interactions** also collects replies, quotes, reposts, reactions and zap receipts. The capture continues if you close the menu. Keep the app in the foreground until saving finishes. **Off** stops a pending capture and keeps completed copies. Use **Save another snapshot** to capture another version.
+Choose **Snapshot** in a public or restricted post menu. **This post only** saves a point-in-time copy of the signed post, embedded posts, available profiles, and media. **This post and interactions** also collects replies, quotes, reposts, reactions and zap receipts. The capture continues if you close the menu. Keep the app in the foreground until saving finishes. **Off** stops a pending capture and keeps completed copies. Use **Save another snapshot** to capture another version.
 
 Choose **View all snapshots** from the same menu or **Snapshots** in the sidebar. **Import ZIP archive** validates and saves a separate local version. Tap a saved row to read it. The reader’s info button shows capture details, unavailable items, and warnings. The library’s info button links to [NID-05, the portable snapshot format](https://github.com/nostur-com/nids/blob/main/05.md).
 
 Use the menu beside a saved version to download it again or delete that version. Files are local to the app installation and visible across accounts on that installation. Keep a ZIP elsewhere before uninstalling. A ZIP is unencrypted and can contain URLs with query strings.
+
+## Restricted posts and private replies
+
+A signed restricted post can be saved in either mode. Nostur uses local events for these captures, including signed restricted replies. Media downloads can still contact media hosts. Restricted snapshots have no ZIP export.
+
+**Include private replies** starts off. Turn it on before choosing **This post and interactions** or saving another version in that mode. It resets after each save. Only replies already decrypted on this device with this account as sender or sole recipient qualify. Nostur follows up to four levels of private replies (up to 500 replies and 4 MiB of text). It does not fetch private media or profiles, or include direct messages.
+
+The snapshot library remains shared across accounts. Private reply text, author, timestamp and thread identifiers live in a separate file with iOS complete file protection, excluded from backups. The reader loads it only for the capturing account. The copy survives deletion of the original reply until the snapshot is deleted. ZIPs never include this file.
 
 ## Reading a saved thread
 
@@ -26,7 +34,7 @@ Each downloaded ZIP includes its own manifest and all referenced media. It can b
 
 ## Collection boundaries
 
-- Capture reads the local database and up to eight connected read relays, respecting account exclusions and disabled relays. It never deletes live posts, marks them read or imports archive events into a feed. Private messages, unsigned rumors and restricted events are excluded.
+- Capture reads the local database and up to eight connected read relays, respecting account exclusions and disabled relays. It never deletes live posts, marks them read or imports archive events into a feed. Portable snapshots exclude private messages, unsigned rumors and restricted events.
 - Retrieval is best effort. Relays may omit events or cap results. Root references are supplemented by up to four rounds of direct references to child replies. Embedded posts can span six levels. The limits are 5,000 additional events, 3,000 media URLs, 250 MiB per file, 1 GiB of files and a 32 MiB manifest. The viewer lists missing URLs and collection warnings. No claim of completeness or zap settlement is made.
 - Capturing downloads images, profile pictures and linked audio/video files, including from other authors. It prefers cached image bytes and uses HTTPS or verified Blossom downloads. It does not record streaming playlists or entire linked websites. Viewing relies only on the saved copy.
 - Account keys, private notes and local relay configuration are not exported. Public event tags may themselves identify relays. Treat names without signed profile metadata, archive associations and attached files as data supplied by the creator.

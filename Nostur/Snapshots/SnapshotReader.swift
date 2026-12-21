@@ -67,8 +67,12 @@ struct SnapshotDocument {
     let moreReplies: [SnapshotReply]
     let hiddenIDs: Set<String>
     let zapRecipients: Set<String>
+    let privateIDs: Set<String>
 
-    init(snapshot: PostSnapshot, folder: URL, nested: Bool, moderation: SnapshotModeration = .init()) {
+    init(snapshot: PostSnapshot, folder: URL, nested: Bool, moderation: SnapshotModeration = .init(),
+         privateReplies: [SnapshotEvent] = []) {
+        privateIDs = Set(privateReplies.map(\.id))
+        let interactions = (snapshot.interactions + privateReplies)
         self.snapshot = snapshot
         self.folder = folder
         zapRecipients = Set(snapshot.profiles.compactMap { key, profile -> String? in
@@ -82,7 +86,7 @@ struct SnapshotDocument {
         var amounts = [String: Int64]()
         var blocks = [String: [SnapshotBlock]]()
         var activity = [String: [PostSnapshot.Section: [SnapshotEvent]]]()
-        for event in [snapshot.root] + snapshot.interactions + snapshot.embedded {
+        for event in [snapshot.root] + interactions + snapshot.embedded {
             index[event.id] = event
             if let address = event.coordinate { index[address] = event }
             if event.kind == 9735 {
@@ -91,7 +95,9 @@ struct SnapshotDocument {
                     amounts[event.id] = YearReviewZap.invoice(invoice)?.millisats
                 }
             }
-            if event.kind != 6 && event.kind != 16 && (event.kind != 9735 || requests[event.id] != nil) {
+            if privateIDs.contains(event.id) {
+                blocks[event.id] = [.text(SnapshotMentions(event.content).rendered(profiles: snapshot.profiles))]
+            } else if event.kind != 6 && event.kind != 16 && (event.kind != 9735 || requests[event.id] != nil) {
                 blocks[event.id] = SnapshotBlock.build(event, body: requests[event.id]?.content ?? event.content,
                                                        profiles: snapshot.profiles)
             }
@@ -100,12 +106,12 @@ struct SnapshotDocument {
         zapRequests = requests
         self.amounts = amounts
         self.blocks = blocks
-        let excluded = Set((snapshot.interactions + snapshot.embedded).filter {
+        let excluded = Set((interactions + snapshot.embedded).filter {
             moderation.blocked.contains($0.pubkey) ||
             moderation.blocked.contains(requests[$0.id]?.pubkey ?? "") ||
             !notMutedWords(in: requests[$0.id]?.content ?? $0.content, mutedWords: moderation.mutedWords)
         }.map(\.id))
-        let candidates = snapshot.interactions.filter { !excluded.contains($0.id) }
+        let candidates = interactions.filter { !excluded.contains($0.id) }
         let allReplies = candidates.filter { PostSnapshot.section($0, root: snapshot.root) == .replies }
         let visible = moderation.trustedReplies(allReplies, root: snapshot.root.pubkey)
         let more = allReplies.filter { !visible.contains($0.id) }
@@ -229,6 +235,7 @@ struct SnapshotReply: Identifiable {
 }
 
 struct SnapshotReader: View {
+    @AppStorage("activeAccountPublicKey") private var account = ""
     let record: SnapshotRecord
     @Environment(\.theme) private var theme
     @State private var showMore = false
@@ -276,17 +283,20 @@ struct SnapshotReader: View {
                 }
             }
         }
-        .task {
-            guard document == nil else { return }
+        .task(id: account) {
+            document = nil
+            errorText = nil
             do {
                 let snapshot = try await SnapshotFiles.shared.load(record)
                 let folder = await SnapshotFiles.shared.mediaFolder(record)
                 let nested = SettingsStore.shared.nestedRepliesEnabled
                 let moderation = SnapshotModeration.current()
-                document = await Task.detached {
-                    SnapshotDocument(snapshot: snapshot, folder: folder, nested: nested, moderation: moderation)
+                let privateReplies = try await SnapshotFiles.shared.privateReplies(record, account: account)
+                let loaded = await Task.detached {
+                    SnapshotDocument(snapshot: snapshot, folder: folder, nested: nested, moderation: moderation, privateReplies: privateReplies)
                 }.value
-            } catch { errorText = error.localizedDescription }
+                if !Task.isCancelled { document = loaded }
+            } catch { if !Task.isCancelled { errorText = error.localizedDescription } }
         }
     }
 
@@ -384,6 +394,10 @@ private struct SnapshotDetails: View {
             Section {
                 Text("Saved \(record.date.formatted())")
                 Text(record.mode.label)
+                if snapshot.root.isRestricted { Label("Restricted post · Local only", systemImage: "lock") }
+                if !document.privateIDs.isEmpty {
+                    Text("Private replies are only visible to this account and are excluded from ZIPs.")
+                }
                 if record.imported {
                     Text("Imported archive. Media and completeness are supplied by the archive creator.")
                         .font(.footnote).foregroundColor(.secondary)
@@ -527,7 +541,8 @@ private struct SnapshotRow: View {
         VStack(alignment: .leading) {
             PostHeaderView(pubkey: pubkey, name: anonymous ? String(localized: "Anonymous or unknown") : document.name(pubkey),
                            via: event.tagValues("client").first, createdAt: Date(timeIntervalSince1970: Double(event.createdAt)),
-                           displayUserAgentEnabled: SettingsStore.shared.displayUserAgentEnabled, singleLine: !detail, isDetail: detail)
+                           displayUserAgentEnabled: SettingsStore.shared.displayUserAgentEnabled, singleLine: !detail,
+                           restricted: event.isRestricted, isPrivate: document.privateIDs.contains(event.id), isDetail: detail)
         }
         .environment(\.nxViewingContext, [.preview])
     }

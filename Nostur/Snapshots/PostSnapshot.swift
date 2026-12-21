@@ -122,8 +122,8 @@ struct PostSnapshot: Codable, Sendable {
         }
     }
 
-    static func related(_ event: SnapshotEvent, to ids: Set<String>) -> Bool {
-        guard interactionKinds.contains(event.kind), !event.isRestricted else { return false }
+    static func related(_ event: SnapshotEvent, to ids: Set<String>, allowRestricted: Bool = false) -> Bool {
+        guard interactionKinds.contains(event.kind), allowRestricted || !event.isRestricted else { return false }
         if event.kind == 7 || event.kind == 9735 || event.kind == 6 || event.kind == 16 {
             return [event.tagValues("e").last, event.tagValues("a").last].compactMap { $0 }.contains(where: ids.contains)
         }
@@ -131,8 +131,8 @@ struct PostSnapshot: Codable, Sendable {
             || !event.quotedIDs.isDisjoint(with: ids)
     }
 
-    static func isAllowed(_ event: SnapshotEvent) -> Bool {
-        guard !event.isRestricted, !(event.kind == 7 && !event.isHistoryEvent), event.kind == 0 || interactionKinds.contains(event.kind),
+    static func isAllowed(_ event: SnapshotEvent, allowRestricted: Bool = false) -> Bool {
+        guard allowRestricted || !event.isRestricted, !(event.kind == 7 && !event.isHistoryEvent), event.kind == 0 || interactionKinds.contains(event.kind),
               event.createdAt >= 0, event.createdAt < 253402300800,
               SnapshotEvent.isHex(event.id, length: 64), SnapshotEvent.isHex(event.pubkey, length: 64),
               SnapshotEvent.isHex(event.sig, length: 128), event.tags.count <= 512,

@@ -2,6 +2,12 @@ import Foundation
 import ZIPFoundation
 import CryptoKit
 
+// Local-only. Never add this to the portable PostSnapshot manifest.
+struct SnapshotPrivateReplies: Codable, Sendable {
+    let account: String
+    let replies: [SnapshotEvent]
+}
+
 struct SnapshotRecord: Identifiable, Codable, Sendable {
     let id: UUID
     let rootID: String
@@ -12,6 +18,7 @@ struct SnapshotRecord: Identifiable, Codable, Sendable {
     let missing: Int
     let imported: Bool
     var author: Author? = nil
+    var restricted: Bool? = nil
 
     struct Author: Codable, Sendable {
         let pubkey: String
@@ -37,11 +44,12 @@ struct SnapshotAuthorGroup: Identifiable, Sendable {
 }
 
 enum SnapshotError: LocalizedError {
-    case invalid, missingPost, tooLarge
+    case invalid, missingPost, tooLarge, localOnly
     var errorDescription: String? {
         switch self {
+        case .localOnly: return String(localized: "Restricted posts can only be saved locally.")
         case .invalid: return String(localized: "This ZIP is damaged or isn't a supported Nostur snapshot.")
-        case .missingPost: return String(localized: "Couldn't find a signed public copy of this post. Check your relay connections and try again.")
+        case .missingPost: return String(localized: "Couldn't find a signed copy of this post. Check your relay connections and try again.")
         case .tooLarge: return String(localized: "This snapshot exceeds the archive size limit.")
         }
     }
@@ -160,18 +168,18 @@ actor SnapshotFiles {
         try fm.removeItem(at: old)
     }
 
-    func save(_ snapshot: PostSnapshot, folder: URL, imported: Bool = false) throws -> SnapshotRecord {
+    func save(_ snapshot: PostSnapshot, folder: URL, imported: Bool = false, privateReplies: SnapshotPrivateReplies? = nil) throws -> SnapshotRecord {
         let record = SnapshotRecord(id: UUID(), rootID: snapshot.root.id, date: snapshot.date,
                                     mode: snapshot.mode, title: String(snapshot.root.preview.prefix(120)),
                                     count: snapshot.interactions.count,
                                     missing: snapshot.missing.count + snapshot.warnings.count, imported: imported)
-        let saved = try publish(snapshot, record: record, source: folder, migrating: false)
+        let saved = try publish(snapshot, record: record, source: folder, migrating: false, privateReplies: privateReplies)
         try? fm.removeItem(at: folder)
         return saved
     }
 
     @discardableResult
-    private func publish(_ snapshot: PostSnapshot, record: SnapshotRecord, source: URL, migrating: Bool) throws -> SnapshotRecord {
+    private func publish(_ snapshot: PostSnapshot, record: SnapshotRecord, source: URL, migrating: Bool, privateReplies: SnapshotPrivateReplies? = nil) throws -> SnapshotRecord {
         guard SnapshotEvent.isHex(record.rootID, length: 64), snapshot.root.id == record.rootID else { throw SnapshotError.invalid }
         let pending = try stage()
         defer { try? fm.removeItem(at: pending) }
@@ -220,6 +228,16 @@ actor SnapshotFiles {
             try data.write(to: pending.appendingPathComponent(Self.manifest))
             var record = record
             record.author = .init(saved)
+            record.restricted = saved.root.isRestricted
+            if let privateReplies {
+                guard !record.imported, record.mode == .interactions,
+                      SnapshotEvent.isHex(privateReplies.account, length: 64) else { throw SnapshotError.invalid }
+                var url = pending.appendingPathComponent("private-\(privateReplies.account).json")
+                try JSONEncoder().encode(privateReplies).write(to: url, options: [.atomic, .completeFileProtection])
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try url.setResourceValues(values)
+            }
             try JSONEncoder().encode(record).write(to: pending.appendingPathComponent("record.json"))
             try Task.checkCancellation()
             try fm.moveItem(at: pending, to: destination)
@@ -250,6 +268,14 @@ actor SnapshotFiles {
 
     func load(_ record: SnapshotRecord) throws -> PostSnapshot {
         try readManifest(record, in: location(record))
+    }
+
+    func privateReplies(_ record: SnapshotRecord, account: String) throws -> [SnapshotEvent] {
+        guard !record.imported, record.mode == .interactions, SnapshotEvent.isHex(account, length: 64) else { return [] }
+        let url = directory(record).appendingPathComponent("private-\(account).json")
+        guard fm.fileExists(atPath: url.path) else { return [] }
+        let saved = try JSONDecoder().decode(SnapshotPrivateReplies.self, from: Data(contentsOf: url))
+        return saved.account == account ? saved.replies : []
     }
 
     // Manifests are the source of truth, including versions with a damaged
@@ -295,6 +321,8 @@ actor SnapshotFiles {
         let folder = location(record)
         let media = mediaFolder(record)
         let snapshot = try load(record)
+        guard !snapshot.root.isRestricted else { throw SnapshotError.localOnly }
+        // Only the portable manifest and referenced media. Never zip the version directory.
         let destination = fm.temporaryDirectory.appendingPathComponent("Nostur-\(record.rootID.prefix(12))-\(UUID().uuidString).zip")
         do {
             let archive = try Archive(url: destination, accessMode: .create)

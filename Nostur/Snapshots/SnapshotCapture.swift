@@ -25,9 +25,10 @@ actor SnapshotCapture {
         self.status = status
     }
 
-    private func accept(_ event: SnapshotEvent) -> Bool {
+    private func accept(_ event: SnapshotEvent, allowRestricted: Bool = false) -> Bool {
+        guard allowRestricted || !event.isRestricted else { return false }
         if let prior = verified[event.id] { return prior == event }
-        guard PostSnapshot.isAllowed(event), let data = try? JSONEncoder().encode(event) else { return false }
+        guard PostSnapshot.isAllowed(event, allowRestricted: allowRestricted), let data = try? JSONEncoder().encode(event) else { return false }
         guard data.count <= remainingBytes else { limited = true; return false }
         remainingBytes -= data.count
         verified[event.id] = event
@@ -75,6 +76,45 @@ actor SnapshotCapture {
         }
         if rows.count == PostSnapshot.maxEvents { limited = true }
         return rows.map(YearReviewLocalSeed.restoreReceipt)
+    }
+
+    // Never pass decrypted content through relay, profile, preview or media discovery.
+    private func localPrivateReplies(_ seed: PostSnapshot, account: String) async throws -> SnapshotPrivateReplies? {
+        guard SnapshotEvent.isHex(account, length: 64) else { return nil }
+        let context = provider.newTaskContext()
+        let root = seed.root.id
+        let replies = try await context.perform {
+            var parents = Set(seed.interactions.filter { PostSnapshot.section($0, root: seed.root) == .replies }.map(\.id))
+            parents.insert(root)
+            var found = [SnapshotEvent]()
+            var bytes = 4 * 1024 * 1024
+            for _ in 0..<4 {
+                try Task.checkCancellation()
+                let request = Event.fetchRequest()
+                request.predicate = NSPredicate(format: "kind IN {1, 1111, 1244} AND otherId != nil AND (sig == nil OR sig == '') AND deletedById == nil AND replyToId IN %@", Array(parents))
+                request.fetchLimit = 500
+                request.sortDescriptors = [NSSortDescriptor(key: "created_at", ascending: true)]
+                var next = Set<String>()
+                for row in try context.fetch(request) {
+                    let recipients = row.tags().map(\.tag).filter { $0.first == "p" }
+                    guard recipients.count == 1, let recipient = recipients.first?.dropFirst().first,
+                          recipient == account || row.pubkey == account,
+                          SnapshotEvent.isHex(recipient, length: 64), SnapshotEvent.isHex(row.pubkey, length: 64),
+                          SnapshotEvent.isHex(row.id, length: 64), !(row.otherId ?? "").isEmpty,
+                          let parent = row.replyToId, let text = row.content,
+                          text.utf8.count <= min(bytes, 256000), next.insert(row.id).inserted else { continue }
+                    bytes -= text.utf8.count
+                    found.append(SnapshotEvent(id: row.id, pubkey: row.pubkey, createdAt: row.created_at,
+                                               kind: Int(row.kind), tags: [["e", parent, "", "reply"]], content: text, sig: ""))
+                    if found.count == 500 { return found }
+                }
+                if next.isEmpty { break }
+                parents = next
+            }
+            return found
+        }
+        if replies.count == 500 { limited = true }
+        return replies.isEmpty ? nil : SnapshotPrivateReplies(account: account, replies: replies)
     }
 
     private func remote(_ query: Query) async throws -> [SnapshotEvent] {
@@ -157,7 +197,10 @@ actor SnapshotCapture {
         func add(_ events: [SnapshotEvent]) {
             for event in events where event.id != root.id && found[event.id] == nil {
                 guard found.count < PostSnapshot.maxEvents else { limited = true; break }
-                if PostSnapshot.related(event, to: targets), accept(event) { found[event.id] = event }
+                if PostSnapshot.related(event, to: targets, allowRestricted: root.isRestricted),
+                   accept(event, allowRestricted: root.isRestricted) {
+                    found[event.id] = event
+                }
             }
         }
         add(try await local(.references("#e", Array(targets))))
@@ -213,19 +256,26 @@ actor SnapshotCapture {
         return result
     }
 
-    func run(id: String, mode: SnapshotMode, account: String) async throws -> SnapshotRecord {
+    func run(id: String, mode: SnapshotMode, account: String, includePrivateReplies: Bool = false) async throws -> SnapshotRecord {
         guard mode != .off, SnapshotEvent.isHex(id, length: 64) else { throw SnapshotError.missingPost }
         let sources = ConnectionPool.shared.connectedReadRelaysForMaintenance(limit: 8)
             .filter { !$0.excludedPubkeys.contains(account) && !DisabledRelaysStore.isDisabled($0.url) }
             .sorted { $0.url < $1.url }
-        return try await collect(id: id, mode: mode, sources: sources)
+        return try await collect(id: id, mode: mode, sources: sources,
+                                 privateAccount: includePrivateReplies ? account : nil)
     }
 
-    func collect(id: String, mode: SnapshotMode, sources: [RelayData]) async throws -> SnapshotRecord {
+    func collect(id: String, mode: SnapshotMode, sources: [RelayData], privateAccount: String? = nil) async throws -> SnapshotRecord {
         guard mode != .off else { throw SnapshotError.missingPost }
         relays = sources
-        if relays.isEmpty { warnings.insert(String(localized: "No connected read relays. Only local events were available.")) }
-        let seed = try await eventsForOpening(id: id, mode: mode)
+        let seed = try await eventsForOpening(id: id, mode: mode, allowRestrictedRoot: true)
+        if relays.isEmpty && !seed.root.isRestricted {
+            warnings.insert(String(localized: "No connected read relays. Only local events were available."))
+        }
+        var privateReplies: SnapshotPrivateReplies?
+        if mode == .interactions, let privateAccount {
+            privateReplies = try await localPrivateReplies(seed, account: privateAccount)
+        }
         let (root, replies, embedded, profiles) = (seed.root, seed.interactions, seed.embedded, seed.profiles)
         let events = [root] + embedded + replies
         // Preserve only public preview fields already loaded for these links.
@@ -256,7 +306,7 @@ actor SnapshotCapture {
             if !previews.isEmpty { snapshot.linkPreviews = previews }
             let included = Set(events.map(\.id) + profiles.values.compactMap { $0.metadata?.id })
             snapshot.deliveries = deliveries.filter { included.contains($0.eventID) }.sorted { $0.milliseconds < $1.milliseconds }
-            return try await files.save(snapshot, folder: folder)
+            return try await files.save(snapshot, folder: folder, privateReplies: privateReplies)
         } catch {
             try? FileManager.default.removeItem(at: folder)
             throw error
@@ -265,8 +315,18 @@ actor SnapshotCapture {
 
     // A fresh collector has no relay sources. The recorder reads this seed
     // before navigation and never runs snapshot media downloads or relay REQs.
-    func eventsForOpening(id: String, mode: SnapshotMode) async throws -> PostSnapshot {
-        guard let root = try await posts([id]).first else { throw SnapshotError.missingPost }
+    func eventsForOpening(id: String, mode: SnapshotMode, allowRestrictedRoot: Bool = false) async throws -> PostSnapshot {
+        let root: SnapshotEvent
+        if allowRestrictedRoot, let localRoot = try await local(.ids([id])).first {
+            guard PostSnapshot.kinds.contains(localRoot.kind), accept(localRoot, allowRestricted: true) else {
+                throw SnapshotError.missingPost
+            }
+            root = localRoot
+            if root.isRestricted { relays = [] }
+        } else {
+            guard let post = try await posts([id]).first else { throw SnapshotError.missingPost }
+            root = post
+        }
         var replies = [SnapshotEvent]()
         if mode == .interactions {
             await status(String(localized: "Collecting interactions"))
