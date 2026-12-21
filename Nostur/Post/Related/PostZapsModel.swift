@@ -8,7 +8,30 @@
 import SwiftUI
 import Combine
 
+// The detail footer needs only the sender, amount and first three messages.
+// Constructing an NRPost per receipt also builds attributed text, contacts
+// and subscriptions for the entire list on every relay update.
+struct TopZap: Identifiable, Equatable, Sendable {
+    let id: String
+    let pubkey: String
+    let sats: Double
+    let content: String?
+
+    // Called inside the receipts' managed object context, after spam filtering.
+    static func summaries(_ receipts: [Event]) -> [TopZap] {
+        receipts.filter { $0.flags != "zpk_mismatch_event" && $0.fromPubkey != nil }
+            .sorted { $0.amount > $1.amount }
+            .enumerated().compactMap { index, receipt in
+                guard let pubkey = receipt.fromPubkey else { return nil }
+                return TopZap(id: receipt.id, pubkey: pubkey, sats: Double(receipt.amount),
+                              content: index < 3 ? receipt.zapDisplayContent : nil)
+            }
+    }
+}
+
 class PostZapsModel: ObservableObject {
+    private let summaryOnly: Bool
+    @Published private(set) var topZaps: [TopZap] = []
     @Published public var verifiedZaps: [NRPost] = []
     @Published public var unverifiedZaps: [NRPost] = []
     
@@ -24,7 +47,8 @@ class PostZapsModel: ObservableObject {
     private var allZapEvents: [Event] = []
     private var subscriptions: Set<AnyCancellable> = []
     
-    public init() {
+    public init(summaryOnly: Bool = false) {
+        self.summaryOnly = summaryOnly
         ViewUpdates.shared.relatedUpdates
             .filter { $0.type == .Zaps && $0.eventId == self.eventId }
             .debounce(for: .seconds(0.5), scheduler: RunLoop.main)
@@ -60,31 +84,37 @@ class PostZapsModel: ObservableObject {
             self.allZapEvents = ((try? bgContext.fetch(r1)) ?? [])
                 .sorted(by: { !$0.isSpam && $1.isSpam })
             
-            let zaps: [NRPost] = self.allZapEvents
-                .filter { includeSpam || !$0.isSpam }
-                .compactMap {
-                    guard $0.fromPubkey != nil else { return nil }
-                    return NRPost(event: $0)
-                }
-                .sorted(by: { $0.sats > $1.sats })
-            
-            let foundSpam = self.allZapEvents.count > zaps.count
-            
+            let receipts = self.allZapEvents.filter { (includeSpam || !$0.isSpam) && $0.fromPubkey != nil }
+            let foundSpam = self.allZapEvents.count > receipts.count
+            let summaries = self.summaryOnly ? TopZap.summaries(receipts) : []
+            // NRPost normally prepares the sender here. Keep cache misses off
+            // the main thread when ObservedPFP mounts the whole row of pills.
+            for pubkey in Set(summaries.map(\.pubkey)) {
+                _ = NRContact.instance(of: pubkey)
+            }
+            let zaps: [NRPost] = self.summaryOnly ? [] : receipts.map { NRPost(event: $0) }
+                .sorted { $0.sats > $1.sats }
             let verifiedZaps = zaps.filter { $0.verified }
             let unverifiedZaps = zaps.filter { !$0.verified }
-            
+
             let mostRecentZapCreatedAt = self.mostRecentZapCreatedAt
             
             DispatchQueue.main.async {
-                self.verifiedZaps = verifiedZaps
-                self.unverifiedZaps = unverifiedZaps
-                self.foundSpam = foundSpam
+                if self.summaryOnly {
+                    if self.topZaps != summaries { self.topZaps = summaries }
+                } else {
+                    self.verifiedZaps = verifiedZaps
+                    self.unverifiedZaps = unverifiedZaps
+                    self.foundSpam = foundSpam
+                }
                 if let completion {
                     completion(mostRecentZapCreatedAt)
                 }
             }
             
-            self.fixTally()
+            // Use this fetch, not the previous array still awaiting publication on main.
+            let amounts = self.summaryOnly ? summaries.map(\.sats) : verifiedZaps.map(\.sats)
+            self.fixTally(amounts: amounts)
         }
     }
     
@@ -116,20 +146,16 @@ class PostZapsModel: ObservableObject {
         }
     }
     
-    private func fixTally() {
+    private func fixTally(amounts: [Double]) {
         guard let eventId else { return }
-        // Fix zaps afterwards??
-        // (0, 0) = (tally, count)
-        let tally = verifiedZaps
-            .reduce((0, 0)) { partialResult, nrPost in
-                return (partialResult.0 + Int64(nrPost.sats), partialResult.1 + Int64(1))
-        }
-        
+        let count = Int64(amounts.count)
+        let tally = amounts.reduce(Int64(0)) { $0 + Int64($1) }
+
         if let event = Event.fetchEvent(id: eventId, context: bg()) {
-            if event.zapsCount != tally.1 {
-                event.zapsCount = tally.1
-                event.zapTally = tally.0
-                ViewUpdates.shared.eventStatChanged.send(EventStatChange(id: event.id, zaps: tally.1, zapTally: tally.0))
+            if event.zapsCount != count {
+                event.zapsCount = count
+                event.zapTally = tally
+                ViewUpdates.shared.eventStatChanged.send(EventStatChange(id: event.id, zaps: count, zapTally: tally))
             }
         }
             

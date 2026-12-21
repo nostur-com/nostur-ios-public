@@ -12,7 +12,7 @@ struct TopZaps: View {
     @Environment(\.theme) private var theme
     public let id: String
     
-    @StateObject private var model = PostZapsModel()
+    @StateObject private var model = PostZapsModel(summaryOnly: true)
     @StateObject private var reverifier = ZapperPubkeyVerifier()
     @State private var backlog = Backlog(backlogDebugName: "TopZaps")
     
@@ -20,18 +20,27 @@ struct TopZaps: View {
     @Namespace private var animation
     @State private var animateUpdate = UUID()
     
+    // The clipped flow can show at most three rows (20 pt avatar, 8 pt
+    // gap). Each pill needs at least 30 pt before the amount text. Keep
+    // a conservative upper bound so larger fonts and messages still wrap
+    // naturally. The full list and totals always use all eligible receipts.
+    static func pillLimit(width: CGFloat) -> Int {
+        guard width.isFinite, width > 0 else { return 0 }
+        return 3 * max(1, Int(ceil((width + 8) / 38)))
+    }
+
     var body: some View {
-        Flow(.vertical, alignment: .topLeading) {
+        Flow(.vertical, alignment: .topLeading, spacing: 8) {
             if let actualSize {
-                ForEach(model.verifiedZaps.indices, id: \.self) { index in
+                ForEach(model.topZaps.indices.prefix(Self.pillLimit(width: actualSize.width)), id: \.self) { index in
                     ZapPill(
-                        nrPost: model.verifiedZaps[index],
+                        zap: model.topZaps[index],
                         index: index,
                         availableWidth: actualSize.width
                     )
-                    .id(model.verifiedZaps[index].id)
+                    .id(model.topZaps[index].id)
                     .matchedGeometryEffect(
-                        id: model.verifiedZaps[index].id,
+                        id: model.topZaps[index].id,
                         in: animation
                     )
                 }
@@ -42,7 +51,7 @@ struct TopZaps: View {
         .clipped()
         .drawingGroup()
         .readSize { size in
-            guard actualSize == nil else { return }
+            guard size.width > 0, actualSize?.width != size.width else { return }
             actualSize = size
         }
         .nosturNavBgCompat(theme: theme)
@@ -107,17 +116,17 @@ struct TopZaps: View {
 
 struct ZapPill: View {
     @Environment(\.theme) private var theme
-    public var nrPost: NRPost
+    let zap: TopZap
     public var index: Int
     public var availableWidth: CGFloat
     
     var body: some View {
         HStack(spacing: 5) {
-            ObservedPFP(pubkey: nrPost.fromPubkey!, size: 20.0, forceFlat: false)
-            Text(nrPost.sats, format: .number.notation((.compactName)))
+            ObservedPFP(pubkey: zap.pubkey, size: 20.0, forceFlat: false)
+            Text(zap.sats, format: .number.notation((.compactName)))
                 .foregroundColor(theme.accent)
                 .padding(.trailing, 5)
-            if index < 3, let content = nrPost.content {
+            if let content = zap.content {
                 Text(content)
                     .padding(.trailing, 5)
                     .lineLimit(1)
