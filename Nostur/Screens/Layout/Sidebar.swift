@@ -44,16 +44,30 @@ struct SideBar: View {
     
     @State private var showSnapshots = false
     @State private var accountsSheetIsShown = false
-    @State private var logoutAccount: CloudAccount? = nil
-    @State private var showAnySigner = false
-    @State private var npub = ""
     @State private var showProfileShare = false
     @ObservedObject private var browserSession = NostrBrowserSession.shared
     @ObservedObject private var yearReviewEarlyAccess = SidebarEarlyAccess.yearReview
     
     static let ICON_WIDTH = 30.0
     static let MENU_TEXT_WIDTH = NOSTUR_SIDEBAR_WIDTH - 70.0
-    static let BUTTON_VPADDING = 8.0
+
+    private func open(_ path: ViewPath) {
+        if selectedTab() != "Main" { setSelectedTab("Main") }
+        navigateToOnMain(path)
+        showSidebar = false
+    }
+
+    private func menuButton(_ title: Text, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label {
+                title
+            } icon: {
+                Image(systemName: icon).frame(width: Self.ICON_WIDTH)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+    }
     
     private var account: CloudAccount {
         loggedInAccount.account
@@ -127,55 +141,62 @@ struct SideBar: View {
                         NWCWalletBalance()
                     }
                     .padding(.bottom, 10)
-                     
-                    Button {
-                        if IS_IPAD && !IS_DESKTOP_COLUMNS() {
-                            showSidebar = false
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                                navigateTo(ContactPath(key: account.publicKey), context: "Default")
+
+                    if #available(iOS 26.0, *), !IS_CATALYST {
+                        Button { open(.DMs) } label: {
+                            Label {
+                                Text("Messages")
+                            } icon: {
+                                Image(systemName: "envelope")
+                                    .frame(width: Self.ICON_WIDTH)
+                                    .overlay(alignment: .topTrailing) {
+                                        UnreadCountBadge(count: dm.unread + dm.unreadNewRequestsCount)
+                                            .offset(x: 10, y: -6)
+                                    }
                             }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        else {
-                            if selectedTab() != "Main" {
-                                setSelectedTab("Main")
-                            }
-                            navigateTo(ContactPath(key: account.publicKey), context: "Default")
-                            showSidebar = false
-                        }
-                    } label: {
-                        Label(
-                            title: { 
-                                Text("Profile", comment: "Side bar navigation button")
-                                    .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                            },
-                            icon: { Image(systemName: "person")
-                                .frame(width: Self.ICON_WIDTH) }
-                        )
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
                     }
-                    Button {
+                    menuButton(Text("Lists & Feeds"), icon: "list.bullet.rectangle") { open(.Lists) }
+                    if settings.nwcReady {
+                        menuButton(Text("Wallet"), icon: "bitcoinsign.circle") { open(.Wallet) }
+                    }
+
+                    Divider().padding(.vertical, 6)
+
+                    menuButton(Text("Web apps"), icon: "globe") {
                         showSidebar = false
                         browserSession.present()
-                    } label: {
-                        Label {
-                            Text("Web apps")
-                                .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                        } icon: {
-                            Image(systemName: "globe").frame(width: Self.ICON_WIDTH)
-                        }
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
                     }
-                    Button { showSnapshots = true } label: {
-                        Label {
-                            Text("Snapshots").frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                        } icon: {
-                            Image(systemName: "archivebox").frame(width: Self.ICON_WIDTH)
+                    menuButton(Text("Snapshots"), icon: "archivebox") { showSnapshots = true }
+                    if !account.isNC {
+                        Button { open(.Badges) } label: {
+                            Label {
+                                Text("Badges")
+                            } icon: {
+                                BadgeUnreadReader(pubkey: account.publicKey) { unread, _ in
+                                    Group {
+                                        if #available(iOS 16, *) {
+                                            Image(systemName: "medal")
+                                        } else {
+                                            Image(systemName: "rosette")
+                                        }
+                                    }
+                                    .frame(width: Self.ICON_WIDTH)
+                                    .overlay(alignment: .topTrailing) {
+                                        UnreadCountBadge(count: unread, background: theme.badge)
+                                            .offset(x: 10, y: -6)
+                                    }
+                                }
+                                .id(account.publicKey)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
                     }
+                    menuButton(Text("Block list"), icon: "person.badge.minus") { open(.Blocklist) }
+
                     if #available(iOS 16.0, *), yearReviewEarlyAccess.isUnlocked || YearReviewFeature.isEnabled {
                         Button {
                             if selectedTab() != "Main" { setSelectedTab("Main") }
@@ -184,228 +205,30 @@ struct SideBar: View {
                         } label: {
                             YearReviewSidebarLabel(owner: account.publicKey, isSidebarVisible: showSidebar)
                                 .id(account.publicKey)
-                                .padding(.vertical, Self.BUTTON_VPADDING)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                .background(theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
                                 .contentShape(Rectangle())
                         }
-                    }
-                    Button {
-                        if selectedTab() != "Main" {
-                            setSelectedTab("Main")
-                        }
-                        navigateToOnMain(ViewPath.Lists)
-                        showSidebar = false
-                    } label: {
-                        Label(
-                            title: { 
-                                Text("Lists & Feeds", comment: "Side bar navigation button")
-                                    .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                            },
-                            icon: { Image(systemName: "list.bullet.rectangle")
-                                .frame(width: Self.ICON_WIDTH) }
-                        )
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
-                    }
-                    Button {
-                        setSelectedTab("Bookmarks")
-                        showSidebar = false
-                    } label: {
-                        Label(
-                            title: {
-                                Text("Bookmarks", comment: "Side bar navigation button")
-                                    .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                            },
-                            icon: { Image(systemName: "bookmark")
-                                .frame(width: Self.ICON_WIDTH) }
-                        )
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
-                    }
-                    
-                    // Only on iPhone/iPad 26.0, never on macOS
-                    // (macOS 26 has own custom tabbar with DM button still)
-                    // (pre-26.0 has old tabbar with DM button still)
-                    if #available(iOS 26.0, *), !IS_CATALYST {
-                        Button {
-                            if selectedTab() != "Main" {
-                                setSelectedTab("Main")
-                            }
-                            navigateToOnMain(ViewPath.DMs)
-                            showSidebar = false
-                        } label: {
-                            Label(
-                                title: {
-                                    Text("Messages", comment: "Side bar navigation button")
-                                        .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                                },
-                                icon: {
-                                    Image(systemName: "envelope")
-                                        .frame(width: Self.ICON_WIDTH)
-                                        .overlay(alignment: .topTrailing) {
-                                            UnreadCountBadge(count: dm.unread + dm.unreadNewRequestsCount)
-                                                .offset(x: 10, y: -6)
-                                        }
-                                    
-                                }
-                            )
-                            .padding(.vertical, Self.BUTTON_VPADDING)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                    
-                    if !account.isNC {
-                        Button {
-                            if selectedTab() != "Main" {
-                                setSelectedTab("Main")
-                            }
-                            navigateToOnMain(ViewPath.Badges)
-                            showSidebar = false
-                        } label: {
-                            Label(
-                                title: {
-                                    Text("Badges", comment: "Side bar navigation button")
-                                        .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                                },
-                                icon: {
-                                    BadgeUnreadReader(pubkey: account.publicKey) { unread, _ in
-                                        Group {
-                                            if #available(iOS 16, *) {
-                                                Image(systemName: "medal")
-                                            }
-                                            else {
-                                                Image(systemName: "rosette")
-                                            }
-                                        }
-                                        .frame(width: Self.ICON_WIDTH)
-                                        .overlay(alignment: .topTrailing) {
-                                            UnreadCountBadge(count: unread, background: theme.badge)
-                                                .offset(x: 10, y: -6)
-                                        }
-                                    }
-                                    .id(account.publicKey)
-                                }
-                            )
-                            .padding(.vertical, Self.BUTTON_VPADDING)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                    if settings.nwcReady {
-                        Button {
-                            if selectedTab() != "Main" { setSelectedTab("Main") }
-                            navigateToOnMain(ViewPath.Wallet)
-                            showSidebar = false
-                        } label: {
-                            Label {
-                                Text("Wallet").frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                            } icon: {
-                                Image(systemName: "bitcoinsign.circle").frame(width: Self.ICON_WIDTH)
-                            }
-                            .padding(.vertical, Self.BUTTON_VPADDING)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                    Button {
-                        if selectedTab() != "Main" {
-                            setSelectedTab("Main")
-                        }
-                        navigateToOnMain(ViewPath.Settings)
-                        showSidebar = false
-                    } label: {
-                        Label(
-                            title: {
-                                Text("Settings", comment: "Side bar navigation button")
-                                    .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                            },
-                            icon: { Image(systemName: "gearshape")
-                                .frame(width: Self.ICON_WIDTH) }
-                        )
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
-                    }
-                    Button {
-                        if selectedTab() != "Main" {
-                            setSelectedTab("Main")
-                        }
-                        navigateToOnMain(ViewPath.Blocklist)
-                        showSidebar = false
-                    } label: {
-                        Label(
-                            title: {
-                                Text("Block list", comment: "Side bar navigation button")
-                                    .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                            },
-                            icon: { Image(systemName: "person.badge.minus")
-                                .frame(width: Self.ICON_WIDTH) }
-                        )
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
-                    }
-                    if !account.isNC {
-                        Button {
-                            showAnySigner = true
-                        } label: {
-                            Label(
-                                title: {
-                                    Text("Signer", comment: "Side bar navigation button")
-                                        .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                                },
-                                icon: { Image(systemName: "signature")
-                                    .frame(width: Self.ICON_WIDTH) }
-                            )
-                            .padding(.vertical, Self.BUTTON_VPADDING)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                    Button {
-                        logoutAccount = account
-                    } label: {
-                        Label(
-                            title: {
-                                Text("Log out", comment: "Side bar navigation button")
-                                    .frame(width: Self.MENU_TEXT_WIDTH, alignment: .leading)
-                            },
-                            icon: { Image(systemName: "rectangle.portrait.and.arrow.right")
-                                .frame(width: Self.ICON_WIDTH) }
-                        )
-                        .padding(.vertical, Self.BUTTON_VPADDING)
-                        .contentShape(Rectangle())
+                        .padding(.top, 6)
                     }
                 }
                 .padding(10)
             }
             .zIndex(20)
             .padding(.top, 45)
-            Spacer()
-            VStack(alignment: .leading) {
-                Text("Nostur \(APP_VERSION) (Build: \(CI_BUILD_NUMBER))")
-                    .font(.footnote)
-#if DEBUG
-                    .foregroundColor(Color.red) // So we can quickly check if we are in debug or release build
-#endif
-                    .opacity(0.5)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-#if DEBUG
-                        FeedDebugControls.shared.isVisible.toggle()
-#else
-                        yearReviewEarlyAccess.tapVersion()
-                        SidebarEarlyAccess.hiveTalk.tapVersion()
-#endif
-                    }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Divider()
+                menuButton(Text("Settings"), icon: "gearshape") { open(.Settings) }
 #if DEBUG
                 Text("Test build \(TEST_BUILD_ID)")
                     .font(.system(.footnote, design: .monospaced).weight(.semibold))
                     .foregroundColor(.red)
-                    .opacity(0.7)
-                    .contentShape(Rectangle())
                     .onTapGesture { FeedDebugControls.shared.isVisible.toggle() }
 #endif
-                Text("[__Source code__](https://github.com/nostur-com/nostur-ios-public)")
-                    .foregroundColor(theme.accent)
-                    .font(.footnote)
-                    .padding(.bottom, 20)
             }
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.bottom, nativeNavigationEnabled ? 8 : 30)
         }
         .ignoresSafeArea(edges: (nativeNavigationEnabled || (IS_IPHONE && IS_DESKTOP_COLUMNS())) ? [] : .all)
         .sheet(isPresented: $showSnapshots) { SnapshotViewerSheet() }
@@ -425,23 +248,6 @@ struct SideBar: View {
             .nbUseNavigationStack(.never)
             .presentationBackgroundCompat(theme.listBackground)
         }
-        .sheet(isPresented: $showAnySigner) {
-            NBNavigationStack {
-                AnySigner()
-                    .environment(\.theme, theme)
-                    .environmentObject(loggedInAccount)
-            }
-            .nbUseNavigationStack(.never)
-            .presentationBackgroundCompat(theme.listBackground)
-        }
-        .sheet(item: $logoutAccount, content: { _ in
-            NBNavigationStack {
-                LogoutAccountSheet(account: $logoutAccount, showSidebar: $showSidebar)
-            }
-            .nbUseNavigationStack(.never)
-            .presentationBackgroundCompat(theme.listBackground)
-            .presentationDetents350l()
-        })
         .background(theme.listBackground)
         .compositingGroup()
 

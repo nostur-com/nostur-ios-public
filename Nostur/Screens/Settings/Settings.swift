@@ -18,6 +18,7 @@ struct Settings: View {
     @ObservedObject private var settings: SettingsStore = .shared
     
     @State var deleteAccountIsShown = false
+    @State private var showAnySigner = false
     
 
     var body: some View {
@@ -78,32 +79,53 @@ struct Settings: View {
                 settingsLabel(Text("Database & Cache"), systemImage: "cylinder.split.1x2")
             }
 
-            
-       
-            
-
-            
-            
-            
-            if account()?.privateKey != nil && !(account()?.isNC ?? false) {
-                Section(header: Text("Account", comment: "Heading for section to delete account")) {
-                    NavigationLink {
-                        PrivateKeySettings()
-                    } label: {
-                        settingsLabel(Text("Private key"), systemImage: "key.fill")
+            if !la.account.isNC {
+                Section(header: Text("Account")) {
+                    Button { showAnySigner = true } label: {
+                        settingsLabel(Text("Signer"), systemImage: "signature")
                     }
 
-                    Button(role: .destructive) {
-                        deleteAccountIsShown = true
-                    } label: {
-                        Label(String(localized:"Delete account", comment: "Button to delete account"), systemImage: "trash")
-                    }                    
+                    if la.account.privateKey != nil {
+                        NavigationLink {
+                            PrivateKeySettings()
+                        } label: {
+                            settingsLabel(Text("Private key"), systemImage: "key.fill")
+                        }
+
+                        Button(role: .destructive) {
+                            deleteAccountIsShown = true
+                        } label: {
+                            Label(String(localized:"Delete account", comment: "Button to delete account"), systemImage: "trash")
+                        }
+                    }
                 }
                 .listRowBackground(theme.background)
+            }
+
+            Section(header: Text("About")) {
+                Text("Nostur \(APP_VERSION) (Build: \(CI_BUILD_NUMBER))")
+                    .onTapGesture {
+#if DEBUG
+                        FeedDebugControls.shared.isVisible.toggle()
+#else
+                        SidebarEarlyAccess.yearReview.tapVersion()
+                        SidebarEarlyAccess.hiveTalk.tapVersion()
+#endif
+                    }
+                Text("[__Source code__](https://github.com/nostur-com/nostur-ios-public)")
             }
         }
         .nosturNavBgCompat(theme: theme)
         .navigationTitle("Settings")
+        .sheet(isPresented: $showAnySigner) {
+            NBNavigationStack {
+                AnySigner()
+                    .environment(\.theme, theme)
+                    .environmentObject(la)
+            }
+            .nbUseNavigationStack(.never)
+            .presentationBackgroundCompat(theme.listBackground)
+        }
         .sheet(isPresented: $deleteAccountIsShown) {
             NRNavigationStack {
                 DeleteAccountSheet()

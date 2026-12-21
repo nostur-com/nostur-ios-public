@@ -64,6 +64,13 @@ struct AccountsSheet: View {
                     onDismiss?()
                 })
             } label: { Text("Add existing account", comment:"Button to add an existing account") }
+            if let active = accounts.first(where: { !$0.isDeleted && $0.publicKey == AccountsState.shared.activeAccountPublicKey }) {
+                Button(role: .destructive) {
+                    logoutAccount = active
+                } label: {
+                    Label("Log out", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
             Spacer()
         }
         .padding(20)
