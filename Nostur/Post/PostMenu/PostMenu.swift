@@ -43,7 +43,7 @@ struct PostMenu: View {
     }
     
     var body: some View {
-        NXForm {
+        NXForm(compact: IS_CATALYST) {
             
             if canDelete && self.isFullAccount {
                 Section {

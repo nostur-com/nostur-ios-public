@@ -12,10 +12,12 @@ struct NXForm<Content: View>: View {
     @Environment(\.theme) private var theme
     private var content: Content
     private var plain: Bool
+    private let compact: Bool
     
-    init(plain: Bool = false, @ViewBuilder content: () -> Content) {
+    init(plain: Bool = false, compact: Bool = false, @ViewBuilder content: () -> Content) {
         self.content = content()
         self.plain = plain
+        self.compact = compact
     }
     
     var body: some View {
@@ -36,7 +38,9 @@ struct NXForm<Content: View>: View {
             .listRowBackground(theme.background)
             
             .modifier {
-                if #available(iOS 26.0, *), IS_CATALYST {
+                if compact {
+                    $0.listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 12))
+                } else if #available(iOS 26.0, *), IS_CATALYST {
                     $0.listRowBackground(theme.background)
                       .listRowInsets(.init(top: 10, leading: 20, bottom: 8, trailing: 10))
                 }
@@ -45,10 +49,15 @@ struct NXForm<Content: View>: View {
                 }
             }
         }
+        .transformEnvironment(\.defaultMinListRowHeight) { height in
+            if compact { height = 32 }
+        }
         .scrollContentBackgroundHidden()
         .background(theme.listBackground)
         .modifier {
-            if #available(iOS 26.0, *), IS_CATALYST {
+            if #available(iOS 17.0, *), compact {
+                $0.listSectionSpacing(.compact)
+            } else if #available(iOS 26.0, *), IS_CATALYST {
                 $0.listSectionSpacing(.compact)
             }
             else {
