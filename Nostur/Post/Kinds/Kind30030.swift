@@ -94,6 +94,7 @@ struct Kind30030: View {
             fullWidth: fullWidth,
             forceAutoload: forceAutoload,
             isItem: true,
+            showsFooterForItem: true,
             nxViewingContext: nxViewingContext,
             containerID: containerID,
             theme: theme,
