@@ -5256,6 +5256,7 @@
       }
     },
     "1 year ago today" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6047,6 +6048,28 @@
         }
       }
     },
+    "About" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acerca de"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentang"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over"
+          }
+        }
+      }
+    },
     "About %@ sec per post · %lld bits" : {
       "localizations" : {
         "en" : {
@@ -6150,6 +6173,9 @@
           }
         }
       }
+    },
+    "About For You" : {
+
     },
     "About history" : {
       "localizations" : {
@@ -11072,7 +11098,7 @@
       }
     },
     "Bookmarks" : {
-      "comment" : "Feed title\nNavigation title for Bookmarks screen\nSide bar navigation button\nTab to switch to bookmarks",
+      "comment" : "Feed title\nNavigation title for Bookmarks screen\nTab to switch to bookmarks",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -15861,6 +15887,9 @@
         }
       }
     },
+    "Copy event ID" : {
+
+    },
     "Copy image URL" : {
       "localizations" : {
         "es" : {
@@ -15882,6 +15911,9 @@
           }
         }
       }
+    },
+    "Copy link" : {
+
     },
     "Copy Link" : {
       "localizations" : {
@@ -16770,7 +16802,7 @@
         }
       }
     },
-    "Couldn't find a signed public copy of this post. Check your relay connections and try again." : {
+    "Couldn't find a signed copy of this post. Check your relay connections and try again." : {
 
     },
     "Couldn’t get a payment request from this address." : {
@@ -23490,6 +23522,7 @@
       }
     },
     "For You ranks posts by how many people you follow reacted to or reposted them in the last %lld hours." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -23510,6 +23543,9 @@
           }
         }
       }
+    },
+    "For You shows posts that people you follow have reacted to or reposted." : {
+
     },
     "For You time frame" : {
       "localizations" : {
@@ -25657,6 +25693,9 @@
           }
         }
       }
+    },
+    "Include private replies" : {
+
     },
     "Include relay-restricted content" : {
       "extractionState" : "stale",
@@ -28460,7 +28499,7 @@
       }
     },
     "Log out" : {
-      "comment" : "Log out button\nSide bar navigation button",
+      "comment" : "Log out button",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -29675,7 +29714,7 @@
       }
     },
     "Messages" : {
-      "comment" : "Feed title\nSide bar navigation button",
+      "comment" : "Feed title",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -36994,6 +37033,9 @@
         }
       }
     },
+    "Post options" : {
+
+    },
     "Post preview" : {
       "comment" : "Navigation title for Post Preview screen",
       "extractionState" : "stale",
@@ -38342,6 +38384,9 @@
         }
       }
     },
+    "Private replies are only visible to this account and are excluded from ZIPs." : {
+
+    },
     "Private reply required (replying to a private post)" : {
       "localizations" : {
         "es" : {
@@ -39584,6 +39629,9 @@
           }
         }
       }
+    },
+    "Quoted post" : {
+
     },
     "Quotes" : {
 
@@ -44206,6 +44254,15 @@
         }
       }
     },
+    "Restricted post · Local only" : {
+
+    },
+    "Restricted post. Saved locally from available events. ZIP export is unavailable." : {
+
+    },
+    "Restricted posts can only be saved locally." : {
+
+    },
     "Result bar" : {
       "localizations" : {
         "es" : {
@@ -45149,6 +45206,9 @@
           }
         }
       }
+    },
+    "Saved profile" : {
+
     },
     "Saved report" : {
       "extractionState" : "stale",
@@ -49057,6 +49117,9 @@
         }
       }
     },
+    "Some mentioned profiles exceeded the snapshot limit." : {
+
+    },
     "Some older posts may no longer be available." : {
       "localizations" : {
         "es" : {
@@ -52732,6 +52795,9 @@
     "This post only" : {
 
     },
+    "This profile wasn’t saved in the snapshot." : {
+
+    },
     "This relay connection is paused by your relay or VPN settings." : {
       "localizations" : {
         "es" : {
@@ -54764,6 +54830,9 @@
           }
         }
       }
+    },
+    "Unknown author" : {
+
     },
     "Unknown post type (kind: %lld)" : {
       "localizations" : {
@@ -57609,6 +57678,9 @@
           }
         }
       }
+    },
+    "With interactions, also save private reply text already on this device for this account. ZIPs never include private replies." : {
+
     },
     "With you" : {
       "comment" : "Profile menu heading for this person's interactions with the signed-in account"
