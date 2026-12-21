@@ -276,6 +276,7 @@ final class PostSnapshotTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: archive) }
         let imported = try await files.openZIP(archive)
         XCTAssertTrue(imported.imported)
+        XCTAssertEqual(imported.author?.pubkey, root.pubkey)
         let reopened = try await files.load(imported)
         XCTAssertEqual(reopened.interactions, thread.interactions)
         XCTAssertEqual(reopened.linkPreviews?[page.absoluteString], ["title": "Original title", "description": "Original description"])
@@ -391,6 +392,43 @@ final class PostSnapshotTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: path), bytes)
             try await other.delete(imported)
         }
+    }
+
+    func testLibraryGroupsVersionsByRootAuthorAndBackfillsOlderRecords() async throws {
+        let (base, files) = storage()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let author = try Keys.newKeys()
+        let first = try signed("one", keys: author)
+        let second = try signed("two", keys: author)
+        let other = try signed("another author")
+        func save(_ post: SnapshotEvent, _ time: Double, _ name: String?) async throws -> SnapshotRecord {
+            let profile = SnapshotProfile(name: name, picture: nil)
+            let snapshot = PostSnapshot(version: 1, date: Date(timeIntervalSince1970: time), mode: .post,
+                                        root: post, interactions: [], embedded: [], profiles: [post.pubkey: profile],
+                                        media: [:], missing: [], warnings: [])
+            return try await files.save(snapshot, folder: files.stage())
+        }
+        let oldest = try await save(first, 1, "Previous name")
+        let current = try await save(second, 2, "Same name")
+        _ = try await save(other, 3, "Same name")
+        let newest = try await save(first, 4, nil)
+        let folder = await files.directory(current)
+        let indexURL = folder.appendingPathComponent("record.json")
+        let manifestURL = folder.appendingPathComponent(SnapshotFiles.manifest)
+        let original = try Data(contentsOf: manifestURL)
+        var legacy = current
+        legacy.author = nil
+        try JSONEncoder().encode(legacy).write(to: indexURL)
+        let index = try await files.libraryIndex()
+        XCTAssertEqual(index.authors.map(\.id), [first.pubkey, other.pubkey])
+        XCTAssertEqual(index.authors.map(\.name), ["Same name", "Same name"])
+        XCTAssertEqual(index.authors.first?.records.map(\.id), [newest.id, current.id, oldest.id])
+        let updated = try JSONDecoder().decode(SnapshotRecord.self, from: Data(contentsOf: indexURL))
+        XCTAssertEqual(updated.author?.pubkey, first.pubkey)
+        XCTAssertEqual(try Data(contentsOf: manifestURL), original)
+        try await files.delete(newest)
+        let reordered = try await files.libraryIndex()
+        XCTAssertEqual(reordered.authors.map(\.id), [other.pubkey, first.pubkey])
     }
 
     func testLegacyMigrationKeepsIDsAndDeduplicates() async throws {

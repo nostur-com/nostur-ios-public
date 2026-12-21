@@ -11,6 +11,29 @@ struct SnapshotRecord: Identifiable, Codable, Sendable {
     let count: Int
     let missing: Int
     let imported: Bool
+    var author: Author? = nil
+
+    struct Author: Codable, Sendable {
+        let pubkey: String
+        let name: String?
+        let pictureFile: String?
+
+        init(_ snapshot: PostSnapshot) {
+            let key = snapshot.root.pubkey
+            let profile = snapshot.profiles[key]
+            let displayName = profile?.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            pubkey = key
+            name = displayName.isEmpty ? nil : String(displayName.prefix(120))
+            pictureFile = profile?.picture.flatMap { snapshot.media[$0] }
+        }
+    }
+}
+
+struct SnapshotAuthorGroup: Identifiable, Sendable {
+    let id: String
+    let name: String?
+    let picture: URL?
+    let records: [SnapshotRecord]
 }
 
 enum SnapshotError: LocalizedError {
@@ -57,9 +80,15 @@ actor SnapshotFiles {
 
     private func readRecord(_ folder: URL) throws -> SnapshotRecord {
         let data = try Data(contentsOf: folder.appendingPathComponent("record.json"))
-        let item = try JSONDecoder().decode(SnapshotRecord.self, from: data)
+        var item = try JSONDecoder().decode(SnapshotRecord.self, from: data)
         guard item.id == UUID(uuidString: folder.lastPathComponent),
               SnapshotEvent.isHex(item.rootID, length: 64) else { throw SnapshotError.invalid }
+        // Older local indexes have no author. Backfill once on the files
+        // actor without changing the saved manifest or the exported ZIP.
+        if item.author == nil, let saved = try? readManifest(item, in: folder) {
+            item.author = .init(saved)
+            try? JSONEncoder().encode(item).write(to: folder.appendingPathComponent("record.json"), options: .atomic)
+        }
         return item
     }
 
@@ -80,7 +109,34 @@ actor SnapshotFiles {
             guard let item = try? readRecord(folder), item.rootID == folder.deletingLastPathComponent().lastPathComponent else { return nil }
             return item
         }
-        return (current + legacy).sorted { $0.date > $1.date }
+        return (current + legacy).sorted {
+            $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date > $1.date
+        }
+    }
+
+    func libraryIndex() throws -> (records: [SnapshotRecord], authors: [SnapshotAuthorGroup]) {
+        let records = try records()
+        // Preserve first-seen order in the newest-first index. If a newer
+        // capture missed a profile, use an earlier saved version for the header.
+        var order = [String]()
+        var groups = [String: [SnapshotRecord]]()
+        for record in records {
+            let key = record.author?.pubkey ?? "post-" + record.rootID
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(record)
+        }
+        let authors = order.map { key -> SnapshotAuthorGroup in
+            let items = groups[key] ?? []
+            let name = items.lazy.compactMap { $0.author?.name }.first
+            var picture: URL?
+            for item in items {
+                guard let file = item.author?.pictureFile, Self.validName(file) else { continue }
+                picture = mediaFolder(item).appendingPathComponent(file)
+                break
+            }
+            return SnapshotAuthorGroup(id: key, name: name, picture: picture, records: items)
+        }
+        return (records, authors)
     }
 
     func stage() throws -> URL {
@@ -109,12 +165,13 @@ actor SnapshotFiles {
                                     mode: snapshot.mode, title: String(snapshot.root.preview.prefix(120)),
                                     count: snapshot.interactions.count,
                                     missing: snapshot.missing.count + snapshot.warnings.count, imported: imported)
-        try publish(snapshot, record: record, source: folder, migrating: false)
+        let saved = try publish(snapshot, record: record, source: folder, migrating: false)
         try? fm.removeItem(at: folder)
-        return record
+        return saved
     }
 
-    private func publish(_ snapshot: PostSnapshot, record: SnapshotRecord, source: URL, migrating: Bool) throws {
+    @discardableResult
+    private func publish(_ snapshot: PostSnapshot, record: SnapshotRecord, source: URL, migrating: Bool) throws -> SnapshotRecord {
         guard SnapshotEvent.isHex(record.rootID, length: 64), snapshot.root.id == record.rootID else { throw SnapshotError.invalid }
         let pending = try stage()
         defer { try? fm.removeItem(at: pending) }
@@ -161,9 +218,12 @@ actor SnapshotFiles {
             let data = try JSONEncoder().encode(saved)
             guard data.count <= Self.manifestLimit else { throw SnapshotError.tooLarge }
             try data.write(to: pending.appendingPathComponent(Self.manifest))
+            var record = record
+            record.author = .init(saved)
             try JSONEncoder().encode(record).write(to: pending.appendingPathComponent("record.json"))
             try Task.checkCancellation()
             try fm.moveItem(at: pending, to: destination)
+            return record
         } catch {
             releaseUnused(installed)
             throw error

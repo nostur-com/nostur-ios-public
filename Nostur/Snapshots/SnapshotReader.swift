@@ -726,7 +726,7 @@ private struct SnapshotProfileView: View {
     }
 }
 
-private struct SnapshotPicture: View {
+struct SnapshotPicture: View {
     let url: URL
     var avatar = false
     @State private var image: UIImage?

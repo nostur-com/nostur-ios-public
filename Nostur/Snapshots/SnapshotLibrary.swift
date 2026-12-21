@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 @MainActor
 final class SnapshotLibrary: ObservableObject {
     static let shared = SnapshotLibrary()
-    @Published private(set) var records = [SnapshotRecord]()
+    @Published private(set) var index: (records: [SnapshotRecord], authors: [SnapshotAuthorGroup]) = ([], [])
+    var records: [SnapshotRecord] { index.records }
     @Published private(set) var activeID: String?
     @Published private(set) var progress = ""
     @Published private(set) var pendingMode: SnapshotMode = .off
@@ -14,7 +15,7 @@ final class SnapshotLibrary: ObservableObject {
     private var capture: Task<Void, Never>?
 
     func reload() async {
-        do { records = try await SnapshotFiles.shared.records() }
+        do { index = try await SnapshotFiles.shared.libraryIndex() }
         catch { failure = error.localizedDescription }
     }
 
@@ -114,7 +115,7 @@ struct PostSnapshotSheet: View {
             if let failure = library.failure {
                 Text(failure).font(.footnote).foregroundColor(.secondary)
             }
-            SavedSnapshots(items: library.records.filter { $0.rootID == id }, forPost: true)
+            SavedSnapshots(items: library.records.filter { $0.rootID == id })
             NavigationLink { SnapshotCollection(rootDismiss: rootDismiss) } label: {
                 Label("View all snapshots", systemImage: "archivebox")
                     .foregroundColor(theme.accent)
@@ -274,7 +275,9 @@ private struct SnapshotCollection: View {
             if busy { ProgressView() }
             if library.activeID != nil { SnapshotProgress() }
             if let failure = library.failure { Text(failure).foregroundColor(.secondary) }
-            SavedSnapshots(items: library.records, forPost: false)
+            ForEach(library.index.authors) { group in
+                SavedSnapshots(items: group.records, author: group)
+            }
             if library.records.isEmpty && !busy {
                 Text("Save a snapshot from a post menu or import a ZIP archive.").foregroundColor(.secondary)
             }
@@ -308,9 +311,43 @@ private struct SnapshotCollection: View {
     }
 }
 
+private struct SnapshotAuthorHeader: View {
+    let group: SnapshotAuthorGroup
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(randomColor(seed: group.id))
+                .frame(width: 28, height: 28)
+                .overlay {
+                    if let picture = group.picture {
+                        SnapshotPicture(url: picture, avatar: true)
+                            .id(picture)
+                    }
+                }
+                .clipShape(Circle())
+                .accessibilityHidden(true)
+            if let name = group.name {
+                Text(verbatim: name)
+            } else if SnapshotEvent.isHex(group.id, length: 64) {
+                let key = npub(group.id)
+                Text(verbatim: "\(key.prefix(12))…\(key.suffix(4))")
+            } else {
+                Text("Unknown author")
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundColor(.primary)
+        .lineLimit(1)
+        .textCase(nil)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 private struct SavedSnapshots: View {
     let items: [SnapshotRecord]
-    let forPost: Bool
+    var author: SnapshotAuthorGroup? = nil
+    private var forPost: Bool { author == nil }
     @ObservedObject private var library = SnapshotLibrary.shared
     @State private var exporting: UUID?
     @Environment(\.theme) private var theme
@@ -358,7 +395,11 @@ private struct SavedSnapshots: View {
                     }
                 }
             } header: {
-                Text("Saved snapshots")
+                if let author {
+                    SnapshotAuthorHeader(group: author)
+                } else {
+                    Text("Saved snapshots")
+                }
             }
             .sheet(item: $share) { SnapshotShareView(share: $0) }
             .alert("Delete this snapshot?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
