@@ -5,3 +5,4 @@ Config.xcconfig
 .ota-builds/
 scripts/ota-config.json
 /perf-results/
+/scripts/perf/local.json

@@ -6,9 +6,72 @@ from pathlib import Path
 from unittest.mock import patch
 
 import run
+import recorder
+
+PHONE = dict(identifier="phone", modelName="iPhone", modelCode="iPhoneX", available=True)
 
 
 class RunnerTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        local = patch.object(run, "LOCAL_CONFIG", Path(folder.name) / "local.json")
+        local.start()
+        self.addCleanup(local.stop)
+
+    def test_roles_match_exact_device_and_never_fall_back(self):
+        phones = [PHONE, dict(PHONE, identifier="second")]
+        config = dict(benchmarkDevice="phone", recorderDevice="second")
+        with patch.object(run, "output", return_value=json.dumps(phones)):
+            self.assertEqual(run.select_phone("recorderDevice", config), phones[1])
+            self.assertEqual(run.select_phone("benchmarkDevice", config), PHONE)
+            with self.assertRaises(ValueError):
+                run.select_phone("benchmarkDevice", {})
+        with patch.object(run, "output", return_value=json.dumps(phones[:1])):
+            with self.assertRaises(ValueError):
+                run.select_phone("recorderDevice", config)
+            with self.assertRaises(ValueError):
+                run.select_phone("recorderDevice", dict(benchmarkDevice="phone"))
+
+    def test_auto_selection_ignores_simulator_unavailable_and_other_devices(self):
+        devices = [PHONE, dict(PHONE, simulator=True), dict(PHONE, available=False),
+                   dict(PHONE, modelCode="iPadX")]
+        with patch.object(run, "output", return_value=json.dumps(devices)):
+            self.assertEqual(run.select_phone("benchmarkDevice", run.local_config()), PHONE)
+
+    def test_config_excludes_device_identifiers_from_launch(self):
+        config = dict(benchmarkDevice="phone", recorderDevice="second", post="a" * 64,
+                      label="Example", relays=["wss://one.example", "wss://two.example"])
+        run.LOCAL_CONFIG.write_text(json.dumps(config))
+        env = json.loads(recorder.launch_environment(run.local_config()))
+        self.assertEqual(json.loads(env["NOSTUR_RECORDER_PRESET"]),
+                         dict(post=config["post"], label="Example", relays="\n".join(config["relays"])))
+        for invalid in [dict(typo="phone"), dict(relays=["http://example.org"]), dict(post=1)]:
+            run.LOCAL_CONFIG.write_text(json.dumps(invalid))
+            with self.assertRaises(ValueError):
+                run.local_config()
+
+    def test_recorder_changes_keep_same_recording_comparable_only(self):
+        old = dict(scenario="opening-example", device="phone",
+                   workload="f0ba04fa5b17e6ae3ad301aee3c2ac56b04e29ee74f0d71100ec1dd2dc6995c4")
+        new = dict(old, workload=run.workload_id("opening-example"))
+        self.assertTrue(run.comparable(new, old))
+        for change in [dict(device="other"), dict(scenario="opening-other"), dict(workload="other")]:
+            self.assertFalse(run.comparable(dict(new, **change), old))
+
+    def test_replay_pulls_from_recorder_and_runs_on_benchmark_device(self):
+        other = dict(PHONE, identifier="second")
+        run.LOCAL_CONFIG.write_text(json.dumps(dict(benchmarkDevice="phone", recorderDevice="second")))
+        fixture = (Path("digest.zip"), "a" * 64)
+        with patch.object(run, "output", return_value=json.dumps([other, PHONE])), \
+                patch.object(run, "opening_fixture", return_value=fixture) as pull, \
+                patch.object(run, "run_scenario", side_effect=InterruptedError) as execute, \
+                patch("sys.argv", ["run.py", "--no-build", "--replay-opening"]):
+            with self.assertRaises(InterruptedError):
+                run.main()
+            pull.assert_called_once_with("second", "recorder")
+            execute.assert_called_once_with(PHONE, "opening-digest", True, False, fixture)
+
     def test_opening_archive_identity_and_ordinary_snapshot_rejection(self):
         import zipfile
         with tempfile.TemporaryDirectory() as folder, patch.object(run, "RESULTS", Path(folder)):
@@ -68,7 +131,7 @@ class RunnerTests(unittest.TestCase):
             record = Path(root) / "release-build.json"
             record.write_text(json.dumps({"version": "same"}))
             with patch.object(run, "RESULTS", Path(root)), patch.object(run, "BUILD_RECORD", record), \
-                    patch.object(run, "device_id", return_value="phone"), \
+                    patch.object(run, "select_phone", return_value=PHONE), \
                     patch.object(run, "source_version", return_value="same"), \
                     patch.object(run, "build_record", return_value={"version": "same"}) as fingerprint, \
                     patch.object(run, "build_and_test", side_effect=InterruptedError) as execute, \
@@ -95,12 +158,12 @@ class RunnerTests(unittest.TestCase):
 
         for flags in ([], ["--no-build"]):
             with tempfile.TemporaryDirectory() as root, patch.object(run, "RESULTS", Path(root)), \
-                    patch.object(run, "device_id", return_value="phone"), \
+                    patch.object(run, "select_phone", return_value=PHONE), \
                     patch.object(run, "run_scenario", side_effect=measured) as execute, \
                     patch("sys.argv", ["run.py", "--suite", *flags]):
                 run.main()
                 self.assertEqual([call.args for call in execute.call_args_list],
-                                 [("phone", name, bool(flags) or i > 0, False)
+                                 [(PHONE, name, bool(flags) or i > 0, False)
                                   for i, name in enumerate(run.SCENARIOS)])
                 report = (Path(root) / "latest-suite.txt").read_text()
                 for name in run.SCENARIOS:
@@ -115,14 +178,14 @@ class RunnerTests(unittest.TestCase):
         for flags, mode in [([], "auto-quick"), (["--quick"], "auto-quick"), (["--stress"], "auto-stress"),
                             (["--gif-stress"], "gif-stress"), (["--xctest"], "quick"), (["--scenario", "quick"], "quick")]:
             with tempfile.TemporaryDirectory() as root, patch.object(run, "RESULTS", Path(root)), \
-                    patch.object(run, "device_id", return_value="phone"), \
+                    patch.object(run, "select_phone", return_value=PHONE), \
                     patch.object(run, "run_scenario") as execute, \
                     patch("sys.argv", ["run.py", "--no-build", *flags]):
                 directory = Path(root) / mode / "sample"
                 directory.mkdir(parents=True)
                 execute.return_value = (dict(run="sample", environment=dict(scenario=mode), metrics={}), None)
                 run.main()
-                execute.assert_called_once_with("phone", mode, True, False)
+                execute.assert_called_once_with(PHONE, mode, True, False)
                 self.assertIn("Elapsed (no build)", (directory / "summary.txt").read_text())
                 self.assertIn(f"{mode}/sample", (Path(root) / f"latest-{mode}.txt").read_text())
                 self.assertFalse((Path(root) / "latest-suite.txt").exists())
@@ -171,10 +234,10 @@ class RunnerTests(unittest.TestCase):
                     patch.object(run, "source_version", return_value="same"), \
                     patch.object(run, "fingerprint", return_value=record) as fingerprint, \
                     patch.object(run, "build_and_test") as build, patch.object(run, "run_autonomous") as launch:
-                run.run_scenario("phone", "auto-quick", True, False)
+                run.run_scenario(PHONE, "auto-quick", True, False)
                 fingerprint.return_value = dict(record, version="different")
                 with self.assertRaisesRegex(ValueError, "stale"):
-                    run.run_scenario("phone", "auto-quick", True, False)
+                    run.run_scenario(PHONE, "auto-quick", True, False)
                 launch.assert_called_once()
                 build.assert_not_called()
 

@@ -34,13 +34,39 @@ def output(*args):
     return subprocess.check_output(args, text=True, timeout=120, **NONINTERACTIVE).strip()
 
 
-def device_id():
+LOCAL_CONFIG = Path(__file__).with_name("local.json")
+
+
+def local_config():
+    if not LOCAL_CONFIG.exists():
+        return {}
+    config = json.loads(LOCAL_CONFIG.read_text())
+    fields = {"benchmarkDevice", "recorderDevice", "post", "label", "relays"}
+    if not isinstance(config, dict) or set(config) - fields:
+        raise ValueError("Check the fields in scripts/perf/local.json")
+    for key, value in config.items():
+        if key == "relays":
+            if not isinstance(value, list) or not 1 <= len(value) <= 8 or not all(
+                    isinstance(url, str) and url.startswith("wss://") and len(url.split()) == 1 for url in value):
+                raise ValueError("Set relays to an array of one to eight wss:// URLs.")
+        elif not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Expected a non-empty string for {key} in scripts/perf/local.json")
+    return config
+
+
+def select_phone(role, config):
     devices = json.loads(output("xcrun", "xcdevice", "list", "--timeout", "2"))
     phones = [d for d in devices if not d.get("simulator") and d.get("available")
-              and d.get("modelCode") == "iPhone14,3"]
+              and d.get("modelCode", "").startswith("iPhone")]
+    target = config.get(role)
+    if target:
+        phones = [d for d in phones if d["identifier"] == target]
+    elif config.get("benchmarkDevice") or config.get("recorderDevice"):
+        raise ValueError(f"Set {role} in scripts/perf/local.json before using this role.")
     if len(phones) != 1:
-        raise ValueError("Connect and unlock one iPhone 13 Pro Max. Check pairing and Developer Mode in Xcode.")
-    return phones[0]["identifier"]
+        raise ValueError(f"Connect and unlock the intended iPhone. Check {role} in scripts/perf/local.json "
+                         "or connect only one available iPhone without a configured ID.")
+    return phones[0]
 
 
 def source_version():
@@ -110,7 +136,7 @@ def render(report, baseline):
         if not comparable(report["environment"], baseline["environment"]):
             raise ValueError("Device, OS, Xcode or workload changed. Use --baseline to start a new series.")
         if report["environment"] != baseline["environment"]:
-            lines.append("Comparing the unchanged feed scenario across reviewed harness extensions.")
+            lines.append("Comparing the unchanged scenario across reviewed harness extensions.")
         if report["metrics"].keys() != baseline["metrics"].keys():
             raise ValueError("Metric set changed. Inspect metrics.json before updating the baseline.")
     else:
@@ -185,18 +211,24 @@ def workload_id(scenario="unread"):
 def comparable(current, reference):
     if current == reference:
         return True
-    # The opening-only route leaves the previous feed fixtures, timing and
-    # gestures unchanged. Limit the exception to this exact pair of builds.
+    # Recorder preferences and device selection do not change playback.
+    # Restrict compatibility to reviewed builds and the exact same device,
+    # OS, toolchain and scenario (including the recording's digest).
     scenario = current["scenario"]
-    if scenario in (*TESTS, *AUTO):
-        pair = ({
-            "f366b3ba649410384c236155df5cc110c1b158486c705cb0faa939b201a5d312",
-            "71191392d45af21bc763ece3b30d87c4dc621ab2aeadd67d5aeec191eb33f284",
+    if scenario in (*TESTS, *AUTO) or scenario.startswith("opening-"):
+        compatible = ({
+            "ff23ea7b92dcbf26f4154d061141e56862cc14ef1689f32291e474b6ffd5d699",
+            "46a5da7a0d7ce44a8f67b5eca99e1e515149090e295871d0eb64c887886ee11e",
         } if scenario in MIXED else {
-            "924b80cbb3b1c0a5ef52b674167350e678ae0023e95bc8fa51090d847fc892c2",
-            "83f24a38c6a7f5fdd5ca1e15f6ca11c35d8192c109ba5a336e40f7c2ca6a531d",
+            "f0ba04fa5b17e6ae3ad301aee3c2ac56b04e29ee74f0d71100ec1dd2dc6995c4",
+            "fdf6c98c2bea40a7e82de160081ab23c69deeaf4b37235bf86d025986a6bb923",
         })
-        if {current["workload"], reference["workload"]} == pair:
+        if not scenario.startswith("opening-"):
+            # Earlier feed builds before the opening-only route was added.
+            compatible.add("f366b3ba649410384c236155df5cc110c1b158486c705cb0faa939b201a5d312"
+                           if scenario in MIXED else
+                           "924b80cbb3b1c0a5ef52b674167350e678ae0023e95bc8fa51090d847fc892c2")
+        if {current["workload"], reference["workload"]} <= compatible:
             return dict(current, workload=reference["workload"]) == reference
     # Earlier reviewed harness extensions preserve only the XCTest scenarios.
     plain = {
@@ -388,17 +420,18 @@ def opening_fixture(udid, source):
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder) as temp:
         path = Path(temp).resolve() / "opening.zip"
-        if source == "device":
-            print("Reading the last saved opening from Nostur…", flush=True)
+        if source in ("device", "recorder"):
+            bundle = "nostur.com.NosturPerf" if source == "recorder" else "nostur.com.Nostur"
+            print("Reading the last saved opening…", flush=True)
             copy = subprocess.run(
                 ["xcrun", "devicectl", "--timeout", "90", "device", "copy", "from", "--device", udid,
-                 "--domain-type", "appDataContainer", "--domain-identifier", "nostur.com.Nostur",
+                 "--domain-type", "appDataContainer", "--domain-identifier", bundle,
                  "--source", "Documents/LastOpening.zip", "--destination", str(path)],
                 text=True, capture_output=True, timeout=100, **NONINTERACTIVE)
             if copy.returncode:
                 if "7005" in copy.stderr or "No such file" in copy.stderr:
-                    raise ValueError("No recording saved. In Nostur choose Record opening this post "
-                                     "from the post menu and wait for Saved recording.")
+                    raise ValueError("No recording saved. In Nostur Recorder, "
+                                     "tap Start recording and wait for Saved recording.")
                 raise ValueError("Could not copy the opening. " + copy.stderr[:300])
         else:
             shutil.copyfile(source, path)
@@ -420,7 +453,10 @@ def opening_fixture(udid, source):
                 digest.update(chunk)
         target = folder.resolve() / (digest.hexdigest() + ".zip")
         path.replace(target)
-        print(f"Recorded post {root} · saved locally at {target}", flush=True)
+        mode = manifest["opening"].get("mode", "existing")
+        if mode not in ("cold", "root", "existing"):
+            raise ValueError("Unrecognized opening mode")
+        print(f"Recorded post {root} ({mode}) · saved locally at {target}", flush=True)
         return target, root
 
 
@@ -438,7 +474,8 @@ def opening_metrics(raw):
     return {name: dict(name=name, unit=unit, median=value) for name, unit, value in values}
 
 
-def run_autonomous(udid, scenario, record, directory, replace, opening=None):
+def run_autonomous(phone, scenario, record, directory, replace, opening=None):
+    udid = phone["identifier"]
     stress = scenario in ("auto-stress", "gif-stress")
     gif_heavy = scenario == "gif-stress"
     app = Path(record["products"]) / "NosturPerf.app"
@@ -479,7 +516,7 @@ def run_autonomous(udid, scenario, record, directory, replace, opening=None):
     metrics = opening_metrics(raw) if opening else autonomous_metrics(raw, stress, gif_heavy)
     if source_version() != record["version"]:
         raise ValueError("Sources changed during measurement. Retry.")
-    environment = dict(scenario=scenario, device=udid, model="iPhone 13 Pro Max", os=raw["os"],
+    environment = dict(scenario=scenario, device=udid, model=phone["modelName"], os=raw["os"],
                        xcode=record["xcode"], workload=workload_id(scenario))
     if opening:
         details = {key: raw[key] for key in ("sources", "requests", "deliveries", "unique", "imports", "expected", "images", "media")}
@@ -491,7 +528,8 @@ def run_autonomous(udid, scenario, record, directory, replace, opening=None):
     return report, save_report(directory, report, replace)
 
 
-def run_scenario(udid, scenario, no_build, replace, opening=None):
+def run_scenario(phone, scenario, no_build, replace, opening=None):
+    udid = phone["identifier"]
     version = source_version()
     settings = ["-project", "Nostur.xcodeproj", "-scheme", "NosturPerf",
                 "-configuration", "Release", "-destination", f"platform=iOS,id={udid}",
@@ -519,7 +557,7 @@ def run_scenario(udid, scenario, no_build, replace, opening=None):
         record = build_record(version, settings)
         BUILD_RECORD.write_text(json.dumps(record, indent=2))
     if scenario in AUTO or opening:
-        return run_autonomous(udid, scenario, record, directory, replace, opening)
+        return run_autonomous(phone, scenario, record, directory, replace, opening)
     print("xcodebuild test-without-building", flush=True)
     command = ["xcodebuild", "test-without-building", *settings,
                "-parallel-testing-enabled", "NO", "-enableCodeCoverage", "NO",
@@ -602,8 +640,8 @@ def main():
     parser.add_argument("--no-build", action="store_true",
                         help="Run the last matching Release build without compiling")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--replay-opening", nargs="?", const="device", metavar="ZIP",
-                           help="Replay the phone's last recorded opening or a saved recording ZIP")
+    selection.add_argument("--replay-opening", nargs="?", const="recorder", metavar="ZIP",
+                           help="Replay the last recorder capture or a saved ZIP on the benchmark iPhone")
     selection.add_argument("--suite", action="store_true", help="Run all scenarios with one build and a short report")
     selection.add_argument("--quick", dest="scenario", action="store_const", const="auto-quick",
                            help="One measured unread jump and mixed scroll with imports (default)")
@@ -618,15 +656,19 @@ def main():
     args = parser.parse_args()
     if args.suite and args.baseline:
         parser.error("Replace references one scenario at a time with --scenario NAME --baseline.")
-    print("Looking for iPhone 13 Pro Max…", flush=True)
-    udid = device_id()
+    config = local_config()
+    phone = select_phone("benchmarkDevice", config)
+    print(f"Benchmark device: {phone['modelName']}", flush=True)
     if not args.suite:
-        opening = opening_fixture(udid, args.replay_opening) if args.replay_opening else None
+        opening = None
+        if args.replay_opening:
+            source = select_phone("recorderDevice", config) if args.replay_opening == "recorder" else phone
+            opening = opening_fixture(source["identifier"], args.replay_opening)
         if opening:
             args.scenario = "opening-" + opening[0].stem
-            report, baseline = run_scenario(udid, args.scenario, args.no_build, args.baseline, opening)
+            report, baseline = run_scenario(phone, args.scenario, args.no_build, args.baseline, opening)
         else:
-            report, baseline = run_scenario(udid, args.scenario, args.no_build, args.baseline)
+            report, baseline = run_scenario(phone, args.scenario, args.no_build, args.baseline)
         elapsed = time.monotonic() - started
         label = "no build" if args.no_build else "including build"
         timing = f"Elapsed ({label}): {elapsed:.1f}s"
@@ -648,7 +690,7 @@ def main():
             print(f"Running {scenario}…", flush=True)
             try:
                 with contextlib.redirect_stdout(log):
-                    report, baseline = run_scenario(udid, scenario, args.no_build or index > 0, False)
+                    report, baseline = run_scenario(phone, scenario, args.no_build or index > 0, False)
             except (Exception, KeyboardInterrupt) as error:
                 print(f"{scenario} incomplete: {error}", file=summary, flush=True)
                 raise

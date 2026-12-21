@@ -1,6 +1,24 @@
 # Following benchmarks
 
-From the repository root, connect one paired, unlocked iPhone 13 Pro Max with Developer Mode enabled. Use a cool phone with Low Power Mode off. Signing and package access must already work in Xcode.
+From the repository root, connect one paired, unlocked iPhone with Developer Mode enabled. Use a cool phone with Low Power Mode off. Signing and package access must already work in Xcode.
+
+## Local devices and recorder preset
+
+With no configuration, the scripts select the only available physical iPhone. They stop if the choice is ambiguous. For two phones, find their identifiers with `xcrun xcdevice list --timeout 2` and create the ignored file `scripts/perf/local.json` using the following structure.
+
+```json
+{
+  "benchmarkDevice": "<offline iPhone identifier>",
+  "recorderDevice": "<online iPhone identifier>",
+  "post": "<public post ID, note1 or nevent1>",
+  "label": "Example thread",
+  "relays": ["wss://relay.example.org"]
+}
+```
+
+Replace the placeholders before running. Omit the post, label or relays to use the standard recorder UI and relay list. If either device is pinned, each role you use needs its own explicit identifier. A missing phone never falls back to another one. One phone can serve both roles, but installing one build replaces the other since both use the same sandbox. Pull the ZIP before switching builds.
+
+The recorder script passes only the preset to the recorder app. The recorder remembers the last post and relays used to start a recording across launches. A changed preset takes effect on the next scripted launch, including `--restart`. With a configured post, **Change → Use configured post** returns to that post and its relays. Keep local settings and all files under `perf-results/` private.
 
 ## What these numbers cover
 
@@ -78,16 +96,15 @@ Run offline runner checks with `python3 -B -m unittest discover -s scripts/perf`
 
 ## Record and replay an opening
 
-1. Run `python3 -B scripts/perf/recorder.py` to install the opt-in Release build on the iPhone 13 Pro Max. It replaces the regular Nostur executable in place and keeps the existing account and data. Only this build has recorder hooks. It checks for an active session even while idle.
-2. In a list such as Bookmarks, tap **… → Record opening this post** on a public kind 1 post. The app reads available local thread data, closes the menu, starts the clock and opens the detail. Keep Nostur foregrounded there for 15 seconds, until **Saved recording** appears. A warm thread may receive few events. The recorder never clears your account or caches.
-3. Run `./scripts/perf/start.sh --replay-opening` to copy the last successful recording, build NosturPerf and replay on the same phone. The command prints the root ID and the path of a local ZIP. Confirm the ID, particularly after a failed or cancelled recording. Gigi's post starts with `4ffbe3c06798`.
-4. Repeat with `./scripts/perf/start.sh --replay-opening perf-results/openings/<digest>.zip --no-build` using the printed file name. Omitting the path reads the phone again. Omit `--no-build` after source changes. The first successful run creates a baseline per archive SHA-256. Use `--baseline` only to deliberately replace that recording's reference.
-5. Run `python3 -B scripts/perf/recorder.py --restore` to rebuild and reinstall ordinary Nostur with all recording hooks compiled out. Replaying a saved ZIP only needs NosturPerf.
-
-The recording is a snapshot version plus a standalone transfer copy at `Documents/LastOpening.zip` in Nostur. A successful new recording replaces that copy. Copies in NosturPerf and on the Mac are independent. Treat these files as personal data. They include public thread content, URLs, image data and timing information. Avoid committing or publishing them.
+1. Connect the online recorder iPhone. Run `python3 -B scripts/perf/recorder.py`. This installs Nostur Recorder using the NosturPerf sandbox on that phone. It leaves the daily Nostur installation alone. Only this special build contains the recording hooks.
+2. Enter a public kind 1 ID, note1 or nevent1 with an optional nostr prefix. Edit read relays under **Advanced** if needed. The disposable reader has no personal account, keys, private relays or CloudKit sync.
+3. Choose **Nothing** to start timing before the ID request. **Just the post** resolves and verifies the signed root before timing, without fetching dependencies. **Saved copy** uses the newest saved recorder snapshot for that post, including available images. You can import a snapshot ZIP. This approximates a warm start without reading the daily app’s data. Each run uses a fresh process, isolated database and recorder image caches.
+4. Tap **Start recording**. Keep the post open until **Saved recording** appears, about 15 seconds after resolution. For another session, quit and reopen the recorder or run `python3 -B scripts/perf/recorder.py --restart`. Each success replaces the transfer copy at `Documents/LastOpening.zip`. Older versions remain in the recorder’s snapshot library.
+5. Connect both phones via USB. Run `./scripts/perf/start.sh --replay-opening` to copy the latest successful recording from the recorder and replay on the benchmark phone. Check the printed ID and mode. Alternatively use `python3 -B scripts/perf/recorder.py --pull` with only the recorder attached, then `./scripts/perf/start.sh --replay-opening /path/to/recording.zip` with only the benchmark phone attached.
+6. Repeat with `--no-build` on a matching benchmark build. Rebuilding the recorder can replace the Mac’s benchmark product, so build the benchmark again afterward. The first successful run creates a baseline per ZIP digest. Keep recordings private. They include thread content, URLs, image data and timing information.
 
 ### What the measurement means
 
 Replay seeds signed cached events and available contact data in a disposable account, follows thread authors and pushes the real detail view. It injects recorded deliveries, including repeats, through the message parser on a monotonic schedule. Each numbered source uses a separate simulated relay. This measures the recorded inbound workload even when a code change would issue different requests. It does not reproduce the original user's follow graph, entire database, unrelated traffic, network connections or scrolling gestures. A 500 ms tail allows UI updates after the final delivery.
 
-The report includes time to SwiftUI detail appearance, display-link gaps, CPU, peak memory, worst scheduling delay, imported non-profile event count and distinct visible avatars. Appearance can precede fully rendered content. Compare coverage as well as timing. A recording with zero deliveries measures a cached opening only. Image replay approximates first-request cache state and delay using captured Nuke observations. A processed image may stand in for unavailable original bytes. Link pages, streams and video playback are outside this scenario.
+The report includes time to SwiftUI detail appearance, display-link gaps, CPU, peak memory, worst scheduling delay, imported non-profile event count and distinct loaded avatar URLs. The avatar counter includes mounted views outside clipped areas. Appearance can precede fully rendered content. Compare coverage as well as timing. A recording with zero deliveries measures a cached opening only. Image replay approximates first-request cache state and delay using captured Nuke observations. A processed image may stand in for unavailable original bytes. Link pages, streams and video playback are outside this scenario.

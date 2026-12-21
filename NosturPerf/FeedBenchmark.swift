@@ -9,11 +9,31 @@ struct PerformanceApp: App {
     init() {
         // Only this dedicated app owns the disposable store and preferences.
         precondition(Bundle.main.bundleIdentifier == "nostur.com.NosturPerf")
-        UserDefaults.standard.removePersistentDomain(forName: "nostur.com.NosturPerf")
+        // Preserve only recorder choices across the disposable benchmark reset.
+        let defaults = UserDefaults.standard
+        var selections = defaults.dictionary(forKey: "recorderSelections") as? [String: String] ?? [:]
+#if NOSTUR_RECORD
+        // A manual launch has no environment override. A changed Mac preset
+        // replaces the previous selection without touching saved recordings.
+        if let value = ProcessInfo.processInfo.environment["NOSTUR_RECORDER_PRESET"],
+           let preset = try? JSONDecoder().decode([String: String].self, from: Data(value.utf8)),
+           selections.filter({ !["lastPost", "lastRelays"].contains($0.key) }) != preset {
+            selections = preset
+        }
+#endif
+        defaults.removePersistentDomain(forName: "nostur.com.NosturPerf")
+        if !selections.isEmpty { defaults.set(selections, forKey: "recorderSelections") }
         UserDefaults.standard.set(false, forKey: SettingsStore.Keys.appWideSeenTrackeriCloud)
         if ReplayImageProtocol.mixed {
             UserDefaults.standard.set(true, forKey: SettingsStore.Keys.animatedPFPenabled)
         }
+#if NOSTUR_RECORD
+        UserDefaults.standard.set(true, forKey: SettingsStore.Keys.animatedPFPenabled)
+#endif
+        // MessageParser can first access settings on its background context.
+        // Initialize before SwiftUI observes defaults, or its graph lock and
+        // the singleton initializer can wait on each other during scene creation.
+        _ = SettingsStore.shared
         let folder = FeedBenchmark.storeDirectory
         do {
             if FileManager.default.fileExists(atPath: folder.path) {
