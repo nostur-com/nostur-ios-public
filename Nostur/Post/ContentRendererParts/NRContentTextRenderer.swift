@@ -107,7 +107,7 @@ struct NRContentTextRendererInner: View {
             
                 .onReceive(
                     ViewUpdates.shared.profileUpdates
-                        .receive(on: RunLoop.main)
+                        .receive(on: DispatchQueue.main)
                         .filter { profileUpdate in
                             guard !attributedStringWithPs.input.isEmpty else { return false }
                             guard !attributedStringWithPs.pTags.isEmpty else { return false }
@@ -167,7 +167,7 @@ struct NRContentTextRendererInner: View {
                         })
                         .onReceive(
                             ViewUpdates.shared.profileUpdates
-                                .receive(on: RunLoop.main)
+                                .receive(on: DispatchQueue.main)
                                 .filter { profileUpdate in
                                     guard !attributedStringWithPs.input.isEmpty else { return false }
                                     guard !attributedStringWithPs.pTags.isEmpty else { return false }
@@ -211,7 +211,7 @@ struct NRContentTextRendererInner: View {
                         }
                         .onReceive(
                             ViewUpdates.shared.profileUpdates
-                                .receive(on: RunLoop.main)
+                                .receive(on: DispatchQueue.main)
                                 .filter { profileUpdate in
                                     guard !attributedStringWithPs.input.isEmpty else { return false }
                                     guard !attributedStringWithPs.pTags.isEmpty else { return false }

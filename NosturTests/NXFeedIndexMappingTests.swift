@@ -424,3 +424,33 @@ extension NXFeedIndexMappingTests {
         XCTAssertNil(anchor(250))
     }
 }
+
+final class ProfileFetchBatcherTests: XCTestCase {
+    func testGroupsDuplicatesAndSkipsCancelledAndReceivedProfiles() {
+        let sent = expectation(description: "profile batch")
+        let batcher = ProfileFetchBatcher { keys in
+            XCTAssertEqual(keys, ["needed"])
+            sent.fulfill()
+        }
+        batcher.received("cached")
+        batcher.enqueue(["cached", "needed", "cancelled", "arrived"])
+        batcher.enqueue(["needed"])
+        batcher.cancel(["cancelled"])
+        batcher.received("arrived")
+        wait(for: [sent], timeout: 2)
+    }
+
+    func testContinuousEnqueuesDoNotPostponeFirstBatch() {
+        let sent = expectation(description: "first batch while scrolling")
+        let batcher = ProfileFetchBatcher { keys in
+            if keys.contains("first") { sent.fulfill() }
+        }
+        let scrolling = DispatchSource.makeTimerSource(queue: .global())
+        scrolling.schedule(deadline: .now(), repeating: .milliseconds(10))
+        scrolling.setEventHandler { batcher.enqueue(["next"]) }
+        scrolling.resume()
+        defer { scrolling.cancel() }
+        batcher.enqueue(["first"])
+        wait(for: [sent], timeout: 1)
+    }
+}

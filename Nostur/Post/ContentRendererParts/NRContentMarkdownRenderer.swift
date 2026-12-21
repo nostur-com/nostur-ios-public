@@ -45,7 +45,7 @@ struct NRContentMarkdownRenderer: View {
 //            .padding(.horizontal, 20)
             .onReceive(
                 ViewUpdates.shared.profileUpdates
-                    .receive(on: RunLoop.main)
+                    .receive(on: DispatchQueue.main)
                     .filter { profileUpdate in
                         guard !markdownContentWithPs.input.isEmpty else { return false }
                         guard !markdownContentWithPs.pTags.isEmpty else { return false }

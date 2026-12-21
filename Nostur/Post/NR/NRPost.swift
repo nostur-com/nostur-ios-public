@@ -279,6 +279,7 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
     
     var event: Event? // Only touch this in BG context!!!
     
+    private(set) var missingInlineMentions = Set<String>()
     var missingPs: Set<String> // missing or have no contact info
     var fastTags: [FastTag] = []
     var hashtags: Set<String> = [] // lowercased hashtags for fast hashtag blocking
@@ -801,6 +802,13 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
         self.sizeEstimate = previewWeights?.sizeEstimate ?? .small
         
         self.missingPs = missingPs
+        // Snapshot only mentions displayed in the row, before profile updates
+        // start mutating missingPs on the import path.
+        if !missingPs.isEmpty {
+            for case .text(let text) in contentElements {
+                missingInlineMentions.formUnion(text.pTags.filter { missingPs.contains($0) })
+            }
+        }
         if !isAwaiting && !self.missingPs.isEmpty {
             EventRelationsQueue.shared.addAwaitingEvent(event, debugInfo: "NRPost.002 - missingPs: \(missingPs.count)"); isAwaiting = true
         }

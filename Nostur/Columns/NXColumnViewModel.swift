@@ -5715,6 +5715,19 @@ extension NXColumnViewModel {
                     return
                 }
 
+                // Warm the next few rows above the reading position before UIKit
+                // asks for them. Avoid fetching every tagged profile in the backlog.
+                if isVisible, !isViewPaused, !SettingsStore.shared.lowDataMode {
+                    var mentions = Set<String>()
+                    for post in postsToPrepend.suffix(8).reversed() where post.pendingProofPostID == nil {
+                        mentions.formUnion(post.missingInlineMentions)
+                        if mentions.count >= 16 { break }
+                    }
+                    if !mentions.isEmpty {
+                        QueuedFetcher.shared.enqueue(pTags: Set(mentions.prefix(16)))
+                    }
+                }
+
                 let addedAndExistingPosts = postsToPrepend + existingPosts
                 
                 // Truncate if needed (only if posts are inserted at the top)
@@ -5804,7 +5817,6 @@ extension NXColumnViewModel {
                     // and would yank the user away from the post they just started reading.
                     let previousFirstPostId = existingPosts.first?.id
                     
-                    // TODO: Should already start prefetching missing onlyNewAddedPosts pfp/kind 0 here
 
                     if SettingsStore.shared.autoScroll {
                         // withAnimation intentionally lets a stationary feed move to the newest post.
