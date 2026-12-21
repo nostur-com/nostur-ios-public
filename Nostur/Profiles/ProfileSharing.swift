@@ -159,9 +159,9 @@ struct ProfileShareSheet: View {
                     .labelStyle(.iconOnly)
                     .disabled(shareValue == nil)
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: {
-                        Label("Done", systemImage: "checkmark")
+                        Label("Close", systemImage: "xmark")
                     }
                     .labelStyle(.iconOnly)
                 }
