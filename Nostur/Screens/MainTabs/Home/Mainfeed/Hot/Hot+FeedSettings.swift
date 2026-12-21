@@ -36,7 +36,7 @@ struct HotFeedSettings: View {
             }
 
             Section {
-                Text("For You shows posts that people you follow have reacted to or reposted.")
+                Text("For You shows posts based on interactions by people you follow.")
             } header: { Text("About For You") }
         }
     }

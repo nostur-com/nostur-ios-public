@@ -37,6 +37,18 @@ struct Hot: View {
     
     @AppStorage("selected_tab") private var selectedTab = "Main"
     @AppStorage("selected_subtab") private var selectedSubTab = "Hot"
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.containerID) private var containerID
+    @StateObject private var observer = ForYouObserver()
+    @State private var onScreen = false
+    private var tracksViews: Bool {
+        !isColumn && hotVM.day == nil && UIDevice.current.userInterfaceIdiom == .phone
+    }
+    private var viewingFeed: Bool {
+        tracksViews && onScreen && isSelected && !showSettings && scenePhase == .active
+    }
+    private var tracking: Bool { viewingFeed && !hotVM.refreshing }
+
     @State private var appearance = HotFeedAppearance()
 
     /// Hot scrolls only on its own tab. A dated feed scrolls on the iPhone This day tab.
@@ -84,11 +96,15 @@ struct Hot: View {
                                     hotVM.prefetch(nrPost)
                                 }
                         }
+                        .background {
+                            if tracksViews { ForYouRowMarker(id: nrPost.id, observer: observer) }
+                        }
                         .listRowSeparator(.hidden)
                         .listRowBackground(theme.listBackground)
                         .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
                     }
                 }
+                .id(hotVM.refreshID)
                 .environment(\.defaultMinListRowHeight, 0)
                 .listStyle(.plain)
                 .refreshable {
@@ -97,11 +113,13 @@ struct Hot: View {
                 .introspect(.list, on: .iOS(.v15)) { view in
                     DispatchQueue.main.async {
                       self.tableView = view
+                      if tracksViews { observer.attach(view, model: hotVM) }
                     }
                 }
                 .introspect(.list, on: .iOS(.v16...)) { view in
                     DispatchQueue.main.async {
                       self.collectionView = view
+                      if tracksViews { observer.attach(view, model: hotVM) }
                     }
                 }
                 .onReceive(receiveNotification(.shouldScrollToTop)) { _ in
@@ -138,18 +156,56 @@ struct Hot: View {
             LoadingBar(loadingBarViewState: $speedTest.loadingBarViewState)
         }
         .overlay(alignment: .top) {
-            if hotVM.hasPreparedRanking && !hotVM.hotPosts.isEmpty {
+            if hotVM.buttonFeedback == .checking {
+                ProgressView()
+                    .padding(12)
+                    .background(.regularMaterial, in: Circle())
+                    .padding(.top, 6)
+                    .allowsHitTesting(false)
+            } else if hotVM.hasPreparedRanking && !hotVM.refreshing && !hotVM.hotPosts.isEmpty {
                 Button {
-                    Task { await hotVM.refresh() }
+                    Task { await hotVM.refresh(fromButton: true) }
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
                         .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(.regularMaterial, in: Capsule())
+                        .padding(.horizontal, 4)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 8)
+                .buttonStyleGlassProminent(tint: theme.accent)
+                .buttonBorderShape(.capsule)
+                .shadow(color: .black.opacity(0.14), radius: 5, y: 2)
+                .frame(minHeight: 44)
+                .padding(.top, 6)
+            } else if hotVM.buttonFeedback == .unchanged {
+                Text("No change to For You")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+                    .task {
+                        do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+                        hotVM.clearRefreshNotice()
+                    }
             }
+        }
+        .onAppear { onScreen = true }
+        .onChange(of: viewingFeed) { visible in
+            if !visible { hotVM.cancelRefresh() }
+        }
+        .task(id: tracking) {
+            observer.reset()
+            guard tracking else { return }
+            while !Task.isCancelled {
+                hotVM.recordViewed(observer.sample())
+                do { try await Task.sleep(nanoseconds: 200_000_000) } catch { return }
+            }
+        }
+        .onReceive(receiveNotification(.navigateTo)) { notification in
+            guard tracking, let path = notification.object as? NavigationDestination,
+                  path.context == containerID, let post = path.destination as? NRPost,
+                  observer.visible(opened: post.id).contains(post.id) else { return }
+            hotVM.recordViewed([post.id])
         }
         .onReceive(receiveNotification(.activeAccountChanged)) { _ in
             hotVM.invalidate()
@@ -168,6 +224,9 @@ struct Hot: View {
             hotVM.load(speedTest: speedTest)
         }
         .onDisappear {
+            hotVM.cancelRefresh()
+            onScreen = false
+            observer.reset()
             // A navigation push leaves the feed selected. A tab switch ends the visit.
             if !isSelected { appearance.leaveFeed() }
         }

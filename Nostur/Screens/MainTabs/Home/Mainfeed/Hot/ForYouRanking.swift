@@ -18,7 +18,8 @@ enum ForYouUsage {
 struct ForYouSnapshot: Codable, Equatable {
     let hours: Int
     let audience: Data
-    let ids: [String]
+    var ids: [String]
+    var displayed: [String]?
     let rankedAt: Date
     var limited = false
     // A speculative request may cover only two relays. It must not move
@@ -59,6 +60,19 @@ struct ForYouRanking {
         guard !ranked.isEmpty else { return .unchanged }
         if !speculative && (displayed.isEmpty || explicit) { return .show }
         return displayed == ranked ? .unchanged : .prepare
+    }
+
+    static func refreshCandidates(_ ranked: [String], viewed: Set<String>) -> [String] {
+        Array(ranked.lazy.filter { !viewed.contains($0) }.prefix(75))
+    }
+
+    // A prepared page alone cannot establish that the full ranking is exhausted.
+    // Leave that decision to a pull that checks the remaining candidates.
+    static func readyIDs(_ ids: [String], displayed: [String], viewed: Set<String>) -> [String] {
+        let next = refreshCandidates(ids, viewed: viewed)
+        // Even the second row can be below the fold on an iPhone.
+        guard let first = next.first, first != displayed.first else { return [] }
+        return next
     }
 
     private var votes = [String: Set<String>]()

@@ -23544,7 +23544,7 @@
         }
       }
     },
-    "For You shows posts that people you follow have reacted to or reposted." : {
+    "For You shows posts based on interactions by people you follow." : {
 
     },
     "For You time frame" : {
@@ -32022,6 +32022,9 @@
           }
         }
       }
+    },
+    "No change to For You" : {
+
     },
     "No comments found." : {
       "localizations" : {
