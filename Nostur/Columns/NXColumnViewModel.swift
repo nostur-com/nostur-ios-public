@@ -6652,7 +6652,8 @@ extension NXColumnConfig {
             return nil
         }
         return BackgroundFeedRefresh(account: account, list: list, since: Int(newest) - 300,
-            kinds: BackgroundFeedRefresh.postKinds(kinds, replies: feed.repliesEnabled))
+            kinds: BackgroundFeedRefresh.postKinds(kinds, replies: feed.repliesEnabled),
+            remember: feed.continue, includeReplies: feed.repliesEnabled)
     }
 }
 

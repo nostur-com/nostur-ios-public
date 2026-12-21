@@ -29,15 +29,15 @@ struct HotFeedSettings: View {
                 .pickerStyle(.segmented)
             } header: { Text("For You time frame") }
 
-            Section {
-                Text("For You ranks posts by how many people you follow reacted to or reposted them during the selected time frame. Each person counts once per post. Refreshing can change the order even when the posts stay the same.")
-            } header: { Text("About For You") }
-            
             if !IS_DESKTOP_COLUMNS() {
                 Toggle(isOn: $enableHotFeed, label: {
                     Text("Show feed in feed selector")
                 })
             }
+
+            Section {
+                Text("For You shows posts that people you follow have reacted to or reposted.")
+            } header: { Text("About For You") }
         }
     }
 }

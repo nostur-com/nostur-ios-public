@@ -15,6 +15,8 @@ struct BackgroundFeedRefresh: Codable, Equatable {
     var list: ListIdentity? = nil
     let since: Int
     let kinds: Set<Int>
+    var remember: Bool?
+    var includeReplies: Bool?
 
     private static let key = "backgroundFollowingPlan"
     var scope: String { Self.scope(account, listID: list?.id) }
@@ -95,7 +97,7 @@ struct BackgroundFeedRefresh: Codable, Equatable {
     }
 
     @MainActor
-    func run(authors: Set<String>, relays: Set<RelayData>) async {
+    func run(authors: Set<String>, follows: Set<String>, relays: Set<RelayData>) async {
         let start = Date()
         let id = "BG-FEED-" + UUID().uuidString
         let message = await Task.detached(priority: .utility) {
@@ -126,6 +128,10 @@ struct BackgroundFeedRefresh: Codable, Equatable {
         guard !Task.isCancelled, UIApplication.shared.applicationState == .background else { return }
         await withCheckedContinuation { continuation in
             DataProvider.shared().saveToDiskNow(.bgContext) { continuation.resume() }
+        }
+        if importBatches > 0 {
+            await BackgroundAvatarPrefetch.run(plan: self, authors: authors, follows: follows,
+                                               until: Int(start.timeIntervalSince1970))
         }
         #if DEBUG
         RefreshDiagnostics.recordRefresh(isList: list != nil, start: start, finished: finished, batches: importBatches)

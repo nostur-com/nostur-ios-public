@@ -174,12 +174,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
 
             if let refresh, refresh.account == accountData.publicKey, !targets.isEmpty,
                UIApplication.shared.applicationState == .background {
+                let follows = accountData.followingPubkeys.union(accountData.privateFollowingPubkeys)
                 let authors = refresh.list == nil
-                    ? accountData.followingPubkeys.union(accountData.privateFollowingPubkeys)
+                    ? follows
                     : await refresh.listAuthors(in: DataProvider.shared().newTaskContext())
                 if let authors, !authors.isEmpty, !Task.isCancelled, UIApplication.shared.applicationState == .background {
                     if !notify { ConnectionPool.shared.connectFeedRelays(relays: targets) }
-                    await refresh.run(authors: authors, relays: targets)
+                    await refresh.run(authors: authors, follows: follows, relays: targets)
                     guard !Task.isCancelled else { return }
                 }
             }
