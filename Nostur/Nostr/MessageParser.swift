@@ -53,6 +53,8 @@ class MessageParser {
     // Every NIP-20 OK response, including relay rejections. `okSub` intentionally
     // remains success-only for existing callers that use it as a delivery signal.
     public let commandResultSub = PassthroughSubject<(id: String, relay: String, success: Bool, message: String), Never>()
+    // CLOSED also terminates requests, but cannot establish a successful history fetch.
+    let requestEOSESub = PassthroughSubject<String, Never>()
     public let requestTerminalSub = PassthroughSubject<(subscriptionId: String, relay: String), Never>()
     
     // if "OK" comes back, .updateRelays should update the rumor (.otherId), not the wrap
@@ -217,6 +219,7 @@ class MessageParser {
                 case .EOSE:
                     // Keep these subscriptions open.
                     guard let subscriptionId = message.subscriptionId else { return }
+                    requestEOSESub.send(subscriptionId)
                     client.completeReqSubscription(subscriptionId, keepActive: subscriptionId.hasPrefix("-OPEN-59-"))
                     requestTerminalSub.send((subscriptionId: subscriptionId, relay: normalizeRelayUrl(relayUrl)))
                     // TODO: Make generic -OPEN-, instead of "Following-" and "List-" etc..

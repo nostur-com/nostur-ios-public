@@ -137,8 +137,23 @@ struct Hot: View {
         .overlay(alignment: .top) {
             LoadingBar(loadingBarViewState: $speedTest.loadingBarViewState)
         }
+        .overlay(alignment: .top) {
+            if hotVM.hasPreparedRanking && !hotVM.hotPosts.isEmpty {
+                Button {
+                    Task { await hotVM.refresh() }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+            }
+        }
         .onReceive(receiveNotification(.activeAccountChanged)) { _ in
-            if hotVM.day != nil || hotVM.state == .ready { hotVM.reload() }
+            hotVM.invalidate()
+            if isSelected { hotVM.load(speedTest: speedTest) }
         }
         .task(id: isSelected) {
             guard isSelected else {
@@ -159,11 +174,7 @@ struct Hot: View {
         .onReceive(receiveNotification(.scenePhaseActive)) { _ in
             guard hotVM.day == nil, !IS_CATALYST else { return }
             guard selectedTab == "Main" && selectedSubTab == "Hot" else { return }
-            guard hotVM.shouldReload else { return }
-            hotVM.state = .loading
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { // Reconnect delay
-                hotVM.load(speedTest: speedTest)
-            }
+            hotVM.load(speedTest: speedTest, resume: true)
         }
         .onReceive(receiveNotification(.showFeedToggles)) { _ in
             guard hotVM.day == nil else { return }
@@ -175,7 +186,7 @@ struct Hot: View {
                     .environment(\.theme, theme)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Close", systemImage: "xmark") {
+                            Button("Dismiss", systemImage: "xmark") {
                                 showSettings = false
                             }
                         }

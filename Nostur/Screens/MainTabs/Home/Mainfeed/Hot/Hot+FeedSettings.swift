@@ -8,15 +8,17 @@
 import SwiftUI
 
 struct HotFeedSettings: View {
-    @Environment(\.dismiss) private var dismiss
     @ObservedObject var hotVM: HotViewModel
-    @State var needsReload = false
     @AppStorage("enable_hot_feed") private var enableHotFeed: Bool = true
     
     var body: some View {
         NXForm {
             Section {
-                Picker("Time frame", selection: $hotVM.ago) {
+                Picker("Time frame", selection: Binding(get: { hotVM.ago }, set: { hours in
+                    guard hours != hotVM.ago else { return }
+                    hotVM.ago = hours
+                    hotVM.reload()
+                })) {
                     Text("48h").tag(48)
                     Text("24h").tag(24)
                     Text("12h").tag(12)
@@ -25,7 +27,11 @@ struct HotFeedSettings: View {
                     Text("2h").tag(2)
                 }
                 .pickerStyle(.segmented)
-            } header: { Text("For You time frame") } footer: { Text("For You ranks posts by how many people you follow reacted to or reposted them in the last \(hotVM.ago) hours.") }
+            } header: { Text("For You time frame") }
+
+            Section {
+                Text("For You ranks posts by how many people you follow reacted to or reposted them during the selected time frame. Each person counts once per post. Refreshing can change the order even when the posts stay the same.")
+            } header: { Text("About For You") }
             
             if !IS_DESKTOP_COLUMNS() {
                 Toggle(isOn: $enableHotFeed, label: {

@@ -59,6 +59,7 @@ struct MainFeedsScreen: View {
     @State private var selectedList: CloudFeed?
 
     @StateObject private var zappedVM = ZappedViewModel()
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var hotVM = HotViewModel()
     @StateObject private var emojiVM = EmojiFeedViewModel()
 //    @StateObject private var discoverVM = DiscoverViewModel()
@@ -139,6 +140,17 @@ struct MainFeedsScreen: View {
         guard selectedTab == "Main",
               let next = selectedFeed.adjacent(in: orderedFeeds, offset: offset) else { return }
         selectFeed(next)
+    }
+
+    private struct ForYouActivity: Equatable {
+        let account: String
+        let tab: String
+    }
+
+    private var forYouActivity: ForYouActivity? {
+        guard UIDevice.current.userInterfaceIdiom == .phone, scenePhase == .active,
+              selectedTab == "Main", enableHotFeed, la.viewFollowingPublicKeys.count > 10 else { return nil }
+        return ForYouActivity(account: la.account.publicKey, tab: selectedSubTab)
     }
 
     private var discoveryFeeds: [FeedSwipeSelection] {
@@ -587,6 +599,24 @@ struct MainFeedsScreen: View {
             }
         }
 
+        .task(id: forYouActivity) {
+            guard let activity = forYouActivity else { return }
+            if activity.tab == "Hot" {
+                // Skimming past the page during a swipe does not count as a visit.
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                guard !Task.isCancelled else { return }
+                ForYouUsage.record(account: activity.account)
+            } else if ForYouUsage.recent(account: activity.account) {
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                while !Task.isCancelled {
+                    hotVM.preloadIfUseful()
+                    try? await Task.sleep(nanoseconds: 60_000_000_000)
+                }
+            }
+        }
+        .onChange(of: forYouActivity) { activity in
+            if activity == nil { hotVM.stopPreload() }
+        }
         .sheet(isPresented: $showingFeedOrder) {
             FeedOrderSheet(storedOrder: $storedFeedOrder,
                            availableFeeds: availableFeeds,
