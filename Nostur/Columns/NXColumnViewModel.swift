@@ -1571,7 +1571,7 @@ class NXColumnViewModel: ObservableObject {
         case .following, .picture, .vine, .yak:
             followsChangedSub?.cancel()
             followsChangedSub = nil
-            listenForFollowsChanged(config)
+            if config.accountPubkey != EXPLORER_PUBKEY { listenForFollowsChanged(config) }
         default:
             break
         }
@@ -1675,9 +1675,11 @@ class NXColumnViewModel: ObservableObject {
 #endif
         scheduleInitialFeedTimeout(for: config)
         scheduleSelectedRelayRecovery(for: config)
-        if config.accountPubkey == EXPLORER_PUBKEY,
-           AppState.shared.rawExplorePubkeys.isEmpty {
-            req(RM.getAuthorContactsList(pubkey: EXPLORER_PUBKEY))
+        if config.accountPubkey == EXPLORER_PUBKEY, isVisible {
+            ExploreDiscovery.shared.open()
+            // The author-change listener starts the first load once the cache is ready.
+            // Avoid consuming the one-shot saved position against an empty author set.
+            guard !AppState.shared.rawExplorePubkeys.isEmpty else { return }
         }
 #if DEBUG
         startFirstUnreadMeasurementIfNeeded(config, reason: "firstLoad")
@@ -1858,6 +1860,20 @@ class NXColumnViewModel: ObservableObject {
     }
     
     private var followsChangedSub: AnyCancellable?
+    @MainActor
+    private func pruneExplorePosts() {
+        let allowed = AppState.shared.rawExplorePubkeys
+        heldNewerPosts.removeAll { !allowed.contains($0.pubkey) }
+        guard case .posts(let posts) = viewState else { return }
+        let removed = posts.filter { !allowed.contains($0.pubkey) }
+        guard !removed.isEmpty else { return }
+        vmInner.updateUnreadIds { ids in
+            for post in removed { ids[post.id] = nil }
+        }
+        viewState = .posts(posts.filter { allowed.contains($0.pubkey) })
+        vmInner.updateIsAtTopSubject.send()
+    }
+
     private var explorePubkeysChangedSub: AnyCancellable?
 
     @MainActor
@@ -1866,15 +1882,17 @@ class NXColumnViewModel: ObservableObject {
         explorePubkeysChangedSub = nil
         guard config.accountPubkey == EXPLORER_PUBKEY else { return }
         explorePubkeysChangedSub = receiveNotification(.explorePubkeysChanged)
-            .receive(on: RunLoop.main)
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] _ in
-                guard let self, self.isVisible,
-                      !AppState.shared.rawExplorePubkeys.isEmpty else { return }
+                guard let self else { return }
+                self.pruneExplorePosts()
+                guard self.isVisible else { return }
+                ConnectionPool.shared.closeSubscription(config.id)
+                guard !AppState.shared.rawExplorePubkeys.isEmpty else { return }
                 // Author discovery can finish after the remembered feed restores.
                 // A full reload clears unreadIds via viewState = .loading, but the
                 // one-shot local restore will not run again. Refresh incrementally
                 // so the saved reading position and unread rows survive.
-                ConnectionPool.shared.closeSubscription(config.id)
                 self.sendRealtimeReq(config)
                 self.loadLocal(config)
                 self.scheduleInitialRemoteFetch(config)
@@ -3339,12 +3357,12 @@ class NXColumnViewModel: ObservableObject {
         switch config.columnType {
         case .following(let feed):
             
-            let followingPubkeys: Set<String> = if let account = feed.account {
+            let followingPubkeys: Set<String> = if feed.accountPubkey == EXPLORER_PUBKEY {
+                AppState.shared.rawExplorePubkeys
+            }
+            else if let account = feed.account {
                 account.followingPubkeys.union(Set([account.publicKey]))
                     .union(account.privateFollowingPubkeys)
-            }
-            else if feed.accountPubkey == EXPLORER_PUBKEY {
-                AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
             }
             else {
                 []
@@ -3655,6 +3673,7 @@ class NXColumnViewModel: ObservableObject {
 
     @MainActor
     private func sendRealtimeReq(_ config: NXColumnConfig) {
+        if config.accountPubkey == EXPLORER_PUBKEY { ExploreDiscovery.shared.refreshIfNeeded() }
         switch config.columnType {
         case .following(let feed):
             // Make sure max pubkeys is < 2000 (relay limits)
@@ -3667,7 +3686,7 @@ class NXColumnViewModel: ObservableObject {
             }
             
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
-                AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
+                AppState.shared.remoteExplorePubkeys
             }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
@@ -3713,7 +3732,7 @@ class NXColumnViewModel: ObservableObject {
             }
             
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
-                AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
+                AppState.shared.remoteExplorePubkeys
             }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
@@ -3876,7 +3895,7 @@ class NXColumnViewModel: ObservableObject {
             }
             
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
-                AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
+                AppState.shared.remoteExplorePubkeys
             }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
@@ -3951,7 +3970,7 @@ class NXColumnViewModel: ObservableObject {
             }
             
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
-                AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
+                AppState.shared.remoteExplorePubkeys
             }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
@@ -4239,7 +4258,7 @@ class NXColumnViewModel: ObservableObject {
             }
             
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
-                AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
+                AppState.shared.remoteExplorePubkeys
             }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
@@ -4286,7 +4305,7 @@ class NXColumnViewModel: ObservableObject {
             }
             
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
-                AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
+                AppState.shared.remoteExplorePubkeys
             }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
@@ -5583,6 +5602,10 @@ extension NXColumnViewModel {
 
     @MainActor
     func postsForRestore(_ posts: [NRPost], readingID: String?, config: NXColumnConfig) -> [NRPost] {
+        // Saved Explore rows can predate an account switch or a change in follows.
+        let posts = config.accountPubkey == EXPLORER_PUBKEY
+            ? posts.filter { AppState.shared.rawExplorePubkeys.contains($0.pubkey) }
+            : posts
         guard let readingID, let index = posts.firstIndex(where: { $0.id == readingID }), index > 0 else { return posts }
         let seen = Self.tracksAppWideSeenPosts(config) ? Deduplicator.shared.onScreenSeen : []
         // Preserve the saved reading row and all older scrollback, even if read.
@@ -5591,6 +5614,9 @@ extension NXColumnViewModel {
 
     @MainActor
     public func putOnScreen(_ addedPosts: [NRPost], config: NXColumnConfig, insertAtEnd: Bool = false, revealAtTop: Bool = false, revealAsUnread: Bool = false, completion: (() -> Void)? = nil) {
+        let addedPosts = config.accountPubkey == EXPLORER_PUBKEY
+            ? addedPosts.filter { AppState.shared.rawExplorePubkeys.contains($0.pubkey) }
+            : addedPosts
 
         if isViewPaused, case .posts = viewState {
             needsCatchUpOnViewResume = true
@@ -6135,7 +6161,7 @@ extension NXColumnViewModel {
                 }
                 
                 pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
-                    AppState.shared.rawExplorePubkeys.subtracting(AppState.shared.bgAppState.blockedPubkeys)
+                    AppState.shared.remoteExplorePubkeys
                 }
                 else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                     Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)

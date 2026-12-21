@@ -252,6 +252,9 @@ class HotViewModel: ObservableObject {
                 firstBatch = false
                 hasPreparedRanking = false
                 hotPosts = visible
+                if !speculative {
+                    ExploreDiscovery.shared.publish(ranked: visible.prefix(5).map(\.pubkey))
+                }
                 state = .ready
                 speedTest?.loadingBarViewState = .finalLoad
                 prefetchedIds.removeAll()

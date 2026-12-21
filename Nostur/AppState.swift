@@ -49,9 +49,10 @@ class AppState: ObservableObject {
     public var appIsInBackground = false
     public var lastBackgroundedAt: Date?
     public var lastForegroundedAt: Date?
+    var remoteExplorePubkeys: Set<String> = []
     public var rawExplorePubkeys: Set<String> = [] {
         didSet {
-            guard rawExplorePubkeys != oldValue else { return }
+            // ExploreDiscovery compares the sets off the main thread before publishing.
             sendNotification(.explorePubkeysChanged, rawExplorePubkeys)
         }
     }
@@ -345,9 +346,9 @@ func startNosturing() async {
     
     Task {
         async let nwcTask: () = initializeNWCConnection()
-        async let exploreTask: () = initializeExplore()
+        await ExploreDiscovery.shared.scheduleStartup()
         async let guestAccountTask: () = initializeGuestAccount()
-        let _ = await [nwcTask, exploreTask, guestAccountTask]
+        let _ = await [nwcTask, guestAccountTask]
     }
 }
 
@@ -365,30 +366,6 @@ func setupConnections() async {
     
     ConnectionPool.shared.connectAll()
     RelayConfigHealth.checkInBackground()
-}
-
-func initializeExplore() async {
-#if DEBUG
-    L.og.debug("🚀🚀 Setting up Explore")
-#endif
-    if (AppState.shared.rawExplorePubkeys.isEmpty) {
-        // Fetch updated contactlist for Explore feed
-
-        // First get from cache
-        let rawExplorePubkeys = await bg().perform {
-            let r = Event.fetchRequest()
-            r.predicate = NSPredicate(format: "kind == 3 && pubkey == %@", EXPLORER_PUBKEY)
-            r.sortDescriptors = [NSSortDescriptor(keyPath: \Event.created_at, ascending: false)]
-            if let exploreContactList = try? bg().fetch(r).first {
-                return Set(exploreContactList.pTags())
-            }
-            return Set()
-        }
-        AppState.shared.rawExplorePubkeys = rawExplorePubkeys
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            req(RM.getAuthorContactsList(pubkey: EXPLORER_PUBKEY))
-        }
-    }
 }
 
 func initializeGuestAccount() async {

@@ -11,12 +11,8 @@ import CoreData
 
 func handleContactList(_ event: NEvent, subscriptionId: String?) {
     if event.kind == .contactList {
-        if event.publicKey == EXPLORER_PUBKEY {
-            // use explorer account p's for "Explorer" feed
-            let pTags = event.pTags()
-            Task { @MainActor in
-                AppState.shared.rawExplorePubkeys = Set(pTags)
-            }
+        if ExploreAuthors.seeds.contains(event.publicKey) {
+            Task { @MainActor in ExploreDiscovery.shared.receive(event) }
         }
         if event.publicKey == AccountsState.shared.activeAccountPublicKey { // To enable Follow button we need to have received a contact list
             DispatchQueue.main.async {
