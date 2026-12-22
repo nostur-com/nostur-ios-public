@@ -6,7 +6,61 @@
 //
 
 import SwiftUI
-import OrderedCollections
+
+// Validate and deduplicate once when NRPost is prepared. List may construct
+// the same row many times, even for packs with thousands of members.
+struct FollowPackMembers {
+    let keys: [String]
+
+    init(tags: [FastTag]) {
+        var seen = Set<String>()
+        keys = tags.compactMap { tag in
+            guard tag.0 == "p", isValidPubkey(tag.1), seen.insert(tag.1).inserted else { return nil }
+            return tag.1
+        }
+    }
+
+    func visibleKeys(following: Set<String>, expanded: Bool) -> [String] {
+        let limit = expanded ? 2000 : 10
+        var followed = [String]()
+        var others = [String]()
+        for key in keys {
+            if following.contains(key) {
+                followed.append(key)
+                if followed.count == limit { break }
+            } else if others.count < limit {
+                others.append(key)
+            }
+        }
+        return followed + others.prefix(limit - followed.count)
+    }
+}
+
+struct FollowPackRowPreview: View {
+    let contacts: [NRContact]
+    let names: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            // DiscoverLists can have a zero availableWidth environment value.
+            // Use the actual space offered by the list cell, including in columns.
+            GeometryReader { geometry in
+                let step = min(30, max(0, geometry.size.width - 50) / CGFloat(max(1, contacts.count - 1)))
+                HStack(spacing: step - 50) {
+                    ForEach(contacts, id: \.pubkey) { contact in
+                        ObservedPFP(nrContact: contact, forceFlat: true)
+                    }
+                }
+            }
+            .frame(height: 50)
+
+            Text(names)
+                .truncationMode(.middle)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 // Kind 30000: Follow sets: categorized groups of users a client may choose to check out in different circumstances
 // Also kind: 39089
@@ -41,7 +95,7 @@ struct Kind30000: View {
     }
     
     private let title: String
-    private var followPs: OrderedSet<String>
+    private let followPs: [String]
     
     @State private var followNRContacts: [String: NRContact] = [:]
     @State private var nrContactsToRender: [NRContact] = []
@@ -60,16 +114,14 @@ struct Kind30000: View {
         self.isEmbedded = isEmbedded
         self.grouped = grouped
         self.forceAutoload = forceAutoload
-        let followingPubkeys = follows()
-        let followPs = OrderedSet(nrPost.fastTags.filter { $0.0 == "p" && isValidPubkey($0.1) }.map { $0.1 }
-            .sorted(by: { followingPubkeys.contains($0) && !followingPubkeys.contains($1) }))
+        let followPs = nrPost.followPackMembers?.visibleKeys(following: follows(), expanded: isDetail || isEmbedded) ?? []
         self.followPs = followPs
         self.title = (nrPost.eventTitle ?? nrPost.dTag) ?? "List"
         
         _listNamesTextRenderer = StateObject(
             wrappedValue: .init(
                 nrContacts: followPs.prefix(3).map { NRContact.instance(of: $0) },
-                total: followPs.count
+                total: nrPost.followPackMembers?.keys.count ?? 0
             )
         )
     }
@@ -96,8 +148,7 @@ struct Kind30000: View {
     
     private func onAppear() {
         bg().perform {
-            let followPsToUse = !isDetail && !isEmbedded ? followPs.prefix(20) : followPs.prefix(2000) // For detail and embedded all (sanity limit at 2000), else just first 10 (row)
-            let followNRContacts = followPsToUse.map { NRContact.instance(of: $0) }
+            let followNRContacts = followPs.map { NRContact.instance(of: $0) }
             // create key value dictionary of followNRContacts in from of [String: NRContact] where key is NRContact.pubkey
             let followNRContactsDict = Dictionary(uniqueKeysWithValues: followNRContacts.map { ($0.pubkey, $0) })
             
@@ -105,7 +156,7 @@ struct Kind30000: View {
                 self.followNRContacts = followNRContactsDict
                 self.didLoadFollowNRContacts = true
                 
-                self.missingPs = Set(followNRContactsDict.prefix(3).map { $0.value }
+                self.missingPs = Set(followNRContacts.prefix(3)
                     .filter { $0.metadata_created_at == 0 }
                     .map { $0.pubkey })
                 
@@ -150,9 +201,8 @@ struct Kind30000: View {
                 }
             }
             else if didLoadFollowNRContacts { // Row view, show 10 big PFPS (prio follows)
-                overlappingPFPs
-                    .frame(width: DIMENSIONS.articleRowImageWidth(availableWidth), alignment: .leading)
-//                    .background(theme.listBackground)
+                FollowPackRowPreview(contacts: followPs.compactMap { followNRContacts[$0] },
+                                     names: listNamesTextRenderer.text)
             }
             else {
                 ProgressView()
@@ -165,7 +215,7 @@ struct Kind30000: View {
                     .lineLimit(1)
                 Spacer()
                 Button("Show preview") {
-                    let pubkeys = nrPost.fastTags.filter { $0.0 == "p" && isValidPubkey($0.1) }.map { $0.1 }
+                    let pubkeys = nrPost.followPackMembers?.keys ?? []
                     
                     // 1. NXColumnConfig
                     let config = NXColumnConfig(id: "FeedPreview", columnType: .pubkeysPreview(Set(pubkeys)), name: "Preview")
@@ -178,42 +228,8 @@ struct Kind30000: View {
         }
     }
         
-    @State private var showMiniProfile = false
-    
-    private func load10pfps() {
-        nrContactsToRender = followPs.prefix(10).indices.map { index in
-            NRContact.instance(of: followPs[index])
-        }
-    }
-    
     @State private var missingPs: Set<String> = []
-    
-    @ViewBuilder
-    private var overlappingPFPs: some View {
-        ZStack(alignment: .leading) {
-            theme.listBackground
-            ForEach(nrContactsToRender.indices, id: \.self) { index in
-                ZStack(alignment: .leading) {
-                    ObservedPFP(nrContact: nrContactsToRender[index], forceFlat: true)
-                        .id(nrContactsToRender[index].pubkey)
-                        .zIndex(-Double(index))
-                }
-                .offset(x:Double(0 + (30*index)))
-            }
-        }
-        .drawingGroup(opaque: true)
-        .onAppear {
-            load10pfps()
-        }
-        
-        if !followNRContacts.isEmpty {
-            Text(listNamesTextRenderer.text)
-                .truncationMode(.middle)
-                .layoutPriority(1)
-                .lineLimit(1)
-        }
-    }
-    
+
     @ViewBuilder
     private var embeddedView: some View {
         PostEmbeddedLayout(nrPost: nrPost, authorAtBottom: true) {
@@ -223,7 +239,7 @@ struct Kind30000: View {
                     .lineLimit(4)
                 Spacer()
                 Button("Feed preview") {
-                    let pubkeys = nrPost.fastTags.filter { $0.0 == "p" && isValidPubkey($0.1) }.map { $0.1 }
+                    let pubkeys = nrPost.followPackMembers?.keys ?? []
                     
                     // 1. NXColumnConfig
                     let config = NXColumnConfig(id: "FeedPreview", columnType: .pubkeysPreview(Set(pubkeys)), name: "Preview")

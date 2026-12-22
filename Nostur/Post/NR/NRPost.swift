@@ -281,6 +281,7 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
     
     private(set) var missingInlineMentions = Set<String>()
     var missingPs: Set<String> // missing or have no contact info
+    private(set) var followPackMembers: FollowPackMembers?
     var fastTags: [FastTag] = []
     var hashtags: Set<String> = [] // lowercased hashtags for fast hashtag blocking
     
@@ -659,6 +660,7 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
             }
             self.highlightAttributes = HighlightAttributes(contact: highlightContact, authorPubkey: highlightAuthorPubkey, url: highlightUrl)
         case 30000, 39089:
+            followPackMembers = FollowPackMembers(tags: fastTags)
             eventTitle = event.eventTitle
 
         case 30009:
