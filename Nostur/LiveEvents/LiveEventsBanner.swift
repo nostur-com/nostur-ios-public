@@ -93,20 +93,24 @@ struct LiveEventsBanner: View {
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
                     .accessibilityLabel("Undo hide")
+                    .transition(.move(edge: .leading).combined(with: .opacity))
                     .task(id: undoID) {
-                        do { try await Task.sleep(nanoseconds: 5_000_000_000) }
+                        do { try await Task.sleep(nanoseconds: 3_000_000_000) }
                         catch { return }
-                        self.undoID = nil
+                        guard self.undoID == undoID else { return }
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            self.undoID = nil
+                        }
                     }
                 }
             }
             .onChange(of: account) { _ in undoID = nil }
-            .animation(.easeInOut(duration: 0.2), value: undoID)
             .safeAreaPadding()
             .modifier(HiveTalkUpdates())
             .frame(height: isEmpty ? 0 : 50)
             .clipped()
             .allowsHitTesting(!isEmpty)
+            .animation(.easeInOut(duration: 0.25), value: undoID)
             .animation(.easeInOut(duration: 0.25), value: rooms)
             .animation(.easeInOut(duration: 0.25), value: events.map(\.id))
             .animation(.easeIn, value: enableLiveEvents)
