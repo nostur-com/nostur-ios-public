@@ -60,6 +60,23 @@ final class ForYouRankingTests: XCTestCase {
         XCTAssertEqual(ForYouRanking.presentation(displayed: [], ranked: ids, speculative: false, explicit: false), .show)
     }
 
+    func testRepeatedBackgroundRunsPreserveDisplayedPageAndFullCursor() {
+        let audience = ForYouSnapshot.fingerprint(["a"])
+        let original = ForYouSnapshot(hours: 12, audience: audience, ids: ["reading"], rankedAt: now, lastFullFetch: now)
+        let first = ForYouSnapshot.backgroundPage(hours: 12, audience: audience, ids: ["first"],
+                                                   now: now.addingTimeInterval(700), previous: original)
+        let second = ForYouSnapshot.backgroundPage(hours: 12, audience: audience, ids: ["next"],
+                                                    now: now.addingTimeInterval(1400), previous: first)
+        XCTAssertEqual(second.displayed, ["reading"])
+        XCTAssertEqual(second.ids, ["next"])
+        XCTAssertEqual(second.lastFullFetch, now)
+        XCTAssertFalse(second.isFresh(at: second.rankedAt, preloading: false))
+        let changed = ForYouSnapshot.backgroundPage(hours: 2, audience: audience, ids: ["other"],
+                                                     now: now.addingTimeInterval(2100), previous: second)
+        XCTAssertNil(changed.displayed)
+        XCTAssertNil(changed.lastFullFetch)
+    }
+
     func testPreloadDoesNotReplaceFullRefresh() {
         let full = ForYouSnapshot(hours: 12, audience: Data(), ids: ["a"], rankedAt: now, lastFullFetch: now)
         XCTAssertTrue(full.isFresh(at: now.addingTimeInterval(600), preloading: false))

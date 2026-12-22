@@ -130,10 +130,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             guard !Task.isCancelled else { return }
             let notify = SettingsStore.shared.receiveLocalNotifications
             let plan = BackgroundFeedRefresh.pending(account: AccountsState.shared.activeAccountPublicKey)
-            guard notify || plan != nil else { success = true; return }
+            let forYou = BackgroundPreparation.forYouEnabled(account: AccountsState.shared.activeAccountPublicKey)
+            guard notify || plan != nil || forYou else { success = true; return }
             scheduleAppRefresh(seconds: 180)
             let refresh = SettingsStore.shared.lowDataMode || ProcessInfo.processInfo.isLowPowerModeEnabled ? nil : plan
-            guard notify || refresh != nil else { success = true; return }
+            guard notify || refresh != nil || (forYou && BackgroundPreparation.allowed(account: AccountsState.shared.activeAccountPublicKey)) else { success = true; return }
             // Prepare
             guard !AccountsState.shared.activeAccountPublicKey.isEmpty else {
                 success = true
@@ -157,12 +158,13 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             // Setup connections
             let relays: [RelayData] = CloudRelay.fetchAll(context: DataProvider.shared().viewContext).map { $0.toStruct() }
             let targets = BackgroundFeedRefresh.targets(relays, account: accountData.publicKey)
+            var mentions: [String] = []
             if notify {
                 for relay in relays {
                     ConnectionPool.shared.addConnection(relay)
                 }
                 ConnectionPool.shared.connectAll()
-                await checkForNotifications(accountData: accountData)
+                mentions = await checkForNotifications(accountData: accountData)
                 guard !Task.isCancelled else { return }
                 await checkForDMNotifications(accountData: accountData)
                 guard !Task.isCancelled else { return }
@@ -172,17 +174,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
                 }
             }
 
-            if let refresh, refresh.account == accountData.publicKey, !targets.isEmpty,
-               UIApplication.shared.applicationState == .background {
-                let follows = accountData.followingPubkeys.union(accountData.privateFollowingPubkeys)
-                let authors = refresh.list == nil
-                    ? follows
-                    : await refresh.listAuthors(in: DataProvider.shared().newTaskContext())
-                if let authors, !authors.isEmpty, !Task.isCancelled, UIApplication.shared.applicationState == .background {
-                    if !notify { ConnectionPool.shared.connectFeedRelays(relays: targets) }
-                    await refresh.run(authors: authors, follows: follows, relays: targets)
-                    guard !Task.isCancelled else { return }
-                }
+            if !targets.isEmpty, BackgroundPreparation.allowed(account: accountData.publicKey),
+               refresh != nil || forYou || !mentions.isEmpty {
+                if !notify { ConnectionPool.shared.connectFeedRelays(relays: targets) }
+                let preparation = BackgroundPreparation(account: accountData.publicKey,
+                    follows: accountData.followingPubkeys.union(accountData.privateFollowingPubkeys),
+                    relays: targets, plan: refresh, mentions: mentions)
+                await preparation.run()
+                guard !Task.isCancelled else { return }
             }
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
@@ -247,17 +246,18 @@ func notificationBlockedPubkeys(provider: DataProvider = .shared()) async -> Set
 
 // Schedule a local notification for 1 or more mentions
 @MainActor
-func scheduleMentionNotification(_ candidates: [Mention], pubkey: String) async {
+@discardableResult
+func scheduleMentionNotification(_ candidates: [Mention], pubkey: String) async -> [String] {
     guard let blockedPubkeys = await notificationBlockedPubkeys(),
           SettingsStore.shared.receiveLocalNotifications,
           pubkey == AccountsState.shared.activeAccountPublicKey,
-          IS_CATALYST || AppState.shared.appIsInBackground else { return }
+          IS_CATALYST || AppState.shared.appIsInBackground else { return [] }
     let timestampKey = accountSpecificKey(pubkey, forKey: "last_local_notification_timestamp")
     let lastNotificationAt = UserDefaults.standard.integer(forKey: timestampKey)
     let mentions = candidates.filter {
         !blockedPubkeys.contains($0.senderPubkey) && $0.createdAt > lastNotificationAt
     }
-    guard !mentions.isEmpty else { return }
+    guard !mentions.isEmpty else { return [] }
 #if DEBUG
     L.og.debug("scheduleMentionNotification()")
 #endif
@@ -278,9 +278,11 @@ func scheduleMentionNotification(_ candidates: [Mention], pubkey: String) async 
     let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
     let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
     try? await UNUserNotificationCenter.current().add(request)
+    return Array(mentions.sorted { $0.createdAt > $1.createdAt }.compactMap(\.eventID).prefix(5))
 }
 
 struct Mention {
+    var eventID: String? = nil
     let senderPubkey: String
     let createdAt: Int64
     let name: String
@@ -397,10 +399,10 @@ final class BackgroundNotificationWait: @unchecked Sendable {
     }
 }
 
-func checkForNotifications(accountData: AccountData) async {
+func checkForNotifications(accountData: AccountData) async -> [String] {
     let receivedResponse = await waitForBackgroundNotifications(accountData: accountData, directMessages: false)
-    guard receivedResponse, !Task.isCancelled else { return }
-    await NotificationsViewModel.shared.checkForUnreadMentionsBackground(accountData: accountData)
+    guard receivedResponse, !Task.isCancelled else { return [] }
+    return await NotificationsViewModel.shared.checkForUnreadMentionsBackground(accountData: accountData)
 }
 
 func checkForDMNotifications(accountData: AccountData) async {

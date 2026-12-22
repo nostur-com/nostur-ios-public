@@ -222,7 +222,8 @@ extension AppView {
                 UserDefaults.standard.setValue(Date.now.timeIntervalSince1970, forKey: "last_new_posts_local_notification_timestamp")
             }
             if SettingsStore.shared.receiveLocalNotifications ||
-                BackgroundFeedRefresh.pending(account: AccountsState.shared.activeAccountPublicKey) != nil {
+                BackgroundFeedRefresh.pending(account: AccountsState.shared.activeAccountPublicKey) != nil ||
+                BackgroundPreparation.forYouEnabled(account: AccountsState.shared.activeAccountPublicKey) {
                 scheduleAppRefresh()
             }
             

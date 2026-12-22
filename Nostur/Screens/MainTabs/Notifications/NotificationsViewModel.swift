@@ -88,6 +88,7 @@ private func notificationMention(from event: Event, context: NSManagedObjectCont
     }()
 
     return Mention(
+        eventID: event.id,
         senderPubkey: event.pubkey,
         createdAt: event.created_at,
         name: event.contact?.anyName ?? "",
@@ -757,7 +758,7 @@ class NotificationsViewModel: ObservableObject {
     }    
     
     // async for background fetch, copy paste of checkForUnreadMentions() with withCheckedContinuation added
-    public func checkForUnreadMentionsBackground(accountData: AccountData) async {
+    public func checkForUnreadMentionsBackground(accountData: AccountData) async -> [String] {
 #if DEBUG
         L.og.debug("NotificationsViewModel.checkForUnreadMentionsBackground() \(accountData.anyName)")
 #endif
@@ -820,7 +821,7 @@ class NotificationsViewModel: ObservableObject {
                 continuation.resume(returning: (unreadMentionsCount, mentionsForNotification))
             }
         }
-        guard let (unreadMentionsCount, mentionsForNotification) = result, !Task.isCancelled else { return }
+        guard let (unreadMentionsCount, mentionsForNotification) = result, !Task.isCancelled else { return [] }
         let countChanged = await MainActor.run {
             guard self.isBackgroundMentionSnapshotCurrent(accountData),
                   unreadMentionsCount != self.unreadMentions_ else { return false }
@@ -828,8 +829,9 @@ class NotificationsViewModel: ObservableObject {
             return true
         }
         if countChanged && !mentionsForNotification.isEmpty {
-            await scheduleMentionNotification(mentionsForNotification, pubkey: accountData.publicKey)
+            return await scheduleMentionNotification(mentionsForNotification, pubkey: accountData.publicKey)
         }
+        return []
     }
     
     private func checkForUnreadNewPosts() {

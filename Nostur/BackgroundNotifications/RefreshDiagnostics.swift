@@ -17,6 +17,15 @@ final class RefreshDiagnostics: NSObject, MXMetricManagerSubscriber {
 
     @MainActor static func active() {
         if activated && wasBackgrounded { activation = "Warm resume" }
+        if let ids = defaults.stringArray(forKey: "diag.preparedIDs"), !ids.isEmpty {
+            defaults.removeObject(forKey: "diag.preparedIDs")
+            let context = DataProvider.shared().newTaskContext()
+            context.perform {
+                guard let blocked = try? CloudBlocked.fetchBlockedPubkeys(context: context) else { return }
+                let sample = BackgroundPostContext.inspect(Event.fetchEvents(ids, context: context), blocked: blocked, context: context)
+                defaults.set("At reopen · \(sample.ready)/\(ids.count) · \(Date().formatted())", forKey: "diag.atReopen")
+            }
+        }
         activated = true
         wasBackgrounded = false
     }
@@ -50,6 +59,12 @@ final class RefreshDiagnostics: NSObject, MXMetricManagerSubscriber {
                      forKey: "diag.feedRefresh")
     }
 
+    static func recordContext(before: BackgroundPostContext, after: BackgroundPostContext) {
+        defaults.set(after.postIDs, forKey: "diag.preparedIDs")
+        defaults.set("Authors and references ready · \(before.ready)/\(before.total) → \(after.ready)/\(after.total) · \(Date().formatted())",
+                     forKey: "diag.postContext")
+    }
+
     func didReceive(_ payloads: [MXMetricPayload]) {
         guard let payload = payloads.last, let exits = payload.applicationExitMetrics?.backgroundExitData else { return }
         let peak = payload.memoryMetrics?.peakMemoryUsage.converted(to: .megabytes).value
@@ -66,7 +81,9 @@ final class RefreshDiagnostics: NSObject, MXMetricManagerSubscriber {
 
     @MainActor static var report: String {
         let date = (defaults.object(forKey: "diag.background") as? Date)?.formatted() ?? "–"
-        return "\(summary)\nLast background \(date) · now \(footprint())\n\(defaults.string(forKey: "diag.exits") ?? "No MetricKit report yet")"
+        let context = defaults.string(forKey: "diag.postContext") ?? "No post preparation yet"
+        let reopening = defaults.string(forKey: "diag.atReopen") ?? "No reopening sample yet"
+        return "\(summary)\n\(context)\n\(reopening)\nLast background \(date) · now \(footprint())\n\(defaults.string(forKey: "diag.exits") ?? "No MetricKit report yet")"
     }
 }
 #endif

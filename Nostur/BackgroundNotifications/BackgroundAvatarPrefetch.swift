@@ -63,10 +63,20 @@ enum BackgroundAvatarPrefetch {
                 let context = DataProvider.shared().newTaskContext()
                 let candidates = await pictures(plan: plan, authors: authors, until: until, context: context)
                 let requests = await feedRequests(candidates, follows: follows, plan: plan)
-                guard !requests.isEmpty, wifi(monitor.currentPath), !Task.isCancelled else { return }
-                let pipeline = ImageProcessing.shared.pfp
-                guard let cache = pipeline.configuration.dataCache as? DataCache else { return }
-                let missing = missingOriginals(requests, pipeline: pipeline)
+                let previews = await context.perform {
+                    upcoming(plan: plan, authors: authors, until: until, context: context).flatMap { post -> [(String, URL)] in
+                        guard [1,20].contains(post.kind), !post.isMutedByWords,
+                              !post.fastTags.contains(where: { $0.0 == "content-warning" || ($0.0 == "t" && $0.1.lowercased() == "nsfw") })
+                        else { return [] }
+                        return post.fastTags.compactMap(feedThumbnail).prefix(4).map { (post.pubkey, $0) }
+                    }
+                }
+                let thumbnails = await feedRequests(previews, follows: follows, plan: plan, thumbnail: true)
+                guard wifi(monitor.currentPath), !Task.isCancelled else { return }
+                let avatars = ImageProcessing.shared.pfp
+                let content = ImageProcessing.shared.content
+                let missing = missingOriginals(requests, pipeline: avatars).map { ($0, avatars, false) }
+                    + missingOriginals(thumbnails, pipeline: content).prefix(5).map { ($0, content, true) }
                 guard !missing.isEmpty else { return }
                 let loader = DataLoader(configuration: configuration())
                 loader.prefersIncrementalDelivery = true
@@ -79,12 +89,13 @@ enum BackgroundAvatarPrefetch {
                     $0.isResumableDataEnabled = false
                 }
                 await withTaskGroup(of: Void.self) { batch in
-                    for request in missing {
+                    for (request, pipeline, thumbnail) in missing {
+                        guard let cache = pipeline.configuration.dataCache as? DataCache else { continue }
                         batch.addTask {
                             guard wifi(monitor.currentPath), await allowed(plan),
                                   let (data, response) = try? await downloads.data(for: request),
-                                  response?.url?.scheme == "https", !Task.isCancelled,
-                                  store(data, for: request, pipeline: pipeline) else { return }
+                                  response?.url?.scheme == "https", wifi(monitor.currentPath), await allowed(plan),
+                                  store(data, for: request, pipeline: pipeline, thumbnail: thumbnail) else { return }
                             // DataCache normally delays disk writes past task completion.
                             cache.flush(for: pipeline.cache.makeDataCacheKey(for: request))
                         }
@@ -96,25 +107,31 @@ enum BackgroundAvatarPrefetch {
         }
     }
 
+    // Call only from the owning context.
+    static func upcoming(plan: BackgroundFeedRefresh, authors: Set<String>, until: Int,
+                         context: NSManagedObjectContext) -> [Event] {
+        guard let blocked = try? CloudBlocked.fetchBlockedPubkeys(context: context) else { return [] }
+        let eligible = authors.subtracting(blocked)
+        guard !eligible.isEmpty else { return [] }
+        let events = Event.fetchRequest()
+        // The relay query includes a five-minute overlap for catch-up. Only
+        // warm avatars for posts newer than the previous top row.
+        let since = max(plan.since + 300, until - 86400)
+        var filters = [NSPredicate(format: "created_at > %lld AND created_at <= %lld AND pubkey IN %@ AND kind IN %@ AND flags != %@",
+                                    Int64(since), Int64(until), eligible, plan.kinds, "is_update")]
+        if plan.includeReplies == false {
+            filters.append(NSPredicate(format: "replyToRootId == nil AND replyToId == nil"))
+        }
+        events.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: filters)
+        events.sortDescriptors = [NSSortDescriptor(key: "created_at", ascending: plan.remember == true)]
+        events.fetchLimit = 15
+        return (try? context.fetch(events)) ?? []
+    }
+
     static func pictures(plan: BackgroundFeedRefresh, authors: Set<String>, until: Int,
                          context: NSManagedObjectContext) async -> [(String, URL)] {
         await context.perform {
-            guard let blocked = try? CloudBlocked.fetchBlockedPubkeys(context: context) else { return [] }
-            let eligible = authors.subtracting(blocked)
-            guard !eligible.isEmpty else { return [] }
-            let events = Event.fetchRequest()
-            // The relay query includes a five-minute overlap for catch-up. Only
-            // warm avatars for posts newer than the previous top row.
-            let since = max(plan.since + 300, until - 86400)
-            var filters = [NSPredicate(format: "created_at > %lld AND created_at <= %lld AND pubkey IN %@ AND kind IN %@ AND flags != %@",
-                                        Int64(since), Int64(until), eligible, plan.kinds, "is_update")]
-            if plan.includeReplies == false {
-                filters.append(NSPredicate(format: "replyToRootId == nil AND replyToId == nil"))
-            }
-            events.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: filters)
-            events.sortDescriptors = [NSSortDescriptor(key: "created_at", ascending: plan.remember == true)]
-            events.fetchLimit = 15
-            guard let posts = try? context.fetch(events), !posts.isEmpty else { return [] }
+            let posts = upcoming(plan: plan, authors: authors, until: until, context: context)
             let keys = posts.map(\.pubkey)
             let contacts = Contact.fetchByPubkeys(Set(keys), context: context)
             return keys.compactMap { key in
@@ -126,7 +143,7 @@ enum BackgroundAvatarPrefetch {
 
     @MainActor
     private static func feedRequests(_ candidates: [(String, URL)], follows: Set<String>,
-                                     plan: BackgroundFeedRefresh) -> [ImageRequest] {
+                                     plan: BackgroundFeedRefresh, thumbnail: Bool = false) -> [ImageRequest] {
         guard allowed(plan) else { return [] }
         let policy = SettingsStore.shared.autoDownloadFrom
         return candidates.compactMap { key, url in
@@ -136,7 +153,7 @@ enum BackgroundAvatarPrefetch {
                 guard policy == AutodownloadLevel.onlyWoT.rawValue,
                       WebOfTrust.shared.theWoTisReady, WebOfTrust.shared.isAllowed(key) else { return nil }
             }
-            return pfpImageRequestFor(url)
+            return thumbnail ? ImageRequest(url: url) : pfpImageRequestFor(url)
         }
     }
 
@@ -156,12 +173,18 @@ enum BackgroundAvatarPrefetch {
         return result
     }
 
-    static func store(_ data: Data, for request: ImageRequest, pipeline: ImagePipeline) -> Bool {
+    static func store(_ data: Data, for request: ImageRequest, pipeline: ImagePipeline, thumbnail: Bool = false) -> Bool {
         guard request.processors.isEmpty, data.count <= byteLimit,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetStatus(source) == .statusComplete, CGImageSourceGetCount(source) == 1,
               ProfileImageSafety.isSafeImageDimensions(data, policy: .profilePicture),
               !pipeline.cache.containsData(for: request) else { return false }
+        if thumbnail {
+            guard let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = metadata[kCGImagePropertyPixelWidth] as? Int,
+                  let height = metadata[kCGImagePropertyPixelHeight] as? Int,
+                  max(width, height) <= 1024 else { return false }
+        }
         pipeline.cache.storeCachedData(data, for: request)
         return true
     }

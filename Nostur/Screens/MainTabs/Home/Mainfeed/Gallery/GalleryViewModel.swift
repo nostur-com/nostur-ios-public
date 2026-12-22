@@ -494,9 +494,11 @@ struct GalleryItem: Identifiable, Equatable, Hashable {
     var imageInfo: ImageInfo?
     var gifInfo: GifInfo?
     var fallbackURLs: [URL]
+    let thumbnail: URL?
     var encryptedFile: FileMessageInfo?
         
-    init(url: URL, pubkey: String? = nil, eventId: String? = nil, dimensions: CGSize? = nil, blurhash: String? = nil, imageInfo: ImageInfo? = nil, gifInfo: GifInfo? = nil, encryptedFile: FileMessageInfo? = nil, fallbackURLs: [URL] = []) {
+    init(url: URL, pubkey: String? = nil, eventId: String? = nil, dimensions: CGSize? = nil, blurhash: String? = nil, imageInfo: ImageInfo? = nil, gifInfo: GifInfo? = nil, encryptedFile: FileMessageInfo? = nil, fallbackURLs: [URL] = [], thumbnail: URL? = nil) {
+        self.thumbnail = thumbnail
         self.url = url
         self.eventId = eventId
         self.id = Self.stableId(eventId: eventId, url: url)

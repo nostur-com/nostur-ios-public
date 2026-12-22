@@ -40,6 +40,14 @@ struct ForYouSnapshot: Codable, Equatable {
         return max(start, Int(lastFullFetch.timeIntervalSince1970) - 300)
     }
 
+    // A background sample cannot advance the full relay cursor. Repeated runs
+    // must keep the original displayed page until the reader accepts a refresh.
+    static func backgroundPage(hours: Int, audience: Data, ids: [String], now: Date, previous: Self?) -> Self {
+        let saved = previous.flatMap { $0.hours == hours && $0.audience == audience ? $0 : nil }
+        return Self(hours: hours, audience: audience, ids: ids, displayed: saved?.displayed ?? saved?.ids,
+                    rankedAt: now, limited: true, lastFullFetch: saved?.lastFullFetch)
+    }
+
     func save(account: String, defaults: UserDefaults = .standard) {
         guard !ids.isEmpty, let data = try? JSONEncoder().encode(self) else { return }
         defaults.set(data, forKey: "forYou.ranking." + account)
@@ -89,14 +97,18 @@ struct ForYouRanking {
         }.map(\.key)
     }
 
-    static func rankedIDs(follows: Set<String>, since: Int, day: Range<Int>?) async -> [String] {
-        let context = bg()
+    static func rankedIDs(follows: Set<String>, since: Int, day: Range<Int>?, background: Bool = false) async -> [String] {
+        let context = background ? DataProvider.shared().newTaskContext() : bg()
         return await context.perform {
             let request = Event.fetchRequest()
             request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
                 day.map(HotViewModel.dayPredicate) ?? NSPredicate(format: "created_at > %lld", Int64(since)),
                 NSPredicate(format: "kind IN {6,16,7} AND pubkey IN %@ AND groupId == nil", follows)
             ])
+            if background {
+                request.sortDescriptors = [NSSortDescriptor(key: "created_at", ascending: false)]
+                request.fetchLimit = 3000
+            }
             request.fetchBatchSize = 250
             guard let events = try? context.fetch(request) else { return [] }
             var ranking = Self()

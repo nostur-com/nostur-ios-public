@@ -337,6 +337,19 @@ struct MediaPlaceholder: View {
                             .clipped()
                     }
                 }
+                .overlay {
+                    // Disk-only preview. Never let a provisional image resize the row.
+                    if autoload, !isNSFW, !fullScreen, galleryItem.encryptedFile == nil,
+                       let thumbnail = galleryItem.thumbnail {
+                        LazyImage(request: ImageRequest(url: thumbnail, options: [.returnCacheDataDontLoad])) { state in
+                            if let image = state.image {
+                                image.resizable().scaledToFit()
+                            }
+                        }
+                        .pipeline(ImageProcessing.shared.content)
+                        .allowsHitTesting(false)
+                    }
+                }
                 .frame(
                     width: availableWidth,
                     height: height

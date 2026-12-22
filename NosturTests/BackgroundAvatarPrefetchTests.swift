@@ -5,6 +5,34 @@ import XCTest
 @testable import Nostur
 
 final class BackgroundAvatarPrefetchTests: XCTestCase {
+    @MainActor
+    func testThumbnailReopensOfflineUsingOnlyItsOwnURL() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let cache = try DataCache(path: path)
+        let pipeline = ImagePipeline {
+            $0.dataCache = cache
+            $0.dataCachePolicy = .storeOriginalData
+        }
+        let url = try XCTUnwrap(URL(string: "https://example.org/thumb.png"))
+        let thumb = ImageRequest(url: url)
+        let original = ImageRequest(url: URL(string: "https://example.org/full.png")!)
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 60, height: 40)).pngData { _ in }
+        XCTAssertFalse(BackgroundAvatarPrefetch.store(Data(count: 200_001), for: thumb, pipeline: pipeline, thumbnail: true))
+        XCTAssertTrue(BackgroundAvatarPrefetch.store(data, for: thumb, pipeline: pipeline, thumbnail: true))
+        XCTAssertFalse(pipeline.cache.containsData(for: original))
+        XCTAssertNil(pipeline.cache.cachedImage(for: thumb, caches: .memory))
+        await Task.detached { cache.flush() }.value
+        let reopened = try DataCache(path: path)
+        let offline = ImagePipeline {
+            $0.dataCache = reopened
+            $0.dataCachePolicy = .storeOriginalData
+            $0.dataLoader = OfflineAvatarLoader()
+        }
+        let image = try await offline.image(for: ImageRequest(url: url, options: [.returnCacheDataDontLoad]))
+        XCTAssertGreaterThan(image.size.width, 0)
+    }
+
     func testSessionForbidsCellularAndMeteredFallback() {
         let config = BackgroundAvatarPrefetch.configuration()
         XCTAssertFalse(config.allowsCellularAccess)

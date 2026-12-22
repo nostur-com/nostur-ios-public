@@ -247,10 +247,20 @@ class HotViewModel: ObservableObject {
         let current = follows
         let audience = await Task.detached(priority: .utility) { ForYouSnapshot.fingerprint(current) }.value
         guard valid else { return }
-        if local, snapshot == nil {
-            snapshot = ForYouSnapshot.read(account: account, hours: hours, audience: audience)
-        }
         let cutoff = Int(start.timeIntervalSince1970) - hours * 3600
+        // A background refresh can finish while this model remains alive.
+        // Prepare its rows without replacing the list the user left on screen.
+        if local, !explicit, !force,
+           let saved = ForYouSnapshot.read(account: account, hours: hours, audience: audience),
+           snapshot == nil || saved.rankedAt > (snapshot?.rankedAt ?? .distantPast) {
+            snapshot = saved
+            discardPrepared()
+            if !hotPosts.isEmpty, saved.isFresh(at: start, preloading: true) {
+                let eligible = await ForYouRanking.eligibleIDs(saved.ids, since: cutoff, day: day)
+                await prepare(eligible)
+                guard valid else { return }
+            }
+        }
         if !explicit, let saved = snapshot {
             if !speculative && (hotPosts.isEmpty || (visit && hasPreparedRanking)) {
                 let ids = await ForYouRanking.eligibleIDs(saved.displayed ?? saved.ids, since: cutoff, day: day)
@@ -258,7 +268,10 @@ class HotViewModel: ObservableObject {
                 await show(ids)
                 if valid, local, saved.displayed != nil, saved.isFresh(at: start, preloading: true) {
                     let eligible = await ForYouRanking.eligibleIDs(saved.ids, since: cutoff, day: day)
-                    await prepare(eligible)
+                    guard valid else { return }
+                    // If the entire old page expired, there is no position to preserve.
+                    if hotPosts.isEmpty { await show(eligible) }
+                    else { await prepare(eligible) }
                 }
             }
             guard valid else { return }

@@ -66,7 +66,7 @@ class NRContentElementBuilder {
                 else if Self.imageFileExtensions.contains(pathExtension) {
                     if let url = parsedURL {
                         let iMeta: iMetaInfo? = findImeta(fastTags, url: matchString)
-                        appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? []))
+                        appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? [], thumbnail: iMeta?.thumbnail))
                     }
                     else {
                         result.append(ContentElement.text(NRTextParser.shared.parseText(fastTags: fastTags, event: event, text:matchString, primaryColor: primaryColor)))
@@ -85,7 +85,7 @@ class NRContentElementBuilder {
                     if let url = parsedURL {
                         let iMeta = findImeta(fastTags, url: matchString)
                         if iMeta?.mimeType?.hasPrefix("image/") == true {
-                            appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? []))
+                            appendImage(GalleryItem(url: url, pubkey: event?.pubkey, eventId: event?.id, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? [], thumbnail: iMeta?.thumbnail))
                         }
                         else if iMeta?.mimeType?.hasPrefix("video/") == true {
                             result.append(ContentElement.video(MediaContent(url: url, dimensions: iMeta?.size, blurHash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile)))
@@ -493,6 +493,7 @@ private func getTagValues(_ tag: FastTag) -> [String?] {
 }
 
 struct iMetaInfo: Sendable {
+    var thumbnail: URL? = nil
     var size: CGSize?
     var blurHash: String?
     var mimeType: String? = nil
@@ -536,6 +537,21 @@ func findImeta(_ fastTags: [FastTag], url:String) -> iMetaInfo? {
     if let imeta = findImetaFromUrl(url) { return imeta }
     
     return nil
+}
+
+// Never substitute an original or a third-party host for a missing preview.
+func feedThumbnail(_ tag: FastTag) -> URL? {
+    guard tag.0 == "imeta", let original = imageUrlFromIMetaFastTag(tag),
+          original.scheme == "https", let host = original.host, !host.isEmpty,
+          ["jpg", "jpeg", "png", "webp", "heic", "avif"].contains(original.pathExtension.lowercased()) else { return nil }
+    let fields = getTagValues(tag).compactMap { $0 }
+    guard !fields.contains(where: { $0.hasPrefix("decryption-") || $0.lowercased() == "m image/gif" }),
+          let value = fields.first(where: { $0.hasPrefix("thumb ") }),
+          let url = URL(string: String(value.dropFirst(6))),
+          url.scheme == "https", url.host == host, url.port == original.port, url.user == nil, url.password == nil,
+          url.path != original.path, ["jpg", "jpeg", "png", "webp"].contains(url.pathExtension.lowercased())
+    else { return nil }
+    return url
 }
 
 func iMetaFromFastTag(_ fastTag: FastTag) -> iMetaInfo? {
@@ -616,8 +632,9 @@ func iMetaFromFastTag(_ fastTag: FastTag) -> iMetaInfo? {
         nil
     }
     
-    if blurHash != nil || size != nil || mimeType != nil || encryptedFile != nil || !fallbackURLs.isEmpty {
-        return iMetaInfo(size: size, blurHash: blurHash, mimeType: mimeType, encryptedFile: encryptedFile, fallbackURLs: fallbackURLs, hash: encryptedHash, fileSize: fileSize)
+    let thumbnail = feedThumbnail(fastTag)
+    if thumbnail != nil || blurHash != nil || size != nil || mimeType != nil || encryptedFile != nil || !fallbackURLs.isEmpty {
+        return iMetaInfo(thumbnail: thumbnail, size: size, blurHash: blurHash, mimeType: mimeType, encryptedFile: encryptedFile, fallbackURLs: fallbackURLs, hash: encryptedHash, fileSize: fileSize)
     }
     
     return nil
@@ -681,5 +698,5 @@ func imageUrlFromIMetaFastTag(_ tag: FastTag) -> URL? {
 func galleryItemFromIMetaFastTag(_ tag: FastTag, pubkey: String? = nil, eventId: String? = nil) -> GalleryItem? {
     guard let url = imageUrlFromIMetaFastTag(tag) else { return nil }
     let iMeta: iMetaInfo? = iMetaFromFastTag(tag)
-    return GalleryItem(url: url, pubkey: pubkey, eventId: eventId, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? [])
+    return GalleryItem(url: url, pubkey: pubkey, eventId: eventId, dimensions: iMeta?.size, blurhash: iMeta?.blurHash, encryptedFile: iMeta?.encryptedFile, fallbackURLs: iMeta?.fallbackURLs ?? [], thumbnail: iMeta?.thumbnail)
 }
