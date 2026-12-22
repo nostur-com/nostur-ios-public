@@ -7,6 +7,20 @@ import Testing
 @testable import Nostur
 
 struct NotificationNeedsUpdateTests {
+    @Test func swipesFollowTheNotificationStripWithoutWrapping() {
+        var page = NotificationPage(storedTab: "Posts")
+        #expect(page == .mentions)
+        #expect(page.adjacent(-1) == nil)
+        for name in ["New Posts", "Reactions", "Reposts", "Zaps", "Followers"] {
+            let next = page.adjacent(1)
+            #expect(next?.rawValue == name)
+            #expect(next?.adjacent(-1) == page)
+            page = NotificationPage(storedTab: name)
+        }
+        #expect(page.adjacent(1) == nil)
+        #expect(page.adjacent(-2) == nil)
+    }
+
 
     @Test func unrelatedKind1DoesNotClearPendingReactionUpdate() {
         let afterReaction = NotificationsViewModel.mergeNeedsUpdate(

@@ -51,6 +51,46 @@ struct NotificationsContainer: View {
     }
 }
 
+enum NotificationPage: String, CaseIterable {
+    case mentions = "Mentions", newPosts = "New Posts", reactions = "Reactions"
+    case reposts = "Reposts", zaps = "Zaps", followers = "Followers"
+
+    init(storedTab: String) {
+        // Older versions saved Mentions as "Posts".
+        self = Self(rawValue: storedTab) ?? .mentions
+    }
+
+    var index: Int { Self.allCases.firstIndex(of: self)! }
+
+    func adjacent(_ direction: Int) -> Self? {
+        guard direction == -1 || direction == 1 else { return nil }
+        let target = index + direction
+        return Self.allCases.indices.contains(target) ? Self.allCases[target] : nil
+    }
+
+    var icon: String {
+        switch self {
+        case .mentions: "text.bubble"
+        case .newPosts: "bell"
+        case .reactions: "heart"
+        case .reposts: "arrow.2.squarepath"
+        case .zaps: "bolt"
+        case .followers: "person.3"
+        }
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .mentions: "Mentions"
+        case .newPosts: "New Posts"
+        case .reactions: "Reactions"
+        case .reposts: "Reposts"
+        case .zaps: "Zaps"
+        case .followers: "Followers"
+        }
+    }
+}
+
 struct NotificationsScreen: View {
     @ObservedObject public var account: CloudAccount
     
@@ -66,77 +106,96 @@ struct NotificationsScreen: View {
     @AppStorage("selected_tab") private var selectedTab = "Main"
     @State private var showNotificationSettings = false
     
-    @AppStorage("notifications_mute_reactions") private var muteReactions: Bool = false
-    @AppStorage("notifications_mute_zaps") private var muteZaps: Bool = false
-    
+    @State private var motion = FeedSwipeMotion()
+
+    private var isVisible: Bool {
+        selectedTab == "Notifications" && navPath.count == 0 && !showNotificationSettings
+    }
+
+    private func badge(for page: NotificationPage) -> (count: Int, muted: Bool) {
+        switch page {
+        case .mentions: (nvm.unreadMentions, false)
+        case .newPosts: (nvm.unreadNewPosts, false)
+        case .reactions: (nvm.unreadReactions_, nvm.muteReactions)
+        case .reposts: (nvm.unreadReposts_, nvm.muteReposts)
+        case .zaps: (nvm.unreadFailedZaps_ + (nvm.muteZaps ? 0 : nvm.unreadZaps_), nvm.muteZaps)
+        case .followers: (nvm.unreadNewFollowers_, nvm.muteFollows)
+        }
+    }
+
+    @ViewBuilder
+    private func notifications(for page: NotificationPage) -> some View {
+        switch page {
+        case .mentions: NotificationsMentions(pubkey: account.publicKey, navPath: $navPath)
+        case .newPosts: NotificationsNewPosts(navPath: $navPath)
+        case .reactions: NotificationsReactions(pubkey: account.publicKey, navPath: $navPath)
+        case .reposts: NotificationsReposts(pubkey: account.publicKey, navPath: $navPath)
+        case .zaps: NotificationsZaps(pubkey: account.publicKey, navPath: $navPath)
+        case .followers: NotificationsFollowers(pubkey: account.publicKey, navPath: $navPath)
+        }
+    }
+
+    private func pages(selected: NotificationPage) -> some View {
+        ZStack {
+            ForEach(NotificationPage.allCases, id: \.rawValue) { page in
+                Group {
+                    if selected == page {
+                        notifications(for: page)
+                    } else if abs(page.index - selected.index) == 1 {
+                        FeedLoadingPreview { Label(page.title, systemImage: page.icon) }
+                    } else {
+                        Color.clear
+                    }
+                }
+                .modifier(FeedPagePosition(relativeIndex: page.index - selected.index, motion: motion))
+            }
+        }
+        .modifier(FeedSwipeModifier(motion: motion, isEnabled: isVisible,
+            canSwipeBackward: selected.adjacent(-1) != nil, canSwipeForward: selected.adjacent(1) != nil,
+            onSwipe: { direction in
+                guard isVisible, let destination = selected.adjacent(direction) else { return }
+                tab = destination.rawValue
+            }, pageCount: NotificationPage.allCases.count, selectedIndex: selected.index,
+            selectionID: selected.rawValue))
+    }
+
     var body: some View {
 #if DEBUG
         let _ = nxLogChanges(of: Self.self)
 #endif
+        let selected = NotificationPage(storedTab: tab)
         VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    TabButton(action: {
-                        withAnimation {
-                            tab = "Mentions"
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(NotificationPage.allCases, id: \.rawValue) { page in
+                            let badge = badge(for: page)
+                            TabButton(action: {
+                                withAnimation { tab = page.rawValue }
+                            }, systemIcon: page.icon, selected: selected == page,
+                               unread: badge.count, muted: badge.muted)
+                            .accessibilityLabel(Text(page.title))
                         }
-                    }, systemIcon: "text.bubble", selected: tab == "Mentions", unread: nvm.unreadMentions)
-                    
-                    TabButton(action: {
-                        withAnimation {
-                            tab = "New Posts"
-                        }
-                    }, systemIcon: "bell", selected: tab == "New Posts", unread: nvm.unreadNewPosts)
-                    
-                    TabButton(action: {
-                        withAnimation {
-                            tab = "Reactions"
-                        }
-                    }, systemIcon: "heart", selected: tab == "Reactions", unread: nvm.unreadReactions_, muted: nvm.muteReactions)
-                    
-                    TabButton(action: {
-                        withAnimation {
-                            tab = "Reposts"
-                        }
-                    }, systemIcon: "arrow.2.squarepath", selected: tab == "Reposts", unread: nvm.unreadReposts_, muted: nvm.muteReposts)
-                    
-                    TabButton(action: {
-                        withAnimation {
-                            tab = "Zaps"
-                        }
-                    }, systemIcon: "bolt", selected: tab == "Zaps", unread: nvm.muteZaps ? nvm.unreadFailedZaps_ : (nvm.unreadZaps_ + nvm.unreadFailedZaps_), muted: nvm.muteZaps)
-                    
-                    TabButton(action: {
-                        withAnimation {
-                            tab = "Followers"
-                        }
-                    }, systemIcon: "person.3", selected: tab == "Followers", unread: nvm.unreadNewFollowers_, muted: nvm.muteFollows)
+                    }
+                    .frame(minWidth: availableWidth)
                 }
-                .frame(minWidth: availableWidth)
+                .frame(width: availableWidth)
+                .onAppear { proxy.scrollTo(selected.rawValue) }
+                .onValueChange(selected) { _, page in
+                    withAnimation { proxy.scrollTo(page.rawValue) }
+                }
             }
-            .frame(width: availableWidth)
-            
+
             NotificationPermissionBanner()
             RelayConfigNotOptimalBanner()
             
             // List/ScrollView must be the expanding primary scroller (no Spacer competing for height),
             // or tabBarMinimizeBehavior(.onScrollDown) will not attach on iOS 26.
             AvailableWidthContainer {
-                switch (tab) {
-                    case "Mentions", "Posts": // (old name was "Posts")
-                        NotificationsMentions(pubkey: account.publicKey, navPath: $navPath)
-                    case "New Posts":
-                        NotificationsNewPosts(navPath: $navPath)
-                    case "Reactions":
-                        NotificationsReactions(pubkey: account.publicKey, navPath: $navPath)
-                    case "Reposts":
-                        NotificationsReposts(pubkey: account.publicKey, navPath: $navPath)
-                    case "Zaps":
-                        NotificationsZaps(pubkey: account.publicKey, navPath: $navPath)
-                    case "Followers":
-                        NotificationsFollowers(pubkey: account.publicKey, navPath: $navPath)
-                    default:
-                        EmptyView()
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    pages(selected: selected)
+                } else {
+                    notifications(for: selected)
                 }
             }
             .padding(.top, GUTTER)
@@ -145,8 +204,8 @@ struct NotificationsScreen: View {
             
             AudioOnlyBarSpace()
         }
-        .modifier(NotificationReadVisibility(nvm: nvm, pubkey: account.publicKey, tab: tab,
-                                             isVisible: selectedTab == "Notifications" && navPath.count == 0 && !showNotificationSettings))
+        .modifier(NotificationReadVisibility(nvm: nvm, pubkey: account.publicKey, tab: selected.rawValue,
+                                             isVisible: isVisible))
         .overlay(alignment: .bottom) {
             if settings.statusBubble {
                 ProcessingStatus()
