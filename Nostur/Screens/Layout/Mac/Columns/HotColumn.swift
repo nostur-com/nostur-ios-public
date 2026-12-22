@@ -12,7 +12,6 @@ struct HotColumn: View {
     @Environment(\.theme) var theme
     @StateObject private var vm = HotViewModel()
     @State private var showSettings = false
-    @State private var isRefreshing = false
     
     var body: some View {
         Hot(isColumn: true)
@@ -62,35 +61,36 @@ struct HotColumn: View {
     @ToolbarContentBuilder
     private var refreshButton: some ToolbarContent {
         ToolbarItem(placement: .navigationBarTrailing) {
-            if isRefreshing {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(width: 24, height: 24)
-                    .accessibilityLabel("Refreshing For You")
-            } else if !isFeedLoading {
-                Button {
-                    guard !isRefreshing else { return }
-                    isRefreshing = true
-                    Task { @MainActor in
-                        defer { isRefreshing = false }
-                        await vm.refresh()
-                    }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .frame(width: 24, height: 24)
-                }
-                .accessibilityLabel("Refresh")
-                .help("Refresh")
-            }
+            HotColumnRefreshButton(vm: vm, progressLabel: "Refreshing For You")
         }
     }
-    
-    private var isFeedLoading: Bool {
-        switch vm.state {
-        case .initializing, .loading, .fetchingFromFollows:
-            return true
-        case .ready, .timeout:
-            return false
+}
+
+struct HotColumnRefreshButton: View {
+    @ObservedObject var vm: HotViewModel
+    let progressLabel: LocalizedStringKey
+    @State private var isRefreshing = false
+
+    var body: some View {
+        if isRefreshing {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 24, height: 24)
+                .accessibilityLabel(progressLabel)
+        } else if vm.state == .ready || vm.state == .timeout {
+            Button {
+                guard !isRefreshing else { return }
+                isRefreshing = true
+                Task { @MainActor in
+                    defer { isRefreshing = false }
+                    await vm.refresh()
+                }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .frame(width: 24, height: 24)
+            }
+            .accessibilityLabel("Refresh")
+            .help("Refresh")
         }
     }
 }

@@ -247,11 +247,8 @@ private struct ThisDayFeed: View {
 
     private var refreshButton: some ToolbarContent {
         ToolbarItem(placement: .navigationBarTrailing) {
-            if vm.state == .ready || vm.state == .timeout {
-                Button(String(localized: "Refresh"), systemImage: "arrow.clockwise") {
-                    vm.reload()
-                }
-            }
+            HotColumnRefreshButton(vm: vm, progressLabel: "Refreshing This day on nostr")
+                .id(vm.day)
         }
     }
 }
