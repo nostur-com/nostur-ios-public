@@ -594,7 +594,14 @@
       }
     },
     "(You)" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "(Jij)"
+          }
+        }
+      }
     },
     "[__Source code__](https://github.com/nostur-com/nostur-ios-public)" : {
       "localizations" : {
@@ -2467,6 +2474,12 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "%1$lld %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
             "value" : "%1$lld %2$@"
           }
         }
@@ -5732,7 +5745,14 @@
       }
     },
     "A collection limit was reached. Some events may be missing." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bij het verzamelen is een limiet bereikt. Mogelijk ontbreken er gebeurtenissen."
+          }
+        }
+      }
     },
     "A customizable social client from Soapbox." : {
       "localizations" : {
@@ -5779,7 +5799,14 @@
       }
     },
     "A follow list update is waiting to publish. Try again in a few seconds." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een wijziging in je volglijst staat klaar voor publicatie. Probeer het over een paar seconden opnieuw."
+          }
+        }
+      }
     },
     "A nostr client for iOS & macOS - nostur.com" : {
       "localizations" : {
@@ -5958,7 +5985,14 @@
       }
     },
     "A snapshot of another post is being saved." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er wordt een snapshot van een ander bericht opgeslagen."
+          }
+        }
+      }
     },
     "A source capped one timestamp. Some history remains unresolved." : {
       "localizations" : {
@@ -6077,6 +6111,12 @@
             "state" : "new",
             "value" : "About %1$@ sec per post · %2$lld bits"
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ongeveer %1$@ sec. per bericht · %2$lld bit"
+          }
         }
       }
     },
@@ -6175,7 +6215,14 @@
       }
     },
     "About For You" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over Voor jou"
+          }
+        }
+      }
     },
     "About history" : {
       "localizations" : {
@@ -6289,7 +6336,14 @@
       }
     },
     "About the snapshot format (NID-05)" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Over de snapshotindeling (NID-05)"
+          }
+        }
+      }
     },
     "About these permissions" : {
       "localizations" : {
@@ -8459,7 +8513,14 @@
       }
     },
     "Allow notifications for Nostur in Settings to set a reminder." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sta in Instellingen meldingen van Nostur toe om een herinnering in te stellen."
+          }
+        }
+      }
     },
     "Allow once" : {
       "localizations" : {
@@ -8594,7 +8655,14 @@
       }
     },
     "Also include replies, reposts, quotes, reactions, zaps and their authors." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voeg ook antwoorden, reposts, citaten, reacties, zaps en de bijbehorende auteurs toe."
+          }
+        }
+      }
     },
     "Always allow" : {
       "localizations" : {
@@ -8663,7 +8731,14 @@
       }
     },
     "Amount in sats" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bedrag in sats"
+          }
+        }
+      }
     },
     "and %lld more" : {
       "extractionState" : "stale",
@@ -8843,7 +8918,14 @@
       }
     },
     "Anonymous or unknown" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anoniem of onbekend"
+          }
+        }
+      }
     },
     "Answer" : {
       "comment" : "Placeholder for a poll answer",
@@ -9446,7 +9528,14 @@
       }
     },
     "Audio only. Your microphone starts muted." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alleen audio. Je microfoon staat bij binnenkomst uit."
+          }
+        }
+      }
     },
     "auth required" : {
       "comment" : "Small label to indicate auth is required",
@@ -12168,7 +12257,14 @@
       }
     },
     "Check your wallet activity before trying again. The payment may have gone through." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Controleer de transacties in je portemonnee voordat je het opnieuw probeert. Mogelijk is de betaling al verwerkt."
+          }
+        }
+      }
     },
     "Checked" : {
       "localizations" : {
@@ -12266,7 +12362,14 @@
       }
     },
     "Checking payment…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Betaling controleren…"
+          }
+        }
+      }
     },
     "Checking profile on relays…" : {
       "localizations" : {
@@ -12379,7 +12482,14 @@
       }
     },
     "Checking replies (%lld interactions)" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Antwoorden controleren (aantal interacties: %lld)"
+          }
+        }
+      }
     },
     "Checking what your follows found funny..." : {
       "localizations" : {
@@ -13334,7 +13444,14 @@
       }
     },
     "Choosing a save option downloads a copy to this device." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als je een opslagoptie kiest, wordt er een kopie naar dit apparaat gedownload."
+          }
+        }
+      }
     },
     "Choosing your standout posts and people." : {
       "localizations" : {
@@ -14008,7 +14125,14 @@
       }
     },
     "Collapsed" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingeklapt"
+          }
+        }
+      }
     },
     "Collecting conversations, reactions, reposts and zaps." : {
       "localizations" : {
@@ -14033,7 +14157,14 @@
       }
     },
     "Collecting interactions" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Interacties verzamelen"
+          }
+        }
+      }
     },
     "Collecting your posts, month by month." : {
       "localizations" : {
@@ -15888,7 +16019,14 @@
       }
     },
     "Copy event ID" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopieer gebeurtenis-ID"
+          }
+        }
+      }
     },
     "Copy image URL" : {
       "localizations" : {
@@ -15913,7 +16051,14 @@
       }
     },
     "Copy link" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopieer link"
+          }
+        }
+      }
     },
     "Copy Link" : {
       "localizations" : {
@@ -16344,7 +16489,14 @@
       }
     },
     "Could not fetch a Lightning invoice" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De Lightning-factuur kon niet worden opgehaald"
+          }
+        }
+      }
     },
     "Could not fetch invoice" : {
       "comment" : "Error message",
@@ -16459,10 +16611,24 @@
       }
     },
     "Could not open %@ for this invoice" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ kon niet worden geopend voor deze factuur"
+          }
+        }
+      }
     },
     "Could not open a Lightning wallet" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er kon geen Lightning-portemonnee worden geopend"
+          }
+        }
+      }
     },
     "Could not parse JSON" : {
       "comment" : "Error message",
@@ -16690,7 +16856,14 @@
       }
     },
     "Could not sign the zap request" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het zapverzoek kon niet worden ondertekend"
+          }
+        }
+      }
     },
     "Could not update badge" : {
       "localizations" : {
@@ -16803,10 +16976,24 @@
       }
     },
     "Couldn't find a signed copy of this post. Check your relay connections and try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is geen ondertekende kopie van dit bericht gevonden. Controleer je verbindingen met de relays en probeer het opnieuw."
+          }
+        }
+      }
     },
     "Couldn’t get a payment request from this address." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er kon geen betaalverzoek worden opgehaald via dit adres."
+          }
+        }
+      }
     },
     "Couldn’t load all poll results. Try again." : {
       "localizations" : {
@@ -18367,7 +18554,14 @@
       }
     },
     "Delete this snapshot?" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze snapshot verwijderen?"
+          }
+        }
+      }
     },
     "Deleting in %lld seconds" : {
       "comment" : "Text that is counting down when you are deleting your account",
@@ -20159,13 +20353,34 @@
       }
     },
     "Embedded post unavailable" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingesloten bericht niet beschikbaar"
+          }
+        }
+      }
     },
     "Embedded posts" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingesloten berichten"
+          }
+        }
+      }
     },
     "Embedded posts (%lld)" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingesloten berichten (%lld)"
+          }
+        }
+      }
     },
     "Emoji collection update" : {
       "localizations" : {
@@ -20864,7 +21079,14 @@
       }
     },
     "Enter a Lightning invoice, Lightning address or LNURL-pay code." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer een Lightning-factuur, Lightning-adres of LNURL-pay-code in."
+          }
+        }
+      }
     },
     "Enter a NIP-96 compatible media server address to host your images" : {
       "localizations" : {
@@ -20889,7 +21111,14 @@
       }
     },
     "Enter a valid amount in whole sats." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer een geldig bedrag in hele sats in."
+          }
+        }
+      }
     },
     "Enter a valid HTTPS address." : {
       "localizations" : {
@@ -20958,7 +21187,14 @@
       }
     },
     "Enter amount" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer bedrag in"
+          }
+        }
+      }
     },
     "Enter between %@ and %@ sats" : {
       "localizations" : {
@@ -20966,6 +21202,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Enter between %1$@ and %2$@ sats"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer een bedrag tussen %1$@ en %2$@ sats in"
           }
         }
       }
@@ -21579,10 +21821,24 @@
       }
     },
     "Expand player" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Klap speler uit"
+          }
+        }
+      }
     },
     "Expanded" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uitgeklapt"
+          }
+        }
+      }
     },
     "Expired" : {
       "comment" : "Button of an expired lightning invoice (disabled)",
@@ -21608,7 +21864,14 @@
       }
     },
     "Expires %@" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verloopt %@"
+          }
+        }
+      }
     },
     "Explore" : {
       "comment" : "Button to go to the Explore tab\nFeed title\nTab title for the Explore feed",
@@ -22895,7 +23158,14 @@
       }
     },
     "Finding profiles" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Profielen zoeken"
+          }
+        }
+      }
     },
     "Finding replies, reactions, reposts, quotes and zaps linked directly to your posts." : {
       "localizations" : {
@@ -22920,7 +23190,14 @@
       }
     },
     "Finding the post" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bericht zoeken"
+          }
+        }
+      }
     },
     "Finding your highlights…" : {
       "localizations" : {
@@ -23545,7 +23822,14 @@
       }
     },
     "For You shows posts based on interactions by people you follow." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In 'Voor jou' zie je berichten op basis van interacties van mensen die je volgt."
+          }
+        }
+      }
     },
     "For You time frame" : {
       "localizations" : {
@@ -24037,7 +24321,14 @@
       }
     },
     "Guest name" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gastnaam"
+          }
+        }
+      }
     },
     "h" : {
       "comment" : "short for hours (ago), appended to number. Example: 7h",
@@ -24372,7 +24663,14 @@
       }
     },
     "Hide from feed" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verberg uit feed"
+          }
+        }
+      }
     },
     "Hide highlights or people you’d rather leave out. Preview your image, then choose Prepare post to make an editable draft." : {
       "extractionState" : "stale",
@@ -24737,25 +25035,74 @@
       }
     },
     "HiveTalk" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HiveTalk"
+          }
+        }
+      }
     },
     "HiveTalk could not issue a room token. Try again later." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk kon geen toegangstoken voor de ruimte verstrekken. Probeer het later opnieuw."
+          }
+        }
+      }
     },
     "HiveTalk denied access. The room may be locked or require an invitation." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk heeft de toegang geweigerd. Mogelijk is de ruimte vergrendeld of heb je een uitnodiging nodig."
+          }
+        }
+      }
     },
     "HiveTalk requires a permanent room for native apps. Temporary rooms can’t be joined in Nostur." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voor native apps vereist HiveTalk een permanente ruimte. In Nostur kun je niet deelnemen aan tijdelijke ruimtes."
+          }
+        }
+      }
     },
     "HiveTalk starts in 5 minutes" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk begint over 5 minuten"
+          }
+        }
+      }
     },
     "HiveTalk starts now" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk begint nu"
+          }
+        }
+      }
     },
     "HiveTalk: %@" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk: %@"
+          }
+        }
+      }
     },
     "Home" : {
       "localizations" : {
@@ -25462,10 +25809,24 @@
       }
     },
     "Import ZIP archive" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importeer ZIP-archief"
+          }
+        }
+      }
     },
     "Imported archive. Media and completeness are supplied by the archive creator." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archief geïmporteerd. De maker van het archief bepaalt welke media zijn opgenomen en hoe volledig het archief is."
+          }
+        }
+      }
     },
     "Importing video…" : {
       "localizations" : {
@@ -25646,7 +26007,14 @@
       }
     },
     "Include media, quoted posts, profiles and profile pictures." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Neem media, geciteerde berichten, profielen en profielfoto’s op."
+          }
+        }
+      }
     },
     "Include Nostur caption when sharing posts" : {
       "comment" : "Setting on settings screen",
@@ -25695,7 +26063,14 @@
       }
     },
     "Include private replies" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Neem privéantwoorden op"
+          }
+        }
+      }
     },
     "Include relay-restricted content" : {
       "extractionState" : "stale",
@@ -26123,7 +26498,14 @@
       }
     },
     "Invoice details" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Factuurgegevens"
+          }
+        }
+      }
     },
     "Is bookmarked: %@" : {
       "localizations" : {
@@ -26259,13 +26641,34 @@
       }
     },
     "Join as guest" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Neem deel als gast"
+          }
+        }
+      }
     },
     "Join HiveTalk" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Neem deel aan HiveTalk"
+          }
+        }
+      }
     },
     "Join options" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deelnameopties"
+          }
+        }
+      }
     },
     "joined" : {
       "localizations" : {
@@ -27120,10 +27523,24 @@
       }
     },
     "Leave room" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verlaat ruimte"
+          }
+        }
+      }
     },
     "Leave your current audio room first." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verlaat eerst je huidige audioruimte."
+          }
+        }
+      }
     },
     "Less" : {
       "localizations" : {
@@ -27283,10 +27700,24 @@
       }
     },
     "Lightning address, invoice or LNURL" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lightning adres, factuur of LNURL"
+          }
+        }
+      }
     },
     "Lightning invoice" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lightning factuur"
+          }
+        }
+      }
     },
     "Lightning sound effect" : {
       "comment" : "Setting on settings screen",
@@ -27601,7 +28032,14 @@
       }
     },
     "Listen only" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Luister alleen"
+          }
+        }
+      }
     },
     "Lists" : {
       "comment" : "Tab title",
@@ -27718,7 +28156,14 @@
       }
     },
     "Live" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Live"
+          }
+        }
+      }
     },
     "Live conversations with the Nostr community." : {
       "localizations" : {
@@ -29465,7 +29910,14 @@
       }
     },
     "Media used by other snapshots will be kept." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Media die ook in andere snapshots worden gebruikt, blijven bewaard."
+          }
+        }
+      }
     },
     "Mentioned by" : {
       "localizations" : {
@@ -32024,7 +32476,14 @@
       }
     },
     "No change to For You" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen wijzigingen in 'Voor jou'"
+          }
+        }
+      }
     },
     "No comments found." : {
       "localizations" : {
@@ -32049,7 +32508,14 @@
       }
     },
     "No connected read relays. Only local events were available." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen verbinding met leesrelays. Alleen lokale events waren beschikbaar."
+          }
+        }
+      }
     },
     "No custom emoji tags found in this set." : {
       "localizations" : {
@@ -32275,7 +32741,14 @@
       }
     },
     "No payment details on the clipboard." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geen betaalgegevens op het klembord."
+          }
+        }
+      }
     },
     "No payments found." : {
       "localizations" : {
@@ -32498,7 +32971,32 @@
       }
     },
     "No signed profile for %lld authors. Saved available local names and pictures." : {
-
+      "localizations" : {
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Voor %lld auteur is geen ondertekend profiel gevonden. De lokaal beschikbare namen en afbeeldingen zijn opgeslagen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Voor %lld auteurs is geen ondertekend profiel gevonden. De lokaal beschikbare namen en afbeeldingen zijn opgeslagen."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Voor %lld auteurs is geen ondertekend profiel gevonden. De lokaal beschikbare namen en afbeeldingen zijn opgeslagen."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "No stats collected yet." : {
       "localizations" : {
@@ -35205,7 +35703,14 @@
       }
     },
     "Pause" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pauzeer"
+          }
+        }
+      }
     },
     "Pause collection" : {
       "localizations" : {
@@ -35253,7 +35758,14 @@
       }
     },
     "Pay %@ sats" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Betaal %@ sats"
+          }
+        }
+      }
     },
     "Payment attempted" : {
       "localizations" : {
@@ -35300,7 +35812,14 @@
       }
     },
     "Payment failed" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Betaling mislukt"
+          }
+        }
+      }
     },
     "Payment mint announcement" : {
       "localizations" : {
@@ -35325,10 +35844,24 @@
       }
     },
     "Payment sent" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Betaling verzonden"
+          }
+        }
+      }
     },
     "Payment unconfirmed" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Betaling niet bevestigd"
+          }
+        }
+      }
     },
     "Payments" : {
       "localizations" : {
@@ -36458,7 +36991,14 @@
       }
     },
     "Play" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speel af"
+          }
+        }
+      }
     },
     "Play sound automatically" : {
       "localizations" : {
@@ -37037,7 +37577,14 @@
       }
     },
     "Post options" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Berichtopties"
+          }
+        }
+      }
     },
     "Post preview" : {
       "comment" : "Navigation title for Post Preview screen",
@@ -38388,7 +38935,14 @@
       }
     },
     "Private replies are only visible to this account and are excluded from ZIPs." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Privéantwoorden zijn alleen zichtbaar voor dit account en worden niet opgenomen in ZIP-archieven."
+          }
+        }
+      }
     },
     "Private reply required (replying to a private post)" : {
       "localizations" : {
@@ -39634,10 +40188,24 @@
       }
     },
     "Quoted post" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geciteerd bericht"
+          }
+        }
+      }
     },
     "Quotes" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Citaten"
+          }
+        }
+      }
     },
     "Raise hand" : {
       "localizations" : {
@@ -40918,7 +41486,14 @@
       }
     },
     "Reconnecting…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opnieuw verbinden…"
+          }
+        }
+      }
     },
     "Record a video" : {
       "localizations" : {
@@ -40988,7 +41563,14 @@
       }
     },
     "Recording" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opname bezig"
+          }
+        }
+      }
     },
     "Recordings" : {
       "localizations" : {
@@ -41080,7 +41662,7 @@
       }
     },
     "Refresh" : {
-      "comment" : "Toolbar action to refresh the For You feed\nToolbar action to refresh the emoji feed\nToolbar action to refresh the gallery feed\nToolbar action to refresh the zapped feed",
+      "comment" : "Toolbar action to refresh the emoji feed\nToolbar action to refresh the gallery feed\nToolbar action to refresh the zapped feed",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -41231,6 +41813,16 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Vernieuw portemonnee"
+          }
+        }
+      }
+    },
+    "Refreshing For You" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voor jou bijwerken"
           }
         }
       }
@@ -42348,10 +42940,24 @@
       }
     },
     "Remind me 5 min before" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Herinner me 5 minuten van tevoren"
+          }
+        }
+      }
     },
     "Remind me at start" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Herinner me bij aanvang"
+          }
+        }
+      }
     },
     "Reminder set!" : {
       "localizations" : {
@@ -43568,7 +44174,14 @@
       }
     },
     "Reposted" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Herplaatst"
+          }
+        }
+      }
     },
     "Reposted by" : {
       "localizations" : {
@@ -44258,13 +44871,34 @@
       }
     },
     "Restricted post · Local only" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afgeschermd bericht · Alleen lokaal"
+          }
+        }
+      }
     },
     "Restricted post. Saved locally from available events. ZIP export is unavailable." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afgeschermd bericht. Lokaal opgeslagen op basis van de beschikbare events. Exporteren als ZIP-archief is niet mogelijk."
+          }
+        }
+      }
     },
     "Restricted posts can only be saved locally." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je kunt afgeschermde berichten alleen lokaal opslaan."
+          }
+        }
+      }
     },
     "Result bar" : {
       "localizations" : {
@@ -44796,7 +45430,14 @@
       }
     },
     "Review payment" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Controleer betaling"
+          }
+        }
+      }
     },
     "Revisit the posts and conversations that made your year on Nostr." : {
       "localizations" : {
@@ -45025,10 +45666,24 @@
       }
     },
     "Save a snapshot from a post menu or import a ZIP archive." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sla een snapshot op via het menu van een bericht of importeer een ZIP-archief."
+          }
+        }
+      }
     },
     "Save another snapshot" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sla nog een snapshot op"
+          }
+        }
+      }
     },
     "Save profile badges" : {
       "localizations" : {
@@ -45119,7 +45774,14 @@
       }
     },
     "Saved %@" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgeslagen op %@"
+          }
+        }
+      }
     },
     "Saved history is kept" : {
       "localizations" : {
@@ -45211,7 +45873,14 @@
       }
     },
     "Saved profile" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgeslagen profiel"
+          }
+        }
+      }
     },
     "Saved report" : {
       "extractionState" : "stale",
@@ -45237,7 +45906,14 @@
       }
     },
     "Saved snapshots" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgeslagen snapshots"
+          }
+        }
+      }
     },
     "Saved to picker" : {
       "localizations" : {
@@ -45284,7 +45960,14 @@
       }
     },
     "Saving embedded posts" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingesloten berichten opslaan"
+          }
+        }
+      }
     },
     "Saving media (%lld of %lld)" : {
       "localizations" : {
@@ -45292,6 +45975,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Saving media (%1$lld of %2$lld)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Media opslaan (%1$lld van %2$lld)"
           }
         }
       }
@@ -45302,6 +45991,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Saving profiles (%1$lld of %2$lld)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Profielen opslaan (%1$lld van %2$lld)"
           }
         }
       }
@@ -45329,7 +46024,14 @@
       }
     },
     "Scan a Lightning payment QR code" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scan een QR-code voor een Lightning-betaling"
+          }
+        }
+      }
     },
     "Scan a Nostr npub or nprofile QR code." : {
       "localizations" : {
@@ -45512,7 +46214,14 @@
       }
     },
     "Scheduled" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gepland"
+          }
+        }
+      }
     },
     "screenshot" : {
       "comment" : "Post context menu button",
@@ -47949,7 +48658,14 @@
       }
     },
     "Show in feed again" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon opnieuw in feed"
+          }
+        }
+      }
     },
     "Show Live banner" : {
       "comment" : "Setting on settings screen",
@@ -48945,19 +49661,54 @@
       }
     },
     "Snapshot" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshot"
+          }
+        }
+      }
     },
     "Snapshot actions" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Acties voor snapshot"
+          }
+        }
+      }
     },
     "Snapshot format (NID-05)" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshotindeling (NID-05)"
+          }
+        }
+      }
     },
     "Snapshot information" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshotinformatie"
+          }
+        }
+      }
     },
     "Snapshots" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshots"
+          }
+        }
+      }
     },
     "So far" : {
       "extractionState" : "stale",
@@ -49093,10 +49844,24 @@
       }
     },
     "Some audio could not be connected. Leave and rejoin to retry." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige audioverbindingen konden niet tot stand worden gebracht. Verlaat de ruimte en neem opnieuw deel om het nog eens te proberen."
+          }
+        }
+      }
     },
     "Some embedded posts were unavailable." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige ingesloten berichten waren niet beschikbaar."
+          }
+        }
+      }
     },
     "Some existing private items could not be read. Saving is disabled so they are not lost." : {
       "localizations" : {
@@ -49121,7 +49886,14 @@
       }
     },
     "Some mentioned profiles exceeded the snapshot limit." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige genoemde profielen zijn weggelaten omdat de limiet voor de snapshot is bereikt."
+          }
+        }
+      }
     },
     "Some older posts may no longer be available." : {
       "localizations" : {
@@ -49212,7 +49984,14 @@
       }
     },
     "Some relay requests failed or timed out." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige relayverzoeken zijn mislukt of niet op tijd beantwoord."
+          }
+        }
+      }
     },
     "Some relays ask you to sign in. This shares the public key of the account you’re using, even when the report is about someone else." : {
       "localizations" : {
@@ -50131,7 +50910,15 @@
       }
     },
     "Sync unread status across devices" : {
-      "comment" : "Setting on settings screen"
+      "comment" : "Setting on settings screen",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchroniseer de leesstatus tussen apparaten"
+          }
+        }
+      }
     },
     "Tab" : {
       "extractionState" : "stale",
@@ -51256,10 +52043,24 @@
       }
     },
     "The invoice amount doesn’t match the requested amount." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het factuurbedrag komt niet overeen met het gevraagde bedrag."
+          }
+        }
+      }
     },
     "The local event limit was reached." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De limiet voor lokale gebeurtenissen is bereikt."
+          }
+        }
+      }
     },
     "The media server did not authorize this upload. Check your server settings and try again." : {
       "localizations" : {
@@ -51702,7 +52503,14 @@
       }
     },
     "The room owner needs an active HiveTalk subscription for native access. Guests don’t need a subscription." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voor toegang via native apps heeft de eigenaar van de ruimte een actief HiveTalk-abonnement nodig. Gasten hebben geen abonnement nodig."
+          }
+        }
+      }
     },
     "The selected account could not be found. It may have been removed." : {
       "localizations" : {
@@ -51938,11 +52746,24 @@
             "state" : "translated",
             "value" : "Konten teks postingan yang akan dipublikasikan."
           }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De tekst van het bericht dat je wilt publiceren."
+          }
         }
       }
     },
     "The wallet changed. Close this sheet and start again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De portemonnee is gewijzigd. Sluit dit venster en begin opnieuw."
+          }
+        }
+      }
     },
     "The Zapped feed shows posts from anyone which are most zapped by people you follow in the last %lld hours" : {
       "localizations" : {
@@ -52067,6 +52888,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Blokir ini dapat dilihat semua orang."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze blokkeringen zijn voor iedereen zichtbaar."
           }
         }
       }
@@ -52562,7 +53389,14 @@
       }
     },
     "This HiveTalk room was not found or has expired." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze HiveTalk-ruimte is niet gevonden of is verlopen."
+          }
+        }
+      }
     },
     "This identifier is already used by “%@”. Creating will update that badge." : {
       "localizations" : {
@@ -52587,7 +53421,14 @@
       }
     },
     "This invoice has expired. Ask for a new one." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze factuur is verlopen. Vraag om een nieuwe factuur."
+          }
+        }
+      }
     },
     "This list is public" : {
       "localizations" : {
@@ -52747,7 +53588,14 @@
       }
     },
     "This post and interactions" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit bericht en de bijbehorende interacties"
+          }
+        }
+      }
     },
     "This post has %lld more items" : {
       "comment" : "Message shown when there are more items in a post",
@@ -52796,10 +53644,24 @@
       }
     },
     "This post only" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alleen dit bericht"
+          }
+        }
+      }
     },
     "This profile wasn’t saved in the snapshot." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit profiel is niet in de snapshot opgeslagen."
+          }
+        }
+      }
     },
     "This relay connection is paused by your relay or VPN settings." : {
       "localizations" : {
@@ -52912,7 +53774,14 @@
       }
     },
     "This removes the saved history and report progress for this profile on your devices, including its iCloud archive. If offline, iCloud deletion will continue when available. Some older interactions may no longer be available from relays. Browsing and cache maintenance can collect history again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiermee verwijder je de bewaarde geschiedenis en de voortgang van het rapport voor dit profiel van je apparaten. Ook het iCloud-archief van dit profiel wordt verwijderd. Als je offline bent, gaat het verwijderen uit iCloud verder zodra je weer verbinding hebt. Sommige oudere interacties zijn mogelijk niet meer beschikbaar op relays. Bij het browsen en het onderhouden van de cache kan opnieuw geschiedenis worden verzameld."
+          }
+        }
+      }
     },
     "This reply posts from a new one-time identity that isn't linked to any of your accounts. It's a throwaway — you can't edit, delete, undo it, or reply again as this identity. Relays can still see your IP address, and your writing style may identify you." : {
       "localizations" : {
@@ -52926,6 +53795,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Balasan ini dikirim dari identitas baru yang tidak tertaut ke akun Anda. Ini hanya sekali pakai — Anda tidak dapat mengedit, menghapus, membatalkan, atau membalas lagi dengan identitas ini. Relay masih dapat melihat alamat IP Anda, dan gaya penulisan Anda mungkin mengidentifikasi Anda."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je plaatst dit antwoord onder een nieuwe, eenmalige identiteit die niet aan een van je accounts is gekoppeld. Je kunt je antwoord niet bewerken, verwijderen of ongedaan maken. Je kunt ook niet opnieuw onder deze identiteit antwoorden. Relays kunnen je IP-adres nog steeds zien en je schrijfstijl kan verraden wie je bent."
           }
         }
       }
@@ -53063,10 +53938,24 @@
       }
     },
     "This snapshot exceeds the archive size limit." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze snapshot is groter dan de maximale archiefgrootte."
+          }
+        }
+      }
     },
     "This video could not be read. Choose another video or try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze video kon niet worden gelezen. Kies een andere video of probeer het opnieuw."
+          }
+        }
+      }
     },
     "This will **delete** your:\n - Account from Nostur\n - Private key (nsec) from Apple Keychain" : {
       "comment" : "Confirmation text when you want to delete your account",
@@ -53137,7 +54026,14 @@
       }
     },
     "This ZIP is damaged or isn't a supported Nostur snapshot." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit ZIP-archief is beschadigd of bevat geen ondersteunde Nostur-snapshot."
+          }
+        }
+      }
     },
     "Thread" : {
       "comment" : "Navigation title when viewing a Thread",
@@ -53163,7 +54059,14 @@
       }
     },
     "Three columns" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Drie kolommen"
+          }
+        }
+      }
     },
     "Through %@" : {
       "localizations" : {
@@ -53343,7 +54246,14 @@
       }
     },
     "Time per post" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tijd per bericht"
+          }
+        }
+      }
     },
     "Time-out" : {
       "localizations" : {
@@ -53468,6 +54378,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Waktu habis saat memuat feed Live Stream"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Time-out bij het laden van de livestreamfeed"
           }
         }
       }
@@ -53707,7 +54623,14 @@
       }
     },
     "Toggle two or three columns" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Schakel tussen twee en drie kolommen"
+          }
+        }
+      }
     },
     "Too many encryption requests. Try again in a minute." : {
       "localizations" : {
@@ -53933,7 +54856,14 @@
       }
     },
     "Total" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Totaal"
+          }
+        }
+      }
     },
     "Total after combining" : {
       "localizations" : {
@@ -53947,6 +54877,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Total setelah digabungkan"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Totaal na samenvoegen"
           }
         }
       }
@@ -53974,10 +54910,24 @@
       }
     },
     "Transaction" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transactie"
+          }
+        }
+      }
     },
     "Transaction history is not available for this connection. Your wallet may require history permission or a new connection." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De transactiegeschiedenis is niet beschikbaar via deze verbinding. Mogelijk moet je in je portemonnee toegang tot de geschiedenis verlenen of een nieuwe verbinding maken."
+          }
+        }
+      }
     },
     "Trim" : {
       "localizations" : {
@@ -54149,6 +55099,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cobalah untuk mengambil"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Probeer op te halen"
           }
         }
       }
@@ -54617,7 +55573,14 @@
       }
     },
     "Unavailable items and warnings (%lld)" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet-beschikbare onderdelen en waarschuwingen (%lld)"
+          }
+        }
+      }
     },
     "Unavailable: accountPubkey missing" : {
       "localizations" : {
@@ -54765,7 +55728,14 @@
       }
     },
     "Undo hide" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Maak verbergen ongedaan"
+          }
+        }
+      }
     },
     "Unfollow" : {
       "localizations" : {
@@ -54835,7 +55805,14 @@
       }
     },
     "Unknown author" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Onbekende auteur"
+          }
+        }
+      }
     },
     "Unknown post type (kind: %lld)" : {
       "localizations" : {
@@ -55082,7 +56059,14 @@
       }
     },
     "Untitled" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Naamloos"
+          }
+        }
+      }
     },
     "Unverified zaps" : {
       "comment" : "List of unverified zaps",
@@ -55175,7 +56159,14 @@
       }
     },
     "Update reminder" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Werk herinnering bij"
+          }
+        }
+      }
     },
     "Updates refer to people added or removed from this list, not posts or content." : {
       "localizations" : {
@@ -55334,7 +56325,14 @@
       }
     },
     "Uploading video…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Video uploaden…"
+          }
+        }
+      }
     },
     "Usage by conversation" : {
       "localizations" : {
@@ -55560,7 +56558,14 @@
       }
     },
     "Use the zoom slider and position controls below to adjust the crop" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik de zoomschuifknop en de positieregelaars hieronder om de uitsnede aan te passen."
+          }
+        }
+      }
     },
     "Use Video" : {
       "localizations" : {
@@ -55640,6 +56645,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digunakan saat semua orang di relay yang dipilih disertakan. Akun yang diblokir dan konten yang dibisukan selalu disembunyikan."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wordt gebruikt als je 'Iedereen op gekozen relays' hebt geselecteerd. Geblokkeerde accounts en gedempte inhoud blijven altijd verborgen."
           }
         }
       }
@@ -55935,7 +56946,14 @@
       }
     },
     "Video quality" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Videokwaliteit"
+          }
+        }
+      }
     },
     "Video ready" : {
       "extractionState" : "stale",
@@ -55961,7 +56979,14 @@
       }
     },
     "Video uploaded" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Video geüpload"
+          }
+        }
+      }
     },
     "Videos" : {
       "localizations" : {
@@ -55986,10 +57011,24 @@
       }
     },
     "View all snapshots" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle snapshots bekijken"
+          }
+        }
+      }
     },
     "View history" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bekijk geschiedenis"
+          }
+        }
+      }
     },
     "View on web" : {
       "localizations" : {
@@ -56014,7 +57053,14 @@
       }
     },
     "View profile" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bekijk profiel"
+          }
+        }
+      }
     },
     "View results" : {
       "localizations" : {
@@ -56388,10 +57434,25 @@
       }
     },
     "Waiting for media server…" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wachten op mediaserver…"
+          }
+        }
+      }
     },
     "Waiting for photo server response…" : {
-      "comment" : "Photo bytes have been sent; the upload server has not replied yet."
+      "comment" : "Photo bytes have been sent; the upload server has not replied yet.",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wachten op antwoord van de fotoserver…"
+          }
+        }
+      }
     },
     "Waiting for relay response" : {
       "localizations" : {
@@ -56416,7 +57477,14 @@
       }
     },
     "Waiting for server" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wachten op server"
+          }
+        }
+      }
     },
     "Waiting for the relay pacing interval" : {
       "localizations" : {
@@ -56441,7 +57509,14 @@
       }
     },
     "Wallet" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Portemonnee"
+          }
+        }
+      }
     },
     "Wallet actions" : {
       "localizations" : {
@@ -56532,7 +57607,14 @@
       }
     },
     "Wallet connection" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verbinding met portemonnee"
+          }
+        }
+      }
     },
     "Wallet information" : {
       "localizations" : {
@@ -56601,7 +57683,14 @@
       }
     },
     "Wallet settings" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Instellingen voor portemonnee"
+          }
+        }
+      }
     },
     "Watch live streams from the Nostr community." : {
       "localizations" : {
@@ -56626,7 +57715,14 @@
       }
     },
     "We didn’t find enough activity for a recap yet." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "We hebben nog niet genoeg activiteit gevonden voor een terugblik."
+          }
+        }
+      }
     },
     "We Don't Need No Stinkin' Badges" : {
       "comment" : "Setting on settings screen",
@@ -56764,7 +57860,14 @@
       }
     },
     "Web of Trust rebuild queued — filtering temporarily allows everyone" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het opnieuw opbouwen van het Web of Trust staat in de wachtrij. Het filter laat tijdelijk iedereen door."
+          }
+        }
+      }
     },
     "Web of Trust spam filter" : {
       "comment" : "Header for a feed setting",
@@ -57125,7 +58228,14 @@
       }
     },
     "What to save" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wat wil je opslaan?"
+          }
+        }
+      }
     },
     "What's happening?" : {
       "comment" : "Placeholder text for typing a new post",
@@ -57683,10 +58793,25 @@
       }
     },
     "With interactions, also save private reply text already on this device for this account. ZIPs never include private replies." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sla bij interacties ook de tekst op van privéantwoorden die voor dit account al op dit apparaat staan. ZIP-archieven bevatten nooit privéantwoorden."
+          }
+        }
+      }
     },
     "With you" : {
-      "comment" : "Profile menu heading for this person's interactions with the signed-in account"
+      "comment" : "Profile menu heading for this person's interactions with the signed-in account",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Met jou"
+          }
+        }
+      }
     },
     "Worn by" : {
       "localizations" : {
@@ -57744,6 +58869,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Menulis"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Versturen"
           }
         }
       }
@@ -58667,7 +59798,14 @@
       }
     },
     "Your follow list changed while editing. Reopen Announced Relays and try again." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je volglijst is tijdens het bewerken gewijzigd. Open 'Gepubliceerde relays' opnieuw en probeer het nog eens."
+          }
+        }
+      }
     },
     "Your highlights are ready to share." : {
       "localizations" : {
@@ -58914,7 +60052,14 @@
       }
     },
     "Your photo is still here. You can retry or discard it." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je foto is nog beschikbaar. Je kunt het opnieuw proberen of de foto verwijderen."
+          }
+        }
+      }
     },
     "Your posting rhythm" : {
       "localizations" : {
@@ -59093,7 +60238,14 @@
       }
     },
     "Your recording is still here. You can retry or discard it." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je opname is nog beschikbaar. Je kunt het opnieuw proberen of de opname verwijderen."
+          }
+        }
+      }
     },
     "Your regular in the replies" : {
       "localizations" : {
@@ -59253,7 +60405,14 @@
       }
     },
     "Your wallet may charge a routing fee." : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je portemonnee kan routeringskosten in rekening brengen."
+          }
+        }
+      }
     },
     "Your Web of Trust is still loading." : {
       "localizations" : {
@@ -59412,7 +60571,32 @@
       }
     },
     "Zap receipt · %lld sats" : {
-
+      "localizations" : {
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zapbewijs · %lld sat"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zapbewijs · %lld sats"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zapbewijs · %lld sats"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Zap receipt from" : {
       "extractionState" : "stale",
@@ -59691,7 +60875,15 @@
       }
     },
     "Zaps to you" : {
-      "comment" : "Accessibility label for zaps to you on a profile"
+      "comment" : "Accessibility label for zaps to you on a profile",
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaps die je hebt ontvangen"
+          }
+        }
+      }
     },
     "Zaps you received will show up here" : {
       "localizations" : {
@@ -59738,7 +60930,14 @@
       }
     },
     "Zoom" : {
-
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoom"
+          }
+        }
+      }
     },
     "Zoom In" : {
       "localizations" : {
