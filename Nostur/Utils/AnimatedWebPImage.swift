@@ -191,18 +191,43 @@ private struct _AnimatedWebPImage: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 }
 
+// A display link can fire less often than the screen refreshes. Use actual
+// presentation times and retain fractional frames across callbacks and loops.
+struct WebPPlaybackClock {
+    private let ends: [TimeInterval]
+    private var previous: TimeInterval?
+    private var position: TimeInterval = 0
+
+    init(durations: [TimeInterval]) {
+        var end: TimeInterval = 0
+        ends = durations.map { duration in
+            end += duration
+            return end
+        }
+    }
+
+    mutating func pause() { previous = nil }
+
+    mutating func advance(to timestamp: TimeInterval) -> Int {
+        defer { previous = timestamp }
+        guard let total = ends.last, total > 0 else { return 0 }
+        position += max(0, timestamp - (previous ?? timestamp))
+        position = position.truncatingRemainder(dividingBy: total)
+        return ends.firstIndex { $0 > position + 1e-9 } ?? 0
+    }
+}
+
 final class WebPAnimatedImageView: UIImageView {
     private let decodeQueue = DispatchQueue(label: "Nostur.WebPAnimatedImage.decode", qos: .utility)
     private let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
     private let maxRenderableFrames = 120
     private let maxBufferedFrames = 12
-    private let minPlaybackFrameDuration = 1.0 / 30.0
+    private var clock = WebPPlaybackClock(durations: [])
 
     private var source: CGImageSource?
     private var playbackFrameIndices: [Int] = []
     private var playbackDurations: [Double] = []
     private var currentPlaybackIndex = 0
-    private var currentFrameElapsed: TimeInterval = 0
     private var playbackGeneration = 0
     private var displayLink: CADisplayLink?
     private var bufferedFrames: [Int: UIImage] = [:]
@@ -222,18 +247,10 @@ final class WebPAnimatedImageView: UIImageView {
 
     func prepareForAnimation(withWebPData data: Data) {
         let maxPixelSize = decodeMaxPixelSize
+        resetFrames()
+        let generation = playbackGeneration
         decodeQueue.async { [weak self] in
             guard let self else { return }
-            let generation = self.nextGeneration()
-            self.isPrepared = false
-            self.source = nil
-            self.playbackFrameIndices.removeAll(keepingCapacity: false)
-            self.playbackDurations.removeAll(keepingCapacity: false)
-            self.currentPlaybackIndex = 0
-            self.currentFrameElapsed = 0
-            self.bufferedFrames.removeAll(keepingCapacity: false)
-            self.pendingDecodes.removeAll(keepingCapacity: false)
-
             guard let source = CGImageSourceCreateWithData(data as CFData, self.sourceOptions as CFDictionary) else { return }
             let frameCount = CGImageSourceGetCount(source)
             guard frameCount > 0 else { return }
@@ -259,10 +276,6 @@ final class WebPAnimatedImageView: UIImageView {
                     playbackDurations.append(duration)
                     index = nextIndex
                 }
-                if playbackIndices.last != frameCount - 1 {
-                    playbackIndices.append(frameCount - 1)
-                    playbackDurations.append(frameDurations.last ?? 0.1)
-                }
             }
 
             guard let firstFrame = self.decodeFrameImage(
@@ -271,98 +284,73 @@ final class WebPAnimatedImageView: UIImageView {
                 maxPixelSize: maxPixelSize
             ) else { return }
 
-            guard generation == self.playbackGeneration else { return }
-            self.source = source
-            self.playbackFrameIndices = playbackIndices
-            self.playbackDurations = playbackDurations
-            self.currentPlaybackIndex = 0
-            self.isPrepared = true
-
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
+                guard let self, generation == self.playbackGeneration else { return }
+                self.source = source
+                self.playbackFrameIndices = playbackIndices
+                self.playbackDurations = playbackDurations
+                self.clock = WebPPlaybackClock(durations: playbackDurations)
+                self.isPrepared = true
                 let image = UIImage(cgImage: firstFrame)
                 self.image = image
                 self.bufferedFrames[0] = image
                 self.prefetchFramesAroundCurrentIndex(generation: generation)
-            }
-
-            if self.isPlayingRequested {
-                DispatchQueue.main.async { [weak self] in
-                    self?.startDisplayLink(generation: generation)
-                }
+                self.startDisplayLink(generation: generation)
             }
         }
     }
 
     func startAnimatingWebP() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.isPlayingRequested = true
-            guard self.isPrepared else { return }
-            let generation = self.nextGeneration()
-            self.currentFrameElapsed = 0
-            self.startDisplayLink(generation: generation)
-        }
+        isPlayingRequested = true
+        startDisplayLink(generation: playbackGeneration)
     }
 
     func stopAnimatingWebP() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.isPlayingRequested = false
-            self.stopDisplayLink()
-        }
+        isPlayingRequested = false
+        stopDisplayLink()
     }
 
     func restartWebPAnimation() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.currentPlaybackIndex = 0
-            self.isPlayingRequested = true
-            guard self.isPrepared else { return }
-            let generation = self.nextGeneration()
-            self.currentFrameElapsed = 0
-            self.showFrameIfBuffered(playbackIndex: 0)
-            self.prefetchFramesAroundCurrentIndex(generation: generation)
-            self.startDisplayLink(generation: generation)
+        currentPlaybackIndex = 0
+        clock = WebPPlaybackClock(durations: playbackDurations)
+        if isPrepared {
+            showFrameIfBuffered(playbackIndex: 0)
+            prefetchFramesAroundCurrentIndex(generation: playbackGeneration)
         }
+        startAnimatingWebP()
     }
 
     func prepareForReuse() {
-        stopAnimatingWebP()
-        decodeQueue.async { [weak self] in
-            guard let self else { return }
-            self.isPrepared = false
-            self.source = nil
-            self.playbackFrameIndices.removeAll(keepingCapacity: false)
-            self.playbackDurations.removeAll(keepingCapacity: false)
-            self.currentPlaybackIndex = 0
-            self.currentFrameElapsed = 0
-        }
-        DispatchQueue.main.async { [weak self] in
-            self?.bufferedFrames.removeAll(keepingCapacity: false)
-            self?.pendingDecodes.removeAll(keepingCapacity: false)
-            self?.image = nil
-        }
+        isPlayingRequested = false
+        resetFrames()
+        image = nil
     }
 
-    private func nextGeneration() -> Int {
+    private func resetFrames() {
+        stopDisplayLink()
         playbackGeneration += 1
-        return playbackGeneration
+        isPrepared = false
+        source = nil
+        playbackFrameIndices.removeAll()
+        playbackDurations.removeAll()
+        currentPlaybackIndex = 0
+        bufferedFrames.removeAll()
+        pendingDecodes.removeAll()
     }
 
     private func startDisplayLink(generation: Int) {
-        stopDisplayLink()
-        guard generation == playbackGeneration else { return }
+        guard displayLink == nil, generation == playbackGeneration else { return }
         guard isPrepared, isPlayingRequested else { return }
         guard !playbackFrameIndices.isEmpty else { return }
 
         let displayLink = CADisplayLink(target: self, selector: #selector(handleDisplayLink(_:)))
-        displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 12, maximum: 60, preferred: 30)
-        displayLink.add(to: .main, forMode: .default)
+        displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 12, maximum: 60, preferred: 60)
+        displayLink.add(to: .main, forMode: .common)
         self.displayLink = displayLink
     }
 
     private func stopDisplayLink() {
+        clock.pause()
         displayLink?.invalidate()
         displayLink = nil
     }
@@ -375,14 +363,9 @@ final class WebPAnimatedImageView: UIImageView {
         }
         guard !playbackFrameIndices.isEmpty else { return }
 
-        let currentDuration = playbackDurations.indices.contains(currentPlaybackIndex)
-            ? max(playbackDurations[currentPlaybackIndex], minPlaybackFrameDuration)
-            : 0.1
-        currentFrameElapsed += link.duration
-        if currentFrameElapsed < currentDuration { return }
-        currentFrameElapsed = 0
-
-        currentPlaybackIndex = (currentPlaybackIndex + 1) % playbackFrameIndices.count
+        let next = clock.advance(to: link.targetTimestamp)
+        guard next != currentPlaybackIndex else { return }
+        currentPlaybackIndex = next
         showFrameIfBuffered(playbackIndex: currentPlaybackIndex)
         prefetchFramesAroundCurrentIndex(generation: playbackGeneration)
     }
@@ -431,7 +414,8 @@ final class WebPAnimatedImageView: UIImageView {
                 maxPixelSize: maxPixelSize
             ) else {
                 DispatchQueue.main.async { [weak self] in
-                    self?.pendingDecodes.remove(playbackIndex)
+                    guard let self, generation == self.playbackGeneration else { return }
+                    self.pendingDecodes.remove(playbackIndex)
                 }
                 return
             }
