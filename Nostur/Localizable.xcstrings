@@ -595,6 +595,18 @@
     },
     "(You)" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "(Tú)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "(Anda)"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -2474,6 +2486,18 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
+            "value" : "%1$lld %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$lld %2$@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
             "value" : "%1$lld %2$@"
           }
         },
@@ -5746,6 +5770,18 @@
     },
     "A collection limit was reached. Some events may be missing." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se alcanzó el límite de recopilación. Es posible que falten algunos eventos."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Batas pengumpulan tercapai. Beberapa peristiwa mungkin tidak disertakan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -5800,6 +5836,18 @@
     },
     "A follow list update is waiting to publish. Try again in a few seconds." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hay una actualización pendiente de publicar en tu lista de seguidos. Vuelve a intentarlo en unos segundos."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pembaruan daftar akun yang Anda ikuti menunggu untuk diterbitkan. Coba lagi dalam beberapa detik."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -5986,6 +6034,18 @@
     },
     "A snapshot of another post is being saved." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se está guardando una instantánea de otra publicación."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sedang menyimpan snapshot postingan lain."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -6112,6 +6172,18 @@
             "value" : "About %1$@ sec per post · %2$lld bits"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Unos %1$@ s por publicación · %2$lld bits"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sekitar %1$@ detik per postingan · %2$lld bit"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -6216,6 +6288,18 @@
     },
     "About For You" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Acerca de «Para ti»"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tentang Untuk Anda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6337,6 +6421,18 @@
     },
     "About the snapshot format (NID-05)" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Acerca del formato de instantáneas (NID-05)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tentang format snapshot (NID-05)"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8514,6 +8610,18 @@
     },
     "Allow notifications for Nostur in Settings to set a reminder." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permite las notificaciones de Nostur en Ajustes para configurar un recordatorio."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Izinkan pemberitahuan Nostur di Pengaturan untuk mengatur pengingat."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8656,6 +8764,18 @@
     },
     "Also include replies, reposts, quotes, reactions, zaps and their authors." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Incluye también las respuestas, republicaciones, citas, reacciones, zaps y sus autores."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sertakan juga balasan, postingan ulang, kutipan, reaksi, zap, dan penulisnya."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8732,6 +8852,18 @@
     },
     "Amount in sats" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importe en sats"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jumlah dalam satoshi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -8919,6 +9051,18 @@
     },
     "Anonymous or unknown" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anónimo o desconocido"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anonim atau tidak diketahui"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -9529,6 +9673,18 @@
     },
     "Audio only. Your microphone starts muted." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo audio. El micrófono estará silenciado al entrar."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya audio. Mikrofon Anda dibisukan saat bergabung."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -12258,6 +12414,18 @@
     },
     "Check your wallet activity before trying again. The payment may have gone through." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Revisa la actividad de tu billetera antes de volver a intentarlo. Es posible que el pago se haya realizado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Periksa aktivitas dompet Anda sebelum mencoba lagi. Pembayaran mungkin sudah berhasil."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -12363,6 +12531,18 @@
     },
     "Checking payment…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comprobando el pago…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memeriksa pembayaran…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -12483,6 +12663,18 @@
     },
     "Checking replies (%lld interactions)" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Comprobando respuestas (%lld interacciones)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memeriksa balasan (%lld interaksi)"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -13445,6 +13637,18 @@
     },
     "Choosing a save option downloads a copy to this device." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al elegir una opción de guardado, se descargará una copia en este dispositivo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saat Anda memilih opsi penyimpanan, salinan akan diunduh ke perangkat ini."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -14126,6 +14330,18 @@
     },
     "Collapsed" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Contraído"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diciutkan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -14158,6 +14374,18 @@
     },
     "Collecting interactions" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Recopilando interacciones"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengumpulkan interaksi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16020,6 +16248,18 @@
     },
     "Copy event ID" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Copiar ID del evento"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salin ID peristiwa"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16052,6 +16292,18 @@
     },
     "Copy link" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Copiar enlace"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salin tautan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16490,6 +16742,18 @@
     },
     "Could not fetch a Lightning invoice" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo obtener una factura Lightning"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat mengambil faktur Lightning"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16612,6 +16876,18 @@
     },
     "Could not open %@ for this invoice" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo abrir %@ para esta factura"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat membuka %@ untuk faktur ini"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16622,6 +16898,18 @@
     },
     "Could not open a Lightning wallet" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo abrir una billetera Lightning"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat membuka dompet Lightning"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16857,6 +17145,18 @@
     },
     "Could not sign the zap request" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo firmar la solicitud de zap"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat menandatangani permintaan zap"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16977,6 +17277,18 @@
     },
     "Couldn't find a signed copy of this post. Check your relay connections and try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se encontró una copia firmada de esta publicación. Comprueba tus conexiones a los relays y vuelve a intentarlo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinan bertanda tangan dari postingan ini tidak ditemukan. Periksa koneksi relay Anda dan coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -16987,6 +17299,18 @@
     },
     "Couldn’t get a payment request from this address." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo obtener una solicitud de pago de esta dirección."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak dapat memperoleh permintaan pembayaran dari alamat ini."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -18555,6 +18879,18 @@
     },
     "Delete this snapshot?" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "¿Eliminar esta instantánea?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hapus snapshot ini?"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -20354,6 +20690,18 @@
     },
     "Embedded post unavailable" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publicación incrustada no disponible"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan tersemat tidak tersedia"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -20364,6 +20712,18 @@
     },
     "Embedded posts" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publicaciones incrustadas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan tersemat"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -20374,6 +20734,18 @@
     },
     "Embedded posts (%lld)" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publicaciones incrustadas (%lld)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan tersemat (%lld)"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21080,6 +21452,18 @@
     },
     "Enter a Lightning invoice, Lightning address or LNURL-pay code." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Introduce una factura Lightning, una dirección Lightning o un código LNURL-pay."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masukkan faktur Lightning, alamat Lightning, atau kode LNURL-pay."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21112,6 +21496,18 @@
     },
     "Enter a valid amount in whole sats." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Introduce un importe válido en sats enteros."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masukkan jumlah satoshi yang valid dalam bilangan bulat."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21188,6 +21584,18 @@
     },
     "Enter amount" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Introduce el importe"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masukkan jumlah"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21202,6 +21610,18 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Enter between %1$@ and %2$@ sats"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Introduce entre %1$@ y %2$@ sats"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masukkan antara %1$@ dan %2$@ satoshi"
           }
         },
         "nl" : {
@@ -21822,6 +22242,18 @@
     },
     "Expand player" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ampliar reproductor"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perbesar pemutar"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21832,6 +22264,18 @@
     },
     "Expanded" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Expandido"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diperluas"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -21865,6 +22309,18 @@
     },
     "Expires %@" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Caduca %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kedaluwarsa %@"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -23159,6 +23615,18 @@
     },
     "Finding profiles" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buscando perfiles"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mencari profil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -23191,6 +23659,18 @@
     },
     "Finding the post" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buscando la publicación"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mencari postingan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -23823,6 +24303,18 @@
     },
     "For You shows posts based on interactions by people you follow." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Para ti» muestra publicaciones según las interacciones de las personas a las que sigues."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk Anda menampilkan postingan berdasarkan interaksi orang yang Anda ikuti."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -24322,6 +24814,18 @@
     },
     "Guest name" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nombre de invitado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nama tamu"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -24664,6 +25168,18 @@
     },
     "Hide from feed" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ocultar del feed"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sembunyikan dari feed"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25036,6 +25552,18 @@
     },
     "HiveTalk" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25046,6 +25574,18 @@
     },
     "HiveTalk could not issue a room token. Try again later." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk no pudo emitir un token de acceso a la sala. Vuelve a intentarlo más tarde."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk tidak dapat menerbitkan token ruang. Coba lagi nanti."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25056,6 +25596,18 @@
     },
     "HiveTalk denied access. The room may be locked or require an invitation." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk denegó el acceso. Puede que la sala esté bloqueada o requiera invitación."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk menolak akses. Ruang mungkin terkunci atau memerlukan undangan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25066,6 +25618,18 @@
     },
     "HiveTalk requires a permanent room for native apps. Temporary rooms can’t be joined in Nostur." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk requiere una sala permanente para las apps nativas. No puedes unirte a salas temporales en Nostur."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk memerlukan ruang permanen untuk aplikasi native. Anda tidak dapat bergabung ke ruang sementara di Nostur."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25076,6 +25640,18 @@
     },
     "HiveTalk starts in 5 minutes" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk empieza en 5 minutos"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk dimulai 5 menit lagi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25086,6 +25662,18 @@
     },
     "HiveTalk starts now" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk empieza ahora"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk dimulai sekarang"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25096,6 +25684,18 @@
     },
     "HiveTalk: %@" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk: %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "HiveTalk: %@"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25810,6 +26410,18 @@
     },
     "Import ZIP archive" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importar archivo ZIP"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impor arsip ZIP"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -25820,6 +26432,18 @@
     },
     "Imported archive. Media and completeness are supplied by the archive creator." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Archivo importado. Los archivos multimedia y el grado de integridad del archivo dependen de su creador."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip diimpor. Media dan kelengkapan isi arsip bergantung pada pembuatnya."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26008,6 +26632,18 @@
     },
     "Include media, quoted posts, profiles and profile pictures." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Incluye archivos multimedia, publicaciones citadas, perfiles y fotos de perfil."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sertakan media, postingan yang dikutip, profil, dan foto profil."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26064,6 +26700,18 @@
     },
     "Include private replies" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Incluir respuestas privadas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sertakan balasan pribadi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26499,6 +27147,18 @@
     },
     "Invoice details" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Detalles de la factura"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Detail faktur"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26642,6 +27302,18 @@
     },
     "Join as guest" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Entrar como invitado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bergabung sebagai tamu"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26652,6 +27324,18 @@
     },
     "Join HiveTalk" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Unirse a HiveTalk"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bergabung ke HiveTalk"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -26662,6 +27346,18 @@
     },
     "Join options" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opciones de acceso"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opsi bergabung"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -27524,6 +28220,18 @@
     },
     "Leave room" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salir de la sala"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Keluar dari ruang"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -27534,6 +28242,18 @@
     },
     "Leave your current audio room first." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sal primero de la sala de audio actual."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Keluar dari ruang audio saat ini terlebih dahulu."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -27701,6 +28421,18 @@
     },
     "Lightning address, invoice or LNURL" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dirección Lightning, factura o LNURL"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alamat Lightning, faktur, atau LNURL"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -27711,6 +28443,18 @@
     },
     "Lightning invoice" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Factura Lightning"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Faktur Lightning"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -28033,6 +28777,18 @@
     },
     "Listen only" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo escuchar"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dengarkan saja"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -28157,6 +28913,18 @@
     },
     "Live" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En directo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Langsung"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -29911,6 +30679,18 @@
     },
     "Media used by other snapshots will be kept." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conservarán los archivos multimedia que usen otras instantáneas."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Media yang digunakan oleh snapshot lain akan tetap disimpan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32477,6 +33257,18 @@
     },
     "No change to For You" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sin cambios en «Para ti»"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada perubahan di Untuk Anda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32509,6 +33301,18 @@
     },
     "No connected read relays. Only local events were available." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No hay relays de lectura conectados. Solo se pudo acceder a los eventos locales."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada relay baca yang terhubung. Hanya peristiwa lokal yang tersedia."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32742,6 +33546,18 @@
     },
     "No payment details on the clipboard." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No hay datos de pago en el portapapeles."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada detail pembayaran di papan klip."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -32972,6 +33788,30 @@
     },
     "No signed profile for %lld authors. Saved available local names and pictures." : {
       "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "No se encontró un perfil firmado para %lld autor. Se guardaron los nombres y las imágenes disponibles localmente."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "No se encontró un perfil firmado para %lld autores. Se guardaron los nombres y las imágenes disponibles localmente."
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Profil bertanda tangan tidak ditemukan untuk %lld penulis. Nama dan gambar yang tersedia di perangkat telah disimpan."
+          }
+        },
         "nl" : {
           "variations" : {
             "plural" : {
@@ -35704,6 +36544,18 @@
     },
     "Pause" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pausar"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jeda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35759,6 +36611,18 @@
     },
     "Pay %@ sats" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pagar %@ sats"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bayar %@ satoshi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35813,6 +36677,18 @@
     },
     "Payment failed" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Error en el pago"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pembayaran gagal"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35845,6 +36721,18 @@
     },
     "Payment sent" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pago enviado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pembayaran terkirim"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -35855,6 +36743,18 @@
     },
     "Payment unconfirmed" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pago sin confirmar"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pembayaran belum dikonfirmasi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -36992,6 +37892,18 @@
     },
     "Play" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reproducir"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Putar"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -37578,6 +38490,18 @@
     },
     "Post options" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opciones de la publicación"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opsi postingan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -38936,6 +39860,18 @@
     },
     "Private replies are only visible to this account and are excluded from ZIPs." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Las respuestas privadas solo son visibles para esta cuenta y se excluyen de los archivos ZIP."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Balasan pribadi hanya terlihat oleh akun ini dan tidak disertakan dalam arsip ZIP."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -40189,6 +41125,18 @@
     },
     "Quoted post" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publicación citada"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan yang dikutip"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -40199,6 +41147,18 @@
     },
     "Quotes" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Citas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kutipan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41487,6 +42447,18 @@
     },
     "Reconnecting…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reconectando…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menghubungkan kembali…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41564,6 +42536,18 @@
     },
     "Recording" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Grabando"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sedang merekam"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -41819,6 +42803,18 @@
     },
     "Refreshing For You" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Actualizando «Para ti»"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memperbarui Untuk Anda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -42941,6 +43937,18 @@
     },
     "Remind me 5 min before" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avisarme 5 min antes"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingatkan saya 5 menit sebelumnya"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -42951,6 +43959,18 @@
     },
     "Remind me at start" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avisarme al empezar"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingatkan saya saat dimulai"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -44175,6 +45195,18 @@
     },
     "Reposted" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Republicado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diposting ulang"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -44872,6 +45904,18 @@
     },
     "Restricted post · Local only" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publicación restringida · Solo local"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan terbatas · Hanya lokal"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -44882,6 +45926,18 @@
     },
     "Restricted post. Saved locally from available events. ZIP export is unavailable." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publicación restringida. Se guardó en este dispositivo a partir de los eventos disponibles. No se puede exportar a ZIP."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan terbatas. Disimpan secara lokal dari peristiwa yang tersedia. Ekspor ZIP tidak tersedia."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -44892,6 +45948,18 @@
     },
     "Restricted posts can only be saved locally." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Las publicaciones restringidas solo se pueden guardar en este dispositivo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan terbatas hanya dapat disimpan secara lokal."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45431,6 +46499,18 @@
     },
     "Review payment" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Revisar pago"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tinjau pembayaran"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45667,6 +46747,18 @@
     },
     "Save a snapshot from a post menu or import a ZIP archive." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guarda una instantánea desde el menú de una publicación o importa un archivo ZIP."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Simpan snapshot dari menu postingan atau impor arsip ZIP."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45677,6 +46769,18 @@
     },
     "Save another snapshot" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guardar otra instantánea"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Simpan snapshot lain"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45775,6 +46879,18 @@
     },
     "Saved %@" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guardada %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Disimpan %@"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45874,6 +46990,18 @@
     },
     "Saved profile" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perfil guardado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Profil tersimpan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45907,6 +47035,18 @@
     },
     "Saved snapshots" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Instantáneas guardadas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshot tersimpan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45961,6 +47101,18 @@
     },
     "Saving embedded posts" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guardando publicaciones incrustadas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menyimpan postingan tersemat"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45977,6 +47129,18 @@
             "value" : "Saving media (%1$lld of %2$lld)"
           }
         },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guardando archivos multimedia (%1$lld de %2$lld)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menyimpan media (%1$lld dari %2$lld)"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -45991,6 +47155,18 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Saving profiles (%1$lld of %2$lld)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guardando perfiles (%1$lld de %2$lld)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menyimpan profil (%1$lld dari %2$lld)"
           }
         },
         "nl" : {
@@ -46025,6 +47201,18 @@
     },
     "Scan a Lightning payment QR code" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escanear un código QR de pago Lightning"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pindai kode QR pembayaran Lightning"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -46215,6 +47403,18 @@
     },
     "Scheduled" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Programado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terjadwal"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -48659,6 +49859,18 @@
     },
     "Show in feed again" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Volver a mostrar en el feed"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan lagi di feed"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49662,6 +50874,18 @@
     },
     "Snapshot" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Instantánea"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshot"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49672,6 +50896,18 @@
     },
     "Snapshot actions" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Acciones de la instantánea"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tindakan snapshot"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49682,6 +50918,18 @@
     },
     "Snapshot format (NID-05)" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formato de instantáneas (NID-05)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Format snapshot (NID-05)"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49692,6 +50940,18 @@
     },
     "Snapshot information" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Información de la instantánea"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Informasi snapshot"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49702,6 +50962,18 @@
     },
     "Snapshots" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Instantáneas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshot"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49845,6 +51117,18 @@
     },
     "Some audio could not be connected. Leave and rejoin to retry." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudieron conectar algunas fuentes de audio. Sal y vuelve a entrar para intentarlo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sebagian audio gagal tersambung. Keluar lalu bergabung kembali untuk mencoba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49855,6 +51139,18 @@
     },
     "Some embedded posts were unavailable." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algunas publicaciones incrustadas no estaban disponibles."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beberapa postingan tersemat tidak tersedia."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49887,6 +51183,18 @@
     },
     "Some mentioned profiles exceeded the snapshot limit." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algunos perfiles mencionados superaron el límite de la instantánea."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beberapa profil yang disebutkan melebihi batas snapshot."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -49985,6 +51293,18 @@
     },
     "Some relay requests failed or timed out." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algunas solicitudes a los relays fallaron o agotaron el tiempo de espera."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beberapa permintaan ke relay gagal atau kehabisan waktu."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -50912,6 +52232,18 @@
     "Sync unread status across devices" : {
       "comment" : "Setting on settings screen",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sincronizar el estado de lectura entre dispositivos"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronkan status belum dibaca antarperangkat"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -52044,6 +53376,18 @@
     },
     "The invoice amount doesn’t match the requested amount." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El importe de la factura no coincide con el solicitado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jumlah pada faktur tidak sesuai dengan jumlah yang diminta."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -52054,6 +53398,18 @@
     },
     "The local event limit was reached." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se alcanzó el límite de eventos locales."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Batas peristiwa lokal tercapai."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -52504,6 +53860,18 @@
     },
     "The room owner needs an active HiveTalk subscription for native access. Guests don’t need a subscription." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El propietario de la sala necesita una suscripción activa a HiveTalk para permitir el acceso desde la app nativa. Los invitados no necesitan suscripción."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pemilik ruang harus memiliki langganan HiveTalk aktif untuk mengizinkan akses dari aplikasi native. Tamu tidak perlu berlangganan."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -52757,6 +54125,18 @@
     },
     "The wallet changed. Close this sheet and start again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La billetera ha cambiado. Cierra esta ventana y vuelve a empezar."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dompet telah berubah. Tutup panel ini dan mulai lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53390,6 +54770,18 @@
     },
     "This HiveTalk room was not found or has expired." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se encontró esta sala de HiveTalk o ya ha caducado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ruang HiveTalk ini tidak ditemukan atau sudah kedaluwarsa."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53422,6 +54814,18 @@
     },
     "This invoice has expired. Ask for a new one." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esta factura ha caducado. Solicita otra."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Faktur ini sudah kedaluwarsa. Minta faktur baru."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53589,6 +54993,18 @@
     },
     "This post and interactions" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esta publicación y sus interacciones"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Postingan ini dan interaksinya"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53645,6 +55061,18 @@
     },
     "This post only" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo esta publicación"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya postingan ini"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53655,6 +55083,18 @@
     },
     "This profile wasn’t saved in the snapshot." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este perfil no se guardó en la instantánea."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Profil ini tidak disimpan dalam snapshot."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53775,6 +55215,18 @@
     },
     "This removes the saved history and report progress for this profile on your devices, including its iCloud archive. If offline, iCloud deletion will continue when available. Some older interactions may no longer be available from relays. Browsing and cache maintenance can collect history again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se eliminarán de tus dispositivos el historial guardado y el progreso del informe de este perfil, incluido su archivo de iCloud. Si no tienes conexión, la eliminación en iCloud continuará cuando vuelvas a conectarte. Es posible que algunas interacciones antiguas ya no estén disponibles en los relays. Al navegar o durante el mantenimiento de la caché, se puede volver a recopilar el historial."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Riwayat tersimpan dan progres laporan profil ini akan dihapus dari perangkat Anda, termasuk arsipnya di iCloud. Jika Anda sedang offline, penghapusan di iCloud akan dilanjutkan saat koneksi tersedia. Beberapa interaksi lama mungkin tidak lagi tersedia di relay. Riwayat dapat dikumpulkan kembali saat Anda menjelajah atau saat pemeliharaan cache berlangsung."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53939,6 +55391,18 @@
     },
     "This snapshot exceeds the archive size limit." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esta instantánea supera el límite de tamaño del archivo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Snapshot ini melebihi batas ukuran arsip."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -53949,6 +55413,18 @@
     },
     "This video could not be read. Choose another video or try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo leer este vídeo. Elige otro o vuelve a intentarlo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Video ini tidak dapat dibaca. Pilih video lain atau coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54027,6 +55503,18 @@
     },
     "This ZIP is damaged or isn't a supported Nostur snapshot." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este ZIP está dañado o no es una instantánea compatible con Nostur."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Arsip ZIP ini rusak atau bukan snapshot yang didukung Nostur."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54060,6 +55548,18 @@
     },
     "Three columns" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tres columnas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tiga kolom"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54247,6 +55747,18 @@
     },
     "Time per post" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tiempo por publicación"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Waktu per postingan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54624,6 +56136,18 @@
     },
     "Toggle two or three columns" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alternar entre dos y tres columnas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beralih antara dua dan tiga kolom"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54857,6 +56381,18 @@
     },
     "Total" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Total"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Total"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54911,6 +56447,18 @@
     },
     "Transaction" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transacción"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transaksi"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -54921,6 +56469,18 @@
     },
     "Transaction history is not available for this connection. Your wallet may require history permission or a new connection." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El historial de transacciones no está disponible para esta conexión. Puede que tu billetera requiera permiso para acceder al historial o una conexión nueva."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Riwayat transaksi tidak tersedia untuk koneksi ini. Dompet Anda mungkin memerlukan izin untuk mengakses riwayat atau koneksi baru."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -55574,6 +57134,18 @@
     },
     "Unavailable items and warnings (%lld)" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elementos no disponibles y advertencias (%lld)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Item yang tidak tersedia dan peringatan (%lld)"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -55729,6 +57301,18 @@
     },
     "Undo hide" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deshacer ocultación"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Batalkan penyembunyian"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -55806,6 +57390,18 @@
     },
     "Unknown author" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Autor desconocido"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Penulis tidak diketahui"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -56060,6 +57656,18 @@
     },
     "Untitled" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sin título"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tanpa judul"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -56160,6 +57768,18 @@
     },
     "Update reminder" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Actualizar recordatorio"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perbarui pengingat"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -56326,6 +57946,18 @@
     },
     "Uploading video…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Subiendo vídeo…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengunggah video…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -56559,6 +58191,18 @@
     },
     "Use the zoom slider and position controls below to adjust the crop" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usa el regulador de zoom y los controles de posición de abajo para ajustar el recorte"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan penggeser zoom dan kontrol posisi di bawah untuk menyesuaikan area pemotongan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -56947,6 +58591,18 @@
     },
     "Video quality" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Calidad del vídeo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kualitas video"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -56980,6 +58636,18 @@
     },
     "Video uploaded" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vídeo subido"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Video diunggah"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57012,6 +58680,18 @@
     },
     "View all snapshots" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ver todas las instantáneas"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lihat semua snapshot"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57022,6 +58702,18 @@
     },
     "View history" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ver historial"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lihat riwayat"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57054,6 +58746,18 @@
     },
     "View profile" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ver perfil"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lihat profil"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57435,6 +59139,18 @@
     },
     "Waiting for media server…" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esperando al servidor multimedia…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menunggu server media…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57446,6 +59162,18 @@
     "Waiting for photo server response…" : {
       "comment" : "Photo bytes have been sent; the upload server has not replied yet.",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esperando respuesta del servidor de fotos…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menunggu respons server foto…"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57478,6 +59206,18 @@
     },
     "Waiting for server" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esperando al servidor"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menunggu server"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57510,6 +59250,18 @@
     },
     "Wallet" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Billetera"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dompet"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57608,6 +59360,18 @@
     },
     "Wallet connection" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conexión de la billetera"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Koneksi dompet"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57684,6 +59448,18 @@
     },
     "Wallet settings" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ajustes de la billetera"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pengaturan dompet"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57716,6 +59492,18 @@
     },
     "We didn’t find enough activity for a recap yet." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aún no hemos encontrado suficiente actividad para crear un resumen."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kami belum menemukan cukup aktivitas untuk membuat rangkuman."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -57861,6 +59649,18 @@
     },
     "Web of Trust rebuild queued — filtering temporarily allows everyone" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reconstrucción de Web of Trust en cola. El filtro permite temporalmente a todo el mundo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Penyusunan ulang Web of Trust masuk antrean. Untuk sementara, filter mengizinkan semua orang."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -58229,6 +60029,18 @@
     },
     "What to save" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Qué guardar"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yang akan disimpan"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -58794,6 +60606,18 @@
     },
     "With interactions, also save private reply text already on this device for this account. ZIPs never include private replies." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al guardar las interacciones, incluye también el texto de las respuestas privadas de esta cuenta que ya estén en este dispositivo. Los archivos ZIP nunca incluyen respuestas privadas."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saat menyimpan interaksi, sertakan juga teks balasan pribadi untuk akun ini yang sudah ada di perangkat ini. Arsip ZIP tidak pernah menyertakan balasan pribadi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -58805,6 +60629,18 @@
     "With you" : {
       "comment" : "Profile menu heading for this person's interactions with the signed-in account",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Contigo"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dengan Anda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59799,6 +61635,18 @@
     },
     "Your follow list changed while editing. Reopen Announced Relays and try again." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu lista de seguidos cambió durante la edición. Vuelve a abrir «Relays anunciados» e inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Daftar akun yang Anda ikuti berubah saat Anda mengedit. Buka kembali “Relay yang diumumkan” dan coba lagi."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -60053,6 +61901,18 @@
     },
     "Your photo is still here. You can retry or discard it." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu foto sigue aquí. Puedes volver a intentarlo o descartarla."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Foto Anda masih ada di sini. Anda dapat mencoba lagi atau membuangnya."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -60239,6 +62099,18 @@
     },
     "Your recording is still here. You can retry or discard it." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu grabación sigue aquí. Puedes volver a intentarlo o descartarla."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rekaman Anda masih ada di sini. Anda dapat mencoba lagi atau membuangnya."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -60406,6 +62278,18 @@
     },
     "Your wallet may charge a routing fee." : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu billetera podría cobrar una comisión de enrutamiento."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dompet Anda mungkin mengenakan biaya perutean."
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -60572,6 +62456,30 @@
     },
     "Zap receipt · %lld sats" : {
       "localizations" : {
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Recibo de zap · %lld sat"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Recibo de zap · %lld sats"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tanda terima zap · %lld satoshi"
+          }
+        },
         "nl" : {
           "variations" : {
             "plural" : {
@@ -60877,6 +62785,18 @@
     "Zaps to you" : {
       "comment" : "Accessibility label for zaps to you on a profile",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaps recibidos"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zap untuk Anda"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
@@ -60931,6 +62851,18 @@
     },
     "Zoom" : {
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoom"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zoom"
+          }
+        },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
