@@ -12,6 +12,7 @@ struct HotColumn: View {
     @Environment(\.theme) var theme
     @StateObject private var vm = HotViewModel()
     @State private var showSettings = false
+    @State private var isRefreshing = false
     
     var body: some View {
         Hot(isColumn: true)
@@ -61,14 +62,25 @@ struct HotColumn: View {
     @ToolbarContentBuilder
     private var refreshButton: some ToolbarContent {
         ToolbarItem(placement: .navigationBarTrailing) {
-            Group {
-                if !isFeedLoading {
-                Button(String(localized: "Refresh", comment: "Toolbar action to refresh the For You feed"), systemImage: "arrow.clockwise") {
-                    Task {
+            if isRefreshing {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 24, height: 24)
+                    .accessibilityLabel("Refreshing For You")
+            } else if !isFeedLoading {
+                Button {
+                    guard !isRefreshing else { return }
+                    isRefreshing = true
+                    Task { @MainActor in
+                        defer { isRefreshing = false }
                         await vm.refresh()
                     }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(width: 24, height: 24)
                 }
-            }
+                .accessibilityLabel("Refresh")
+                .help("Refresh")
             }
         }
     }
