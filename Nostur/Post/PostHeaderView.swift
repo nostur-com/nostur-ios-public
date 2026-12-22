@@ -84,6 +84,7 @@ struct PostHeaderView: View {
 //#if DEBUG
 //        let _ = nxLogChanges(of: Self.self)
 //#endif
+        let followBesideName = !singleLine && isDetail && (IS_IPHONE || (IS_CATALYST && IS_DESKTOP_COLUMNS()))
         HStack(alignment: .center, spacing: 5) {
             Text(name)
                 .foregroundColor(.primary)
@@ -115,6 +116,12 @@ struct PostHeaderView: View {
 
             if let nrContact {
                 PossibleImposterLabelView(nrContact: nrContact)
+            }
+
+            if followBesideName && shouldShowFollowButton {
+                FollowLink(pubkey: pubkey)
+                    .layoutPriority(3)
+                    .lineLimit(1)
             }
 
             if (singleLine) {
@@ -153,26 +160,28 @@ struct PostHeaderView: View {
 
                 liveChatLabel
                 
-                if !isLiveChat, displayUserAgentEnabled, let via = via {
+                if isDetail {
+                    let dateText = createdAt.formatted(date: .numeric, time: .shortened)
+                    if !isLiveChat, displayUserAgentEnabled, let via, !via.isEmpty {
+                        PostClientAndDate(client: via, dateText: dateText)
+                    } else {
+                        Text(verbatim: "·")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        Text(dateText)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .layoutPriority(3)
+                    }
+                } else if !isLiveChat, displayUserAgentEnabled, let via {
                     Text(String(format: "via %@", via))
                         .font(.subheadline)
                         .lineLimit(1)
-                        .layoutPriority(0)
                         .foregroundColor(.secondary)
                 }
-                
-                if isDetail {
-                    Text(verbatim: "·")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    Text(createdAt.formatted(date: .numeric, time: .shortened))
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .layoutPriority(3)
-                }
-                
-                if shouldShowFollowButton {
+
+                if !followBesideName && shouldShowFollowButton {
                     FollowLink(pubkey: pubkey)
                         .layoutPriority(1)
                         .lineLimit(1)
@@ -219,6 +228,52 @@ struct PostHeaderView: View {
     }
 }
 
+
+private struct PostClientAndDate: View {
+    let client: String
+    let dateText: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var prioritizeClient = false
+
+    private func setClientPriority(_ preferred: Bool) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+            prioritizeClient = preferred
+        }
+    }
+
+    var body: some View {
+        // Keep both targets tappable even when only an ellipsis fits.
+        Group {
+            Button {
+                setClientPriority(true)
+            } label: {
+                Text(String(format: "via %@", client))
+                    .contentTransitionOpacity()
+                    .frame(minWidth: 36, alignment: .leading)
+                    .clipped()
+                    .contentShape(Rectangle())
+            }
+            .layoutPriority(prioritizeClient ? 3 : 0)
+
+            Text(verbatim: "·")
+
+            Button {
+                setClientPriority(false)
+            } label: {
+                Text(dateText)
+                    .contentTransitionOpacity()
+                    .frame(minWidth: 36, alignment: .leading)
+                    .clipped()
+                    .contentShape(Rectangle())
+            }
+            .layoutPriority(prioritizeClient ? 0 : 3)
+        }
+        .buttonStyle(.plain)
+        .font(.subheadline)
+        .foregroundColor(.secondary)
+        .lineLimit(1)
+    }
+}
 
 struct RestrictedLabel: View {
     @Environment(\.theme) private var theme
