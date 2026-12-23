@@ -13,7 +13,6 @@ let NOSTUR_SIDEBAR_WIDTH = 310.0
 @MainActor
 final class SidebarEarlyAccess: ObservableObject {
     static let yearReview = SidebarEarlyAccess(key: YearReviewFeature.earlyAccessKey)
-    static let hiveTalk = SidebarEarlyAccess(key: HiveTalkAccess.key)
     private let key: String
     @Published private(set) var isUnlocked: Bool
     private var taps = 0

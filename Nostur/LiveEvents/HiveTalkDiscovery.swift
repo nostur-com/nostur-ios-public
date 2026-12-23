@@ -139,11 +139,10 @@ final class HiveTalkDiscovery: ObservableObject {
 
 struct HiveTalkUpdates: ViewModifier {
     @Environment(\.scenePhase) private var phase
-    @AppStorage(HiveTalkAccess.key) private var unlocked = false
 
     func body(content: Content) -> some View {
         content
-            .task(id: phase == .active && (unlocked || HiveTalkAccess.current.enabled)) {
+            .task(id: phase) {
                 guard phase == .active, HiveTalkAccess.current.enabled else { return }
                 while !Task.isCancelled {
                     await HiveTalkDiscovery.shared.refresh()

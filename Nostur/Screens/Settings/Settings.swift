@@ -109,7 +109,6 @@ struct Settings: View {
                         FeedDebugControls.shared.isVisible.toggle()
 #else
                         SidebarEarlyAccess.yearReview.tapVersion()
-                        SidebarEarlyAccess.hiveTalk.tapVersion()
 #endif
                     }
                 Text("[__Source code__](https://github.com/nostur-com/nostur-ios-public)")

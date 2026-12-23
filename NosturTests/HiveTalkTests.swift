@@ -2,23 +2,18 @@ import XCTest
 @testable import Nostur
 
 final class HiveTalkTests: XCTestCase {
-    @MainActor
-    func testReleaseRequiresNineTapsEvenWithYearReviewUnlocked() throws {
-        let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(true, forKey: YearReviewFeature.earlyAccessKey)
-        let unlock = SidebarEarlyAccess(key: HiveTalkAccess.key, defaults: defaults)
+    func testReleaseKeepsStandardLiveStreamsAndDisablesNativeHiveTalk() {
         let link = "https://honey.hivetalk.org/meet/NosturTest"
-        for _ in 0..<8 { unlock.tapVersion() }
-        let locked = HiveTalkAccess.release(defaults: defaults)
-        XCTAssertNil(locked.room(link))
-        XCTAssertEqual(locked.liveKinds, [30311])
-        unlock.tapVersion()
-        let access = HiveTalkAccess.release(defaults: defaults)
-        XCTAssertEqual(access.room(link)?.id, "NosturTest")
-        XCTAssertEqual(access.liveKinds, [30311, 30312, 30313])
-        XCTAssertTrue(SidebarEarlyAccess(key: HiveTalkAccess.key, defaults: defaults).isUnlocked)
+        XCTAssertFalse(HiveTalkAccess.release.enabled)
+        XCTAssertNil(HiveTalkAccess.release.room(link))
+        XCTAssertEqual(HiveTalkAccess.release.liveKinds, [30311])
+#if DEBUG
+        XCTAssertEqual(HiveTalkAccess.current.room(link)?.id, "NosturTest")
+        XCTAssertEqual(HiveTalkAccess.current.liveKinds, [30311, 30312, 30313])
+#else
+        XCTAssertFalse(HiveTalkAccess.current.enabled)
+        XCTAssertEqual(HiveTalkAccess.current.liveKinds, [30311])
+#endif
     }
 
     func testRoomLinks() {

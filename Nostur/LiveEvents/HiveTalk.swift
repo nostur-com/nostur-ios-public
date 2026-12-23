@@ -2,20 +2,15 @@ import Foundation
 import NostrEssentials
 
 struct HiveTalkAccess {
-    static let key = "hivetalk-early-access"
     let enabled: Bool
 
-    static var current: Self {
+    // Keep native rooms debug-only, including on devices with a previous early-access unlock.
+    static let release = Self(enabled: false)
 #if DEBUG
-        Self(enabled: true)
+    static let current = Self(enabled: true)
 #else
-        release()
+    static let current = release
 #endif
-    }
-
-    static func release(defaults: UserDefaults = .standard) -> Self {
-        Self(enabled: defaults.bool(forKey: key))
-    }
 
     var liveKinds: Set<Int> { enabled ? [30311, 30312, 30313] : [30311] }
 
