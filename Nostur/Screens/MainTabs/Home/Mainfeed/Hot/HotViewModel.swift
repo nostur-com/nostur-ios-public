@@ -88,9 +88,12 @@ class HotViewModel: ObservableObject {
     }
 
     @MainActor private var local: Bool { day == nil && UIDevice.current.userInterfaceIdiom == .phone }
+    /// Phone For You and the Mac column remember posts that actually stayed on screen.
+    @MainActor private var remembersViews: Bool { local || (IS_CATALYST && day == nil) }
 
     @MainActor func recordViewed(_ ids: Set<String>) {
-        guard local, !ids.isEmpty, !refreshing, account == AccountsState.shared.activeAccountPublicKey else { return }
+        guard remembersViews, !ids.isEmpty, !refreshing, account == AccountsState.shared.activeAccountPublicKey else { return }
+        if history == nil { history = ForYouHistory(account: account) }
         history?.record(ids.intersection(hotPosts.map(\.id)))
         recheckPrepared()
     }
@@ -151,7 +154,7 @@ class HotViewModel: ObservableObject {
     }
 
     @MainActor func refresh(fromButton: Bool = false) async {
-        if local {
+        if remembersViews {
             guard !refreshing else { return }
             buttonFeedback = nil
             if consumePreparedRefresh() { return }
@@ -178,8 +181,9 @@ class HotViewModel: ObservableObject {
             let previous = refreshID
             start(force: true, explicit: true)
             await work?.value
-            if fromButton, explicitRequest == request, active == account,
-               !Task.isCancelled, previous == refreshID {
+            // The Mac toolbar has no pull-to-refresh ending, so say when nothing changed.
+            if (fromButton || IS_CATALYST), explicitRequest == request, active == account,
+               !Task.isCancelled, previous == refreshID, fromButton || !hotPosts.isEmpty {
                 buttonFeedback = .unchanged
             }
             return
@@ -202,9 +206,12 @@ class HotViewModel: ObservableObject {
         if account != active || hours != ago || follows != current {
             invalidate()
             account = active
-            history = local ? ForYouHistory(account: active) : nil
             hours = ago
             follows = current
+            history = nil
+        }
+        if remembersViews, history == nil, !active.isEmpty {
+            history = ForYouHistory(account: active)
         }
         guard !active.isEmpty, !current.isEmpty else {
             if !preload { state = .timeout }
@@ -336,7 +343,7 @@ class HotViewModel: ObservableObject {
                 guard valid, hotPosts.map(\.id) == ids else { return }
                 if exhausted { history?.reset() }
                 snapshot = result
-                result.save(account: account)
+                if local { result.save(account: account) }
                 return
             }
             discardPrepared()

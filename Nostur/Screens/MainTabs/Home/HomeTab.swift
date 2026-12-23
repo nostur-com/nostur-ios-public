@@ -72,6 +72,7 @@ struct HomeTabRoot: View {
 
     @State private var lastPathPostId: String? = nil // Need to track .id of last added to navigation stack so we can remove on undo send if needed
     @ObservedObject private var settings: SettingsStore = .shared
+    @ObservedObject private var forYouRefresh = MacForYouRefreshTarget.shared
     @State private var showingOtherContact: NRContact? = nil
 
     var body: some View {
@@ -159,6 +160,12 @@ struct HomeTabRoot: View {
                             }
                         }
 
+                        if let forYou = forYouRefresh.model {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                HotColumnRefreshButton(vm: forYou, progressLabel: "Refreshing For You")
+                            }
+                        }
+
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Menu {
                                 Button(String(localized: "Feed Settings", comment: "Menu item for toggling feed settings"), systemImage: "gearshape") {
@@ -240,6 +247,12 @@ struct HomeTabRoot: View {
                                     settings.lowDataMode.toggle()
                                     sendNotification(.anyStatus, ("Low Data mode: \(settings.lowDataMode ? "enabled" : "disabled")", "APP_NOTICE"))
                                 }
+                        }
+
+                        if let forYou = forYouRefresh.model {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                HotColumnRefreshButton(vm: forYou, progressLabel: "Refreshing For You")
+                            }
                         }
 
                         ToolbarItem(placement: .navigationBarTrailing) {

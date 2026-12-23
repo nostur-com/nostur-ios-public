@@ -50,6 +50,12 @@ final class ForYouViewingTests: XCTestCase {
         XCTAssertEqual(ForYouRanking.refreshCandidates(ranked, viewed: ["0","2"]).prefix(3), ["1","3","4"])
     }
 
+    func testRefreshKeepsLoadedPostsThatWereNotSeen() {
+        let ranked = (0..<23).map(String.init)
+        let seen = Set(["0", "1", "2"])
+        XCTAssertEqual(ForYouRanking.refreshCandidates(ranked, viewed: seen), Array(ranked.dropFirst(3)))
+    }
+
     func testOnlyMeaningfulTopChangesOfferRefresh() {
         let displayed = ["a","b","c","d","e","f"]
         let ranked = ["a","b","c","d","e","g"]

@@ -41,8 +41,9 @@ struct Hot: View {
     @Environment(\.containerID) private var containerID
     @StateObject private var observer = ForYouObserver()
     @State private var onScreen = false
+    /// iPhone For You and the Mac column. Posts below the fold stay unseen.
     private var tracksViews: Bool {
-        !isColumn && hotVM.day == nil && UIDevice.current.userInterfaceIdiom == .phone
+        hotVM.day == nil && ((!isColumn && UIDevice.current.userInterfaceIdiom == .phone) || IS_CATALYST)
     }
     private var viewingFeed: Bool {
         tracksViews && onScreen && isSelected && !showSettings && scenePhase == .active
@@ -189,7 +190,11 @@ struct Hot: View {
                     }
             }
         }
-        .onAppear { onScreen = true }
+        .onAppear {
+            onScreen = true
+            guard IS_CATALYST, !isColumn, hotVM.day == nil else { return }
+            MacForYouRefreshTarget.shared.model = hotVM
+        }
         .onChange(of: viewingFeed) { visible in
             if !visible { hotVM.cancelRefresh() }
         }
@@ -224,6 +229,10 @@ struct Hot: View {
             hotVM.load(speedTest: speedTest)
         }
         .onDisappear {
+            // A push keeps For You selected, so the corner menu's neighbor stays.
+            if !isSelected, MacForYouRefreshTarget.shared.model === hotVM {
+                MacForYouRefreshTarget.shared.model = nil
+            }
             hotVM.cancelRefresh()
             onScreen = false
             observer.reset()
@@ -255,6 +264,13 @@ struct Hot: View {
             .presentationBackgroundCompat(theme.listBackground)
         }
     }
+}
+
+/// The phone-style Mac window owns the corner menu. For You publishes its model so that window can place Refresh to the menu's left.
+@MainActor
+final class MacForYouRefreshTarget: ObservableObject {
+    static let shared = MacForYouRefreshTarget()
+    @Published var model: HotViewModel?
 }
 
 struct Hot_Previews: PreviewProvider {
