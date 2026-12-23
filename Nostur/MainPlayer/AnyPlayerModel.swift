@@ -27,9 +27,14 @@ class AnyPlayerModel: ObservableObject {
     private var playbackRequest: UUID?
     private var mediaLoadRequest: UUID?
     @Published private(set) var mediaSessionID = UUID() {
-        didSet { detachedStreamID = nil }
+        didSet {
+            detachedStreamID = nil
+            streamWindowSession = nil
+        }
     }
     @Published private(set) var detachedStreamID: UUID?
+    /// Session the Mac stream window is showing. Set only while that window should own playback.
+    private var streamWindowSession: UUID?
 
     @MainActor
     func attachStreamWindow(_ id: UUID) -> Bool {
@@ -39,9 +44,50 @@ class AnyPlayerModel: ObservableObject {
         return true
     }
 
+    /// Hands the open stream to the Mac window and returns the session that window must keep.
+    /// A later close of an older session does not stop whatever replaced it.
+    @MainActor
+    func beginStreamWindow() -> UUID? {
+        guard isShown else { return nil }
+        // A stuck PiP flag hides every control and makes the new window bail out.
+        if isNativePictureInPictureActive {
+            preferRestoreAfterPictureInPictureStop = false
+            isNativePictureInPictureActive = false
+        }
+        if viewMode != .detailstream {
+            viewMode = .detailstream
+        }
+        let session = mediaSessionID
+        streamWindowSession = session
+        detachedStreamID = session
+        return session
+    }
+
+    /// Stops playback when the Mac stream window goes away. Handing the stream back to the
+    /// main window clears `streamWindowSession` first, so this does not stop that playback.
+    @MainActor
+    func closeDetachedStream(session: UUID) {
+        guard streamWindowSession == session else { return }
+        streamWindowSession = nil
+        guard mediaSessionID == session else { return }
+        close()
+    }
+
     @MainActor
     func releaseStreamWindow(_ id: UUID) {
         guard detachedStreamID == id else { return }
+        // Hands playback back to the main window. The stream window's red button does not
+        // come through here; that path stops the session.
+        if isNativePictureInPictureActive, stopNativePictureInPictureHandler != nil {
+            preferRestoreAfterPictureInPictureStop = true
+            stopNativePictureInPictureHandler?()
+        } else {
+            preferRestoreAfterPictureInPictureStop = false
+        }
+        isNativePictureInPictureActive = false
+        if streamWindowSession == id {
+            streamWindowSession = nil
+        }
         detachedStreamID = nil
     }
 
@@ -54,6 +100,8 @@ class AnyPlayerModel: ObservableObject {
     @Published var isShown = false
     /// System Picture in Picture is active (Mac Catalyst). Host stays mounted but chrome is hidden.
     @Published var isNativePictureInPictureActive = false
+    /// The next system PiP stop should return to the inline player instead of ending playback.
+    var preferRestoreAfterPictureInPictureStop = false
     
     public var aspect: CGFloat = 16/9
     public var isPortrait: Bool {
@@ -69,6 +117,7 @@ class AnyPlayerModel: ObservableObject {
         didSet {
             if viewMode == .overlay || viewMode == .audioOnlyBar {
                 detachedStreamID = nil
+                streamWindowSession = nil
             }
             showsPlaybackControls = viewMode != .overlay
             if viewMode == .detailstream {
@@ -117,10 +166,12 @@ class AnyPlayerModel: ObservableObject {
         // saw !isPlaying && status == .waitingToPlay… and called pause(), killing startup.
         // Fullscreen "fixed" it by forcing a fresh updateUIView + play once the item was ready.
         // isPlaying is playback *intent*, set by playVideo/pauseVideo only (plus rate>0 confirm).
+        // Live HLS can keep a non-zero rate after pause. Ignore that once the player is closed,
+        // or this observer turns the audio back on with no controls.
         player.publisher(for: \.rate, options: [.new])
             .receive(on: DispatchQueue.main)
             .sink { [weak self] rate in
-                guard let self, rate != 0 else { return }
+                guard let self, self.isShown, rate != 0 else { return }
                 if !self.isPlaying {
                     self.isPlaying = true
                 }
@@ -169,7 +220,7 @@ class AnyPlayerModel: ObservableObject {
                     .prefix(1)
                     .sink { [weak self, weak item] _ in
                         guard let self, item === self.player.currentItem else { return }
-                        guard self.isPlaying, self.playbackSessionReady, !self.didFinishPlaying,
+                        guard self.isShown, self.isPlaying, self.playbackSessionReady, !self.didFinishPlaying,
                               self.player.timeControlStatus != .playing else { return }
 #if DEBUG
                         self.playbackDebugLog("item became ready; resuming intended playback once")
@@ -627,12 +678,19 @@ class AnyPlayerModel: ObservableObject {
     
     @MainActor
     public func close() {
+        // Drop intent before pausing. Live HLS often stays at a non-zero rate, and the rate
+        // observer would otherwise mark the player as playing again.
+        isPlaying = false
+        isShown = false
+        isLoading = false
         mediaLoadRequest = nil
-        mediaSessionID = UUID()
         cancelPendingPlayback()
+        streamWindowSession = nil
+        mediaSessionID = UUID()
 #if DEBUG
         playbackDebugLog("close()")
 #endif
+        preferRestoreAfterPictureInPictureStop = false
         stopNativePictureInPictureHandler?()
         isNativePictureInPictureActive = false
         
@@ -640,13 +698,7 @@ class AnyPlayerModel: ObservableObject {
             sendNotification(.didEndPIP, (currentlyPlayingUrl, self.cachedFirstFrame))
         }
         
-        // Pause first to stop any ongoing playback
         self.player.pause()
-        
-        // Set flags to indicate we're closing
-        isPlaying = false
-        isShown = false
-        isLoading = false
         
         // Clean up properties
         self.currentlyPlayingUrl = nil
@@ -654,8 +706,14 @@ class AnyPlayerModel: ObservableObject {
         self.nrPost = nil
         self.aspect = 16/9 // reset
         self.didFinishPlaying = false
+
+#if targetEnvironment(macCatalyst)
+        // Catalyst draws with its own AVPlayerLayer, and live HLS keeps outputting audio
+        // until the item is removed. Waiting on AVPlayerViewController here leaves the audio up.
+        replacePlayerItem(with: nil)
+#endif
         
-        // Delay the player item replacement to allow AVPlayerViewController to clean up properly.
+        // On iOS, give AVPlayerViewController a moment to tear down before dropping the item.
         // Skip if a new stream was opened in the meantime.
         Task {
             try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds

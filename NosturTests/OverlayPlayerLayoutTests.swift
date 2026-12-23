@@ -22,8 +22,10 @@ final class OverlayPlayerLayoutTests: XCTestCase {
         XCTAssertEqual(player.viewMode, .detailstream)
         player.viewMode = .fullscreen
         XCTAssertEqual(player.detachedStreamID, session)
+        player.isNativePictureInPictureActive = true
         player.releaseStreamWindow(session)
         XCTAssertNil(player.detachedStreamID)
+        XCTAssertFalse(player.isNativePictureInPictureActive)
         XCTAssertTrue(player.isShown)
         XCTAssertTrue(player.player === originalPlayer)
         XCTAssertEqual(player.mediaSessionID, session)

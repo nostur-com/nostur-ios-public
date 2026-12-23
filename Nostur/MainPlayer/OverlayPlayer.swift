@@ -571,7 +571,7 @@ struct OverlayPlayer: View {
                                 Color.black
                                     .overlay {
                                         if !vm.isLoading {
-                                            AVPlayerViewControllerRepresentable(player: $vm.player, isPlaying: $vm.isPlaying, showsPlaybackControls: $vm.showsPlaybackControls, viewMode: $vm.viewMode)
+                                            AVPlayerViewControllerRepresentable(player: $vm.player, isPlaying: $vm.isPlaying, showsPlaybackControls: $vm.showsPlaybackControls, viewMode: $vm.viewMode, startsPictureInPictureWhenInlineEnds: streamSessionID == nil)
                                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                         }
                                     }

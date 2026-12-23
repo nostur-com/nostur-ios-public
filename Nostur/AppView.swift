@@ -92,6 +92,8 @@ struct AppView: View {
         .onPreferenceChange(ColumnUsesTitlebarRow.self) { columnUsesTitlebarRow = $0 }
         .background {
             WindowFocusReader(sheets: sheets, columnID: streamSessionID ?? windowColumn?.wrappedValue?.id,
+                              stopsPlaybackOnClose: streamSessionID != nil,
+                              remembersFrame: streamSessionID == nil,
                               usesTitlebarRow: columnUsesTitlebarRow, columnTitlebarHeight: $columnTitlebarHeight)
                 .allowsHitTesting(false)
         }

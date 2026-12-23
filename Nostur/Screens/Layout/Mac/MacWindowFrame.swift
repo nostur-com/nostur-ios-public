@@ -38,23 +38,89 @@ struct MacWindowFrame {
 #if targetEnvironment(macCatalyst)
 import UIKit
 
+/// Closing the live-stream window makes AppKit apply that window's frame to the
+/// scenes that remain. Remember each scene's own frame and put it back.
+@available(macCatalyst 16.0, *)
+@MainActor
+enum MacSceneFrameHold {
+    private static var stable: [ObjectIdentifier: CGRect] = [:]
+    private static var closedFrame: CGRect?
+    private static var holdUntil = Date.distantPast
+    private static var token = UUID()
+
+    static func noteStableFrame(of scene: UIWindowScene) {
+        guard !scene.isFullScreen else { return }
+        let frame = scene.effectiveGeometry.systemFrame
+        guard MacWindowFrame.isUsable(frame) else { return }
+        // The size copied from the window that just closed is not this scene's size.
+        if Date() < holdUntil, let closedFrame, sameSize(frame, closedFrame) { return }
+        stable[ObjectIdentifier(scene)] = frame
+    }
+
+    static func beginClose(of scene: UIWindowScene) {
+        let frame = scene.effectiveGeometry.systemFrame
+        guard MacWindowFrame.isUsable(frame) else { return }
+        if let closedFrame, sameSize(frame, closedFrame), Date() < holdUntil { return }
+        stable.removeValue(forKey: ObjectIdentifier(scene))
+        closedFrame = frame
+        holdUntil = Date().addingTimeInterval(1.2)
+        let token = UUID()
+        self.token = token
+        for delay in [0.0, 0.05, 0.15, 0.35, 0.7] {
+            Task { @MainActor in
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                }
+                restore(token: token)
+            }
+        }
+    }
+
+    static func isForeignCloseFrame(_ frame: CGRect) -> Bool {
+        guard Date() < holdUntil, let closedFrame else { return false }
+        return sameSize(frame, closedFrame)
+    }
+
+    static func restore() {
+        restore(token: token)
+    }
+
+    private static func restore(token: UUID) {
+        guard token == self.token, Date() < holdUntil, let closedFrame else { return }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            guard let remembered = stable[ObjectIdentifier(scene)], !scene.isFullScreen else { continue }
+            let current = scene.effectiveGeometry.systemFrame
+            guard MacWindowFrame.isUsable(current), sameSize(current, closedFrame), current != remembered else { continue }
+            let preferences = UIWindowScene.GeometryPreferences.Mac()
+            preferences.systemFrame = remembered
+            scene.requestGeometryUpdate(preferences) { _ in }
+        }
+    }
+
+    private static func sameSize(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+        abs(lhs.width - rhs.width) < 2 && abs(lhs.height - rhs.height) < 2
+    }
+}
+
 @MainActor
 final class MacWindowFrameObserver: NSObject {
     private weak var scene: UIWindowScene?
     private let storage: MacWindowFrame
     private let openingWidth: CGFloat?
+    private var windowNumber: Int?
     private var lastFrame: CGRect?
     private var pendingSave: Task<Void, Never>?
 
-    init(scene: UIWindowScene, columnID: UUID?) {
+    init(scene: UIWindowScene, columnID: UUID?, windowNumber: Int?) {
         self.scene = scene
+        self.windowNumber = windowNumber
         storage = MacWindowFrame(columnSession: columnID == nil ? nil : scene.session.persistentIdentifier)
         openingWidth = columnID.flatMap { ColumnWindow.takeOpeningWidth(for: $0) }
         super.init()
         let center = NotificationCenter.default
         // Moving a window without resizing it doesn't necessarily trigger UIKit layout.
         for name in ["NSWindowDidMoveNotification", "NSWindowDidResizeNotification"] {
-            center.addObserver(self, selector: #selector(scheduleSave), name: Notification.Name(name), object: nil)
+            center.addObserver(self, selector: #selector(scheduleSaveFromNotification(_:)), name: Notification.Name(name), object: nil)
         }
         center.addObserver(self, selector: #selector(saveNow), name: UIScene.willDeactivateNotification, object: scene)
         center.addObserver(self, selector: #selector(saveNow), name: UIApplication.willTerminateNotification, object: nil)
@@ -67,7 +133,12 @@ final class MacWindowFrameObserver: NSObject {
     func layout(in window: UIWindow) {
         guard let scene, scene.activationState == .foregroundActive else { return }
         if lastFrame != nil {
-            if scene.effectiveGeometry.systemFrame != lastFrame { scheduleSave() }
+            let settled = scene.effectiveGeometry.systemFrame
+            if settled != lastFrame {
+                scheduleSave()
+            } else {
+                MacSceneFrameHold.noteStableFrame(of: scene)
+            }
             return
         }
         let current = scene.effectiveGeometry.systemFrame
@@ -84,9 +155,13 @@ final class MacWindowFrameObserver: NSObject {
         }
         guard let target else {
             storage.save(current, isFullScreen: false)
+            MacSceneFrameHold.noteStableFrame(of: scene)
             return
         }
-        guard target != current else { return }
+        guard target != current else {
+            MacSceneFrameHold.noteStableFrame(of: scene)
+            return
+        }
         let preferences = UIWindowScene.GeometryPreferences.Mac()
         preferences.systemFrame = target
         scene.requestGeometryUpdate(preferences) { error in
@@ -94,7 +169,26 @@ final class MacWindowFrameObserver: NSObject {
         }
     }
 
-    @objc private func scheduleSave() {
+    func noteWindowNumber(_ number: Int) {
+        windowNumber = number
+    }
+
+    /// These notifications are posted for every window. Ignore the other ones so closing a
+    /// stream window does not rewrite this window's saved frame.
+    @objc private func scheduleSaveFromNotification(_ note: Notification) {
+        if let windowNumber, let object = note.object as? NSObject,
+           let noteNumber = Self.windowNumber(of: object), noteNumber != windowNumber {
+            return
+        }
+        scheduleSave()
+    }
+
+    private static func windowNumber(of object: NSObject) -> Int? {
+        guard object.responds(to: NSSelectorFromString("windowNumber")) else { return nil }
+        return object.value(forKey: "windowNumber") as? Int
+    }
+
+    private func scheduleSave() {
         guard lastFrame != nil else { return }
         pendingSave?.cancel()
         pendingSave = Task { @MainActor [weak self] in
@@ -107,9 +201,17 @@ final class MacWindowFrameObserver: NSObject {
         pendingSave?.cancel()
         guard #available(macCatalyst 16.0, *), let scene, let lastFrame, !scene.isFullScreen else { return }
         let frame = scene.effectiveGeometry.systemFrame
-        guard frame != lastFrame, MacWindowFrame.isUsable(frame) else { return }
+        guard MacWindowFrame.isUsable(frame) else { return }
+        // A stream window closing under the shared autosave name changes this scene's
+        // frame. Keep the size this window already had.
+        if MacSceneFrameHold.isForeignCloseFrame(frame) {
+            MacSceneFrameHold.restore()
+            return
+        }
+        guard frame != lastFrame else { return }
         storage.save(frame, isFullScreen: scene.isFullScreen)
         self.lastFrame = frame
+        MacSceneFrameHold.noteStableFrame(of: scene)
     }
 }
 #endif

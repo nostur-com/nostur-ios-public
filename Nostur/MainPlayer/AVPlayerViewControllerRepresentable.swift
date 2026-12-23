@@ -21,6 +21,9 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
     @Binding var isPlaying: Bool
     @Binding var showsPlaybackControls: Bool
     @Binding var viewMode: AnyPlayerViewMode
+    /// The detached stream window must not start PiP when its view leaves the hierarchy.
+    /// That path keeps audio with the main player's controls hidden.
+    var startsPictureInPictureWhenInlineEnds = true
     
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let avpc = AVPlayerViewController()
@@ -29,11 +32,11 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
         avpc.exitsFullScreenWhenPlaybackEnds = false
         avpc.videoGravity = .resizeAspect
         
-        avpc.allowsPictureInPicturePlayback = true
+        avpc.allowsPictureInPicturePlayback = startsPictureInPictureWhenInlineEnds
         avpc.delegate = context.coordinator
         // Custom OverlayPlayer chrome owns controls — keep native chrome off.
         avpc.showsPlaybackControls = false
-        avpc.canStartPictureInPictureAutomaticallyFromInline = true
+        avpc.canStartPictureInPictureAutomaticallyFromInline = startsPictureInPictureWhenInlineEnds
         avpc.updatesNowPlayingInfoCenter = false
         context.coordinator.avpc = avpc
         
@@ -68,8 +71,13 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
         context.coordinator.parent = self
         
         avpc.showsPlaybackControls = false
+        avpc.allowsPictureInPicturePlayback = startsPictureInPictureWhenInlineEnds
+        avpc.canStartPictureInPictureAutomaticallyFromInline = startsPictureInPictureWhenInlineEnds
         
         if IS_CATALYST {
+            if !startsPictureInPictureWhenInlineEnds {
+                context.coordinator.suppressPictureInPicture()
+            }
             context.coordinator.syncCatalystPlayerLayer(player: player, viewMode: viewMode)
         }
         else {
@@ -242,6 +250,14 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
             installPipController(for: host.playerLayer)
         }
         
+        /// The detached stream window must not own a PiP controller. Removing that view would
+        /// otherwise start an invisible PiP and leave the audio running with no controls.
+        func suppressPictureInPicture() {
+            avpc?.allowsPictureInPicturePlayback = false
+            avpc?.canStartPictureInPictureAutomaticallyFromInline = false
+            invalidatePipControllerOnly()
+        }
+
         func syncCatalystPlayerLayer(player: AVPlayer, viewMode: AnyPlayerViewMode) {
             guard IS_CATALYST, let avpc else { return }
             let isAudioOnly = viewMode == .audioOnlyBar
@@ -298,7 +314,7 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
         }
         
         private func installPipController(for playerLayer: AVPlayerLayer) {
-            guard IS_CATALYST else { return }
+            guard IS_CATALYST, parent.startsPictureInPictureWhenInlineEnds else { return }
             guard AVPictureInPictureController.isPictureInPictureSupported() else {
 #if DEBUG
                 L.og.debug("Native PiP: not supported on this device")
@@ -322,7 +338,7 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
             }
             pip.delegate = self
             if #available(iOS 14.2, *) {
-                pip.canStartPictureInPictureAutomaticallyFromInline = true
+                pip.canStartPictureInPictureAutomaticallyFromInline = parent.startsPictureInPictureWhenInlineEnds
             }
             pipController = pip
             
@@ -543,7 +559,7 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
                 }
                 
                 // System PiP often leaves rate at 0 while our intent is still "playing".
-                if AnyPlayerModel.shared.isPlaying, AnyPlayerModel.shared.playbackSessionReady, !AnyPlayerModel.shared.didFinishPlaying {
+                if AnyPlayerModel.shared.isShown, AnyPlayerModel.shared.isPlaying, AnyPlayerModel.shared.playbackSessionReady, !AnyPlayerModel.shared.didFinishPlaying {
                     if AnyPlayerModel.shared.isStream {
                         AnyPlayerModel.shared.player.playImmediately(atRate: 1.0)
                     }
@@ -552,7 +568,8 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
                     }
                     // Second kick after layout — live HLS can stall on the first attempt after PiP.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                        guard AnyPlayerModel.shared.isPlaying,
+                        guard AnyPlayerModel.shared.isShown,
+                              AnyPlayerModel.shared.isPlaying,
                               AnyPlayerModel.shared.playbackSessionReady,
                               !AnyPlayerModel.shared.didFinishPlaying,
                               AnyPlayerModel.shared.player.timeControlStatus != .playing
@@ -576,8 +593,9 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
                 return
             }
 
-            if shouldRestoreInlineAfterPipStop {
+            if shouldRestoreInlineAfterPipStop || AnyPlayerModel.shared.preferRestoreAfterPictureInPictureStop {
                 shouldRestoreInlineAfterPipStop = false
+                AnyPlayerModel.shared.preferRestoreAfterPictureInPictureStop = false
                 restoreInlinePlaybackAfterPiP()
                 return
             }
@@ -647,8 +665,11 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
         ) {
             shouldRestoreInlineAfterPipStop = true
             Task { @MainActor in
-                if !AnyPlayerModel.shared.isShown {
-                    AnyPlayerModel.shared.isShown = true
+                // Closing the player sets isShown false. PiP restoration must not bring it back.
+                guard AnyPlayerModel.shared.isShown else {
+                    self.shouldRestoreInlineAfterPipStop = false
+                    completionHandler(false)
+                    return
                 }
                 AnyPlayerModel.shared.isNativePictureInPictureActive = false
                 completionHandler(true)
@@ -689,8 +710,10 @@ struct AVPlayerViewControllerRepresentable: UIViewControllerRepresentable {
         ) {
             shouldRestoreInlineAfterPipStop = true
             Task { @MainActor in
-                if !AnyPlayerModel.shared.isShown {
-                    AnyPlayerModel.shared.isShown = true
+                guard AnyPlayerModel.shared.isShown else {
+                    self.shouldRestoreInlineAfterPipStop = false
+                    completionHandler(false)
+                    return
                 }
                 AnyPlayerModel.shared.isNativePictureInPictureActive = false
                 completionHandler(true)
