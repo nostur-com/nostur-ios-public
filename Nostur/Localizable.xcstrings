@@ -16356,6 +16356,9 @@
         }
       }
     },
+    "Copy nostr link" : {
+
+    },
     "Copy npub" : {
       "comment" : "Menu action",
       "localizations" : {
@@ -16583,6 +16586,9 @@
           }
         }
       }
+    },
+    "Copy web URL" : {
+
     },
     "Could not attach photo" : {
       "localizations" : {
@@ -25167,6 +25173,7 @@
       }
     },
     "Hide from feed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -25187,6 +25194,9 @@
           }
         }
       }
+    },
+    "Hide from live banner" : {
+
     },
     "Hide highlights or people you’d rather leave out. Preview your image, then choose Prepare post to make an editable draft." : {
       "extractionState" : "stale",
@@ -49861,6 +49871,7 @@
       }
     },
     "Show in feed again" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -49881,6 +49892,9 @@
           }
         }
       }
+    },
+    "Show in live banner" : {
+
     },
     "Show Live banner" : {
       "comment" : "Setting on settings screen",

@@ -36,38 +36,47 @@ struct LiveStreamRow: View {
     @State private var gridColumns = Array(repeating: GridItem(.flexible()), count: 3)
     
     var body: some View {
-        VStack(alignment: .leading) {
-            if let title = liveEvent.title {
-                Text(title)
-                    .font(.title2)
-                    .fontWeightBold()
-                    .lineLimit(1)
-            }
-            
-            HStack {
-                HStack {
-                    ZStack(alignment: .leading) {
-                        ForEach(liveEvent.participantsOrSpeakers.indices, id: \.self) { index in
-                            HStack(spacing: 0) {
-                                Color.clear
-                                    .frame(width: CGFloat(index) * 25)
-                                PFP(pubkey: liveEvent.participantsOrSpeakers[index].pubkey, nrContact: liveEvent.participantsOrSpeakers[index], size: 50.0)
-                            }
-                            .id(liveEvent.participantsOrSpeakers[index].pubkey)
-                        }
-                    }
-                    .frame(height: 50.0)
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading) {
+                if let title = liveEvent.title {
+                    Text(title)
+                        .font(.title2)
+                        .fontWeightBold()
+                        .lineLimit(1)
                 }
-                
-                eventStatus
+
+                HStack {
+                    HStack {
+                        ZStack(alignment: .leading) {
+                            ForEach(liveEvent.participantsOrSpeakers.indices, id: \.self) { index in
+                                HStack(spacing: 0) {
+                                    Color.clear
+                                        .frame(width: CGFloat(index) * 25)
+                                    PFP(pubkey: liveEvent.participantsOrSpeakers[index].pubkey, nrContact: liveEvent.participantsOrSpeakers[index], size: 50.0)
+                                }
+                                .id(liveEvent.participantsOrSpeakers[index].pubkey)
+                            }
+                        }
+                        .frame(height: 50.0)
+                    }
+
+                    eventStatus
+                }
+
+                if let summary = liveEvent.summary, (liveEvent.title ?? "") != summary {
+                    Text(summary)
+                        .lineLimit(8)
+                }
             }
-            
-            if let summary = liveEvent.summary, (liveEvent.title ?? "") != summary {
-                Text(summary)
-                    .lineLimit(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                setSelectedTab("Main")
+                liveEvent.open(context: containerID)
             }
+
+            LiveRowOptionsMenu(capsuleID: liveEvent.capsuleID, nostrLink: nostrLink, webURL: webURL, pubkey: liveEvent.hostPubkey, contact: hostContact)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             // better just fetch all Ps for now
             if !liveEvent.missingPs.isEmpty {
@@ -76,13 +85,42 @@ struct LiveStreamRow: View {
         }
         .padding(10)
         .padding(.bottom, 20)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            setSelectedTab("Main")
-            liveEvent.open(context: containerID)
-        }
         .background(theme.listBackground)
         .padding(.bottom, GUTTER)
+    }
+
+    private var hostContact: NRContact? {
+        liveEvent.participantsOrSpeakers.first { $0.pubkey == liveEvent.hostPubkey }
+    }
+
+    private var nostrLink: String? {
+        let relays = liveEvent.nEvent.fastTags.first(where: { $0.0 == "relays" }).map { tag in
+            [tag.1, tag.2, tag.3, tag.4, tag.5, tag.6, tag.7, tag.8, tag.9].compactMap { $0 }.filter { !$0.isEmpty }
+        } ?? []
+        guard let bech32 = try? ShareableIdentifier(prefix: "naddr", kind: Int64(liveEvent.nEvent.kind.id), pubkey: liveEvent.pubkey, dTag: liveEvent.dTag, relays: relays).bech32string else { return nil }
+        return "nostr:" + bech32
+    }
+
+    /// A page someone can open in a browser. Media playlists and API endpoints are not pages.
+    private var webURL: String? {
+        let references = liveEvent.nEvent.fastTags.filter { $0.0 == "r" }.map(\.1)
+        let service = liveEvent.nEvent.fastTags.first(where: { $0.0 == "service" })?.1
+        let candidates: [String?] = references.map { $0 } + [liveEvent.webUrl, liveEvent.url?.absoluteString, service]
+        if let page = candidates.compactMap(browserPage).first { return page }
+        if let service, service.contains("zap.stream"), !liveEvent.dTag.isEmpty {
+            return "https://zap.stream/\(liveEvent.dTag)"
+        }
+        return nil
+    }
+
+    private func browserPage(_ raw: String?) -> String? {
+        guard let raw, let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty else { return nil }
+        let path = url.path.lowercased()
+        let media = [".m3u8", ".m3u", ".mp4", ".mp3", ".m4a", ".mov", ".webm", ".jpg", ".jpeg", ".png", ".gif", ".webp"]
+        if media.contains(where: { path.hasSuffix($0) }) || path.contains("/api/") { return nil }
+        return raw
     }
     
     // Copy paste from LiveEventDetail (rec removed)

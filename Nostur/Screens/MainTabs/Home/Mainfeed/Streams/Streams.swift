@@ -41,14 +41,12 @@ struct Streams: View {
                 List {
                     ForEach(hiveTalk.activities) { room in
                         HiveTalkActivityButton(activity: room, compact: false)
-                            .modifier(RestoreLiveCapsule(id: room.capsuleID))
                             .listRowSeparator(.hidden)
                             .listRowBackground(theme.background)
                             .listRowInsets(EdgeInsets())
                     }
                     ForEach(streamsVM.streams) { nrLiveEvent in
                         LiveStreamRow(liveEvent: nrLiveEvent)
-                            .modifier(RestoreLiveCapsule(id: nrLiveEvent.capsuleID))
                             .listRowSeparator(.hidden)
                             .listRowBackground(theme.background)
                             .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -156,24 +154,59 @@ extension Streams {
     }
 }
 
-private struct RestoreLiveCapsule: ViewModifier {
-    let id: String
+/// Per-row options for a live stream or HiveTalk room. "Show in live banner" is the
+/// same switch as swiping a capsule off the banner.
+struct LiveRowOptionsMenu: View {
+    let capsuleID: String
+    var nostrLink: String?
+    var webURL: String?
+    var pubkey: String?
+    var contact: NRContact?
     @ObservedObject private var hidden = HiddenLiveCapsules.shared
     @AppStorage("activeAccountPublicKey") private var account = ""
+    @Environment(\.containerID) private var containerID
 
-    func body(content: Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            content
-            if hidden.contains(id, account: account) {
-                Button {
-                    hidden.restore(id, account: account)
-                } label: {
-                    Label("Show in feed again", systemImage: "eye")
-                        .font(.subheadline)
-                }
-                .buttonStyle(.borderless)
-                .padding([.horizontal, .bottom], 12)
+    private var shownInBanner: Bool {
+        !hidden.contains(capsuleID, account: account)
+    }
+
+    var body: some View {
+        Menu {
+            Section("Show") {
+                Toggle("Show in live banner", isOn: Binding(
+                    get: { shownInBanner },
+                    set: { shown in
+                        if shown {
+                            hidden.restore(capsuleID, account: account)
+                        } else {
+                            hidden.hide(capsuleID, account: account)
+                        }
+                    }
+                ))
             }
+            if let nostrLink, !nostrLink.isEmpty {
+                Button("Copy nostr link", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = nostrLink
+                }
+            }
+            if let webURL, !webURL.isEmpty {
+                Button("Copy web URL", systemImage: "link") {
+                    UIPasteboard.general.string = webURL
+                }
+            }
+            if let pubkey, !pubkey.isEmpty {
+                Button("View profile", systemImage: "person") {
+                    navigateToContact(pubkey: pubkey, nrContact: contact, context: containerID)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Options")
     }
 }

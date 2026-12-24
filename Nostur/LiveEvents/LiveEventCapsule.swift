@@ -73,10 +73,10 @@ struct LiveCapsuleActions: ViewModifier {
             .modifier { view in
                 if let hide {
                     view
-                        .accessibilityAction(named: Text("Hide from feed"), hide)
+                        .accessibilityAction(named: Text("Hide from live banner"), hide)
                         .contextMenu {
                             Button(action: hide) {
-                                Label("Hide from feed", systemImage: "eye.slash")
+                                Label("Hide from live banner", systemImage: "eye.slash")
                             }
                         }
                 } else {

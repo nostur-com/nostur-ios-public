@@ -35,32 +35,41 @@ struct HiveTalkActivityButton: View {
             .accessibilityElement(children: .combine)
             .modifier(LiveCapsuleActions(tap: open, hide: onHide))
         } else {
-            Button(action: open) {
-                HStack(spacing: 12) {
-                    PFP(pubkey: activity.owner, size: 46)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(verbatim: activity.title).font(.headline)
-                        HStack {
-                            Text("HiveTalk")
-                            status
+            HStack(spacing: 0) {
+                Button(action: open) {
+                    HStack(spacing: 12) {
+                        PFP(pubkey: activity.owner, size: 46)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: activity.title).font(.headline)
+                            HStack {
+                                Text("HiveTalk")
+                                status
+                            }
+                            .foregroundColor(theme.accent)
+                            if let summary = activity.summary, !summary.isEmpty {
+                                Text(verbatim: summary).foregroundColor(.secondary).lineLimit(3)
+                            }
                         }
-                        .foregroundColor(theme.accent)
-                        if let summary = activity.summary, !summary.isEmpty {
-                            Text(verbatim: summary).foregroundColor(.secondary).lineLimit(3)
-                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundColor(.secondary)
+                    .padding(.leading, 12)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
                 }
-                .padding(12)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                LiveRowOptionsMenu(capsuleID: activity.capsuleID, webURL: hiveTalkLink, pubkey: activity.owner)
+                    .padding(.trailing, 4)
             }
-            .buttonStyle(.plain)
         }
     }
 
     private func open() {
         AppSheetsModel.shared.hiveTalk = HiveTalkSheet(room: activity.room, activity: activity)
+    }
+
+    private var hiveTalkLink: String {
+        let name = activity.room.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? activity.room.id
+        return "https://honey.hivetalk.org/meet/\(name)"
     }
 
     @ViewBuilder private var status: some View {
