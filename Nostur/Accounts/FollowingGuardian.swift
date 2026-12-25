@@ -16,6 +16,11 @@ class FollowingGuardian: ObservableObject {
     
     @Published var didReceiveContactListThisSession = false
     
+    // Set when every relay answered that this account has no contact list (kind 3).
+    // It only enables the Follow button. startContactList asks the relays again.
+    @Published private(set) var pubkeyWithoutContactList: String?
+    private var contactListSearchPubkey: String?
+
     static let shared = FollowingGuardian()
     
     var subscriptions = Set<AnyCancellable>()
@@ -176,5 +181,90 @@ class FollowingGuardian: ObservableObject {
         account.followingPubkeys.subtract(pubkeys)
         AccountsState.shared.loggedInAccount?.reloadFollows()
         DataProvider.shared().saveToDiskNow()
+    }
+}
+
+// MARK: - Accounts that have no contact list yet
+
+extension FollowingGuardian {
+
+    @MainActor
+    func canStartContactList(for account: CloudAccount) -> Bool {
+        pubkeyWithoutContactList == account.publicKey && account.followingPubkeys.isEmpty
+    }
+
+    // A later call tries again when a relay did not answer
+    @MainActor
+    func searchContactList(for account: CloudAccount) async {
+        let pubkey = account.publicKey
+        guard !didReceiveContactListThisSession, pubkeyWithoutContactList != pubkey, contactListSearchPubkey != pubkey else { return }
+        contactListSearchPubkey = pubkey
+        let isConfirmed = await hasNoContactList(account)
+        if contactListSearchPubkey == pubkey { contactListSearchPubkey = nil }
+        if isConfirmed { pubkeyWithoutContactList = pubkey }
+    }
+
+    // Call only after the user agreed to start a new list. This asks the relays again,
+    // because the list or the relay settings can change after the first search.
+    @MainActor
+    func startContactList(for account: CloudAccount) async -> Bool {
+        guard await hasNoContactList(account) else {
+            pubkeyWithoutContactList = nil
+            return false
+        }
+        didReceiveContactListThisSession = true
+        return true
+    }
+
+    @MainActor
+    private func hasNoContactList(_ account: CloudAccount) async -> Bool {
+        guard account.isFullAccount, account.followingPubkeys.isEmpty else { return false }
+        let pubkey = account.publicKey
+        guard await Self.relaysHaveNoContactList(of: pubkey) else { return false }
+        // The account can change, or a list can arrive, while we wait
+        return !didReceiveContactListThisSession
+            && AccountsState.shared.activeAccountPublicKey == pubkey
+            && account.followingPubkeys.isEmpty
+    }
+
+    // A timeout, an error or an incomplete answer must never count as "no list":
+    // the list can still exist, and a new list would replace it.
+    @MainActor
+    private static func relaysHaveNoContactList(of pubkey: String) async -> Bool {
+        let bgContext = bg()
+        let (relays, storedEvents) = await bgContext.perform {
+            // Include write-only relays. We publish there, so a new list would replace an old one there.
+            let relays = CloudRelay.fetchAll(context: bgContext).map { $0.toStruct() }.filter { $0.read || $0.write }
+            let events = [3, 10002].compactMap { Event.fetchReplacableEvent($0, pubkey: pubkey, context: bgContext) }
+            return (relays, events.map { (kind: Int($0.kind), createdAt: $0.created_at, tags: $0.tags().map(\.tag)) })
+        }
+        guard !relays.isEmpty, !storedEvents.contains(where: { $0.kind == 3 }) else { return false }
+
+        let answers = await withTaskGroup(of: (relay: RelayData, page: YearReviewRelayPage?).self) { group in
+            for relay in relays {
+                group.addTask {
+                    (relay, try? await YearReviewRelayInbox.request(relay: relay, filter: ["authors": [pubkey], "kinds": [3, 10002]]))
+                }
+            }
+            return await group.reduce(into: []) { $0.append($1) }
+        }
+
+        let relaysWithList = answers.filter { $0.page?.events.contains { $0.kind == 3 } ?? false }.map(\.relay)
+        guard relaysWithList.isEmpty else {
+            // The request above does not import events. Import the list, that also enables the Follow button.
+            relaysWithList.forEach { ConnectionPool.shared.addConnection($0) }
+            req(RM.getAuthorContactsList(pubkey: pubkey), relays: Set(relaysWithList))
+            return false
+        }
+        guard answers.allSatisfy({ $0.page?.hasMore == false }) else { return false }
+
+        // The account can publish to a relay that is not in our settings, so we did not ask it
+        let receivedEvents = answers.flatMap { $0.page?.events ?? [] }.map { (kind: $0.kind, createdAt: $0.createdAt, tags: $0.tags) }
+        let relayList = (storedEvents + receivedEvents).filter { $0.kind == 10002 }.max { $0.createdAt < $1.createdAt }
+        let writeRelays = (relayList?.tags ?? [])
+            .filter { $0.first == "r" && $0[safe: 2] != "read" }
+            .compactMap { $0[safe: 1] }
+            .map { RelayData.new(url: $0).id }
+        return Set(writeRelays).isSubset(of: relays.map(\.id))
     }
 }
