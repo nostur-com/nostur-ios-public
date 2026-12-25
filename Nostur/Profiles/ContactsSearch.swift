@@ -35,11 +35,13 @@ struct ContactsSearch: View, Equatable {
 
     private var filteredContacts: [Contact] {
         let wot = WebOfTrust.shared
+        // An npub is one exact person, so show the result also when we don't follow
+        let showAll = contactFilter == "All" || npubSearch.state != .idle
         if WOT_FILTER_ENABLED() {
             return contacts
                 .filter {
                     // normal following/all filter
-                    contactFilter == "All" || followingPubkeys.contains($0.pubkey)
+                    showAll || followingPubkeys.contains($0.pubkey)
                 }
                 // WoT enabled, so put in-WoT before non-WoT
                 .sorted(by: { wot.isAllowed($0.pubkey) && !wot.isAllowed($1.pubkey) })
@@ -50,14 +52,14 @@ struct ContactsSearch: View, Equatable {
             // WoT disabled, just normal following/all filter
             return contacts
                 .filter {
-                    contactFilter == "All" || followingPubkeys.contains($0.pubkey)
+                    showAll || followingPubkeys.contains($0.pubkey)
                 }
                 // Put following before non-following
                 .sorted(by: { followingPubkeys.contains($0.pubkey) && !followingPubkeys.contains($1.pubkey) })
         }
     }
     
-    @State private var searching = false
+    @StateObject private var npubSearch = NpubSearch()
     @State private var selectedContacts: Set<Contact> = []
     @State private var contactFilter = "All"
     
@@ -79,8 +81,14 @@ struct ContactsSearch: View, Equatable {
             }
             .padding(.horizontal)
             ScrollView {
-                if (filteredContacts.isEmpty && searching) {
-                    ProgressView()
+                if npubSearch.state != .idle && filteredContacts.isEmpty {
+                    if npubSearch.state == .searching {
+                        ProgressView()
+                    }
+                    else {
+                        Text("No profile found")
+                            .foregroundColor(Color.secondary)
+                    }
                 }
                 LazyVStack {
                     ForEach(filteredContacts) { contact in
@@ -140,6 +148,7 @@ struct ContactsSearch: View, Equatable {
             .padding(10)
         }
         .onChange(of: searchText) { searchString in
+            npubSearch.cancel()
 
             let searchTrimmed = searchString.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -148,20 +157,18 @@ struct ContactsSearch: View, Equatable {
             // try npub
             if (searchTrimmed.prefix(5) == "npub1") {
                 do {
-                    searching = true
                     let key = try NIP19(displayString: searchTrimmed)
                     contacts.nsPredicate = NSPredicate(format: "pubkey = %@", key.hexString)
+                    npubSearch.start(key.hexString)
                     req(RM.getUserMetadata(pubkey: key.hexString), relayType: .READ)
                     req(RM.getUserMetadata(pubkey: key.hexString), relayType: .SEARCH_ONLY)
                 }
                 catch {
                     L.og.debug("npub1 search fail \(error)")
-                    searching = false
                 }
             }
             // search in names/usernames
             else {
-                searching = false
                 contacts.nsPredicate = NSPredicate(format: "name CONTAINS[cd] %@ OR display_name CONTAINS[cd] %@", searchTrimmed, searchTrimmed)
             }
         }
@@ -191,6 +198,44 @@ struct ContactsSearch: View, Equatable {
             selectedContacts.insert(contact)
             onToggleOn?(contact.pubkey)
         }
+    }
+}
+
+/// The contact list reads from the view context, but the importer writes profiles to bg().
+/// The normal save waits until imports are quiet for 8 seconds, which may never happen
+/// on a busy feed. So save bg() as soon as we have the profile.
+@MainActor
+final class NpubSearch: ObservableObject {
+    enum State { case idle, searching, timedOut }
+    @Published private(set) var state: State = .idle
+
+    private var profileUpdate: AnyCancellable?
+    private var timeout: Task<Void, Never>?
+
+    func start(_ pubkey: String, timeoutNanoseconds: UInt64 = 5_500_000_000) {
+        cancel()
+        state = .searching
+
+        // Also after the timeout, so a late profile still appears
+        profileUpdate = ViewUpdates.shared.profileUpdates
+            .filter { $0.pubkey == pubkey }
+            .sink { _ in DataProvider.shared().saveToDiskNow(.bgContext) }
+
+        // The profile may already be in bg()
+        DataProvider.shared().saveToDiskNow(.bgContext)
+
+        timeout = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: timeoutNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.state = .timedOut
+        }
+    }
+
+    func cancel() {
+        profileUpdate = nil
+        timeout?.cancel()
+        timeout = nil
+        state = .idle
     }
 }
 
