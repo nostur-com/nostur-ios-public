@@ -26146,6 +26146,23 @@
         }
       }
     },
+    "If you already follow people in another app, the new list can replace that list." : {
+      "comment" : "Warning before starting the first following list of an account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si ya sigues a personas en otra app, la lista nueva puede reemplazar esa lista."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jika Anda sudah mengikuti orang di aplikasi lain, daftar baru dapat menggantikan daftar tersebut."
+          }
+        }
+      }
+    },
     "Ignore" : {
       "localizations" : {
         "es" : {
@@ -33460,6 +33477,23 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Geen bestaande blokkeerlijst gevonden."
+          }
+        }
+      }
+    },
+    "No following list found. Start a new one?" : {
+      "comment" : "Question when the user follows someone and the account has no following list yet",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se encontró ninguna lista de seguidos. ¿Quieres empezar una nueva?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Daftar akun yang Anda ikuti tidak ditemukan. Mulai daftar baru?"
           }
         }
       }
@@ -51846,6 +51880,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nest starten (audio ruimte)"
+          }
+        }
+      }
+    },
+    "Start new list" : {
+      "comment" : "Button to start the first following list of an account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Empezar lista nueva"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mulai daftar baru"
           }
         }
       }

@@ -80,6 +80,8 @@ public class CloudAccount: NSManagedObject {
         
         if self.isNC {
             RemoteSignerManager.shared.requestSignature(forEvent: clEvent, usingAccount: self, whenSigned: { signedEvent in
+                // A signer can sign with the key of another account. That would replace the list of that account.
+                guard signedEvent.publicKey == clEvent.publicKey else { return }
                 _ = Unpublisher.shared.publishLast(signedEvent, ofType: .contactList)
             })
         }
