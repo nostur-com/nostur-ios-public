@@ -266,6 +266,7 @@ class RemoteSignerManager: ObservableObject {
                                 AccountsState.shared.activeAccountPublicKey = newAccountPubkey
                                 AccountsState.shared.loggedInAccount?.account.publicKey = newAccountPubkey
                                 FollowingGuardian.shared.didReceiveContactListThisSession = false // It was for the old pubkey
+                                FollowingGuardian.shared.accountPubkey = newAccountPubkey
                                 
                                 AccountsState.shared.loadAccountsState(loadAnyAccount: false) // Need load account because pubkey changed
                             }

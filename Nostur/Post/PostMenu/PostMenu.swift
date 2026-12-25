@@ -319,13 +319,15 @@ struct PostMenu: View {
                 }
                 return
             }
-            dismiss()
-            if isFollowing {
-                la.unfollow(nrPost.pubkey)
-                isFollowing = false
-            }
-            else {
-                la.follow(nrPost.pubkey)
+            FollowingGuardian.shared.changeFollows(of: la.account) {
+                dismiss()
+                if isFollowing {
+                    la.unfollow(nrPost.pubkey)
+                    isFollowing = false
+                }
+                else {
+                    la.follow(nrPost.pubkey)
+                }
             }
         }) {
             if isFollowing {

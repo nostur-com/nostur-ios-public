@@ -34960,6 +34960,40 @@
         }
       }
     },
+    "Nothing was changed. Switch to this account first, then try again." : {
+      "comment" : "Alert when the user follows with another account and its following list has not loaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se cambió nada. Cambia primero a esta cuenta e inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada yang diubah. Beralihlah ke akun ini terlebih dahulu, lalu coba lagi."
+          }
+        }
+      }
+    },
+    "Nothing was changed. Try again when the list has loaded." : {
+      "comment" : "Alert when the user follows or unfollows before the following list has loaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se cambió nada. Inténtalo de nuevo cuando la lista se haya cargado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada yang diubah. Coba lagi setelah daftar dimuat."
+          }
+        }
+      }
+    },
     "Notices" : {
       "localizations" : {
         "es" : {
@@ -61719,6 +61753,23 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Je volglijst is tijdens het bewerken gewijzigd. Open 'Gepubliceerde relays' opnieuw en probeer het nog eens."
+          }
+        }
+      }
+    },
+    "Your following list has not loaded yet" : {
+      "comment" : "Title of an alert when the user follows or unfollows before the following list has loaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu lista de seguidos aún no se ha cargado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Daftar akun yang Anda ikuti belum dimuat"
           }
         }
       }

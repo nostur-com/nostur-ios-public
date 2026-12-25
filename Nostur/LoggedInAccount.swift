@@ -160,6 +160,7 @@ extension LoggedInAccount {
         }
     }
     
+    @MainActor
     public func multiFollow(_ pubkeys: Set<String>) {
         viewFollowingPublicKeys = viewFollowingPublicKeys.union(pubkeys)
         account.followingPubkeys = account.followingPubkeys.union(pubkeys)
@@ -268,6 +269,7 @@ extension LoggedInAccount {
     @MainActor
     private func setupAccount(_ account: CloudAccount) {
         self.pubkey = account.publicKey
+        FollowingGuardian.shared.accountPubkey = account.publicKey
         // Set to true only if it is a brand new account, otherwise set to false and wait for kind 3 from relay
         if account.flagsSet.contains("nostur_created") {
             FollowingGuardian.shared.didReceiveContactListThisSession = true

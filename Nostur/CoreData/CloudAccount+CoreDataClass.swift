@@ -67,7 +67,13 @@ public class CloudAccount: NSManagedObject {
         return withoutBlocked
     }
     
-    public func publishNewContactList(_ safeMode: Bool = false) {
+    @MainActor
+    public func publishNewContactList(_ safeMode: Bool = false, restoring: Bool = false) {
+        // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
+        guard restoring || FollowingGuardian.shared.canPublishContactList(for: self) else {
+            L.og.error("🔴🔴 The contact list did not load yet, not publishing a new one")
+            return
+        }
         guard var clEvent: NEvent = AccountManager.createContactListEvent(account: self)
         else {
             L.og.error("🔴🔴 Could not create new clEvent")

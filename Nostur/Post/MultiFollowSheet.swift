@@ -32,17 +32,15 @@ struct MultiFollowSheet: View {
     
     @State private var followingOn = Set<String>()
     
-    private func toggleAccount(_ account: CloudAccount) {
-        if followingOn.contains(account.publicKey) {
-            followingOn.remove(account.publicKey)
-            Task {
-                self.unfollow(pubkey, account: account)
+    func toggleAccount(_ account: CloudAccount) {
+        FollowingGuardian.shared.changeFollows(of: account) {
+            if followingOn.contains(account.publicKey) {
+                followingOn.remove(account.publicKey)
+                unfollow(pubkey, account: account)
             }
-        }
-        else {
-            followingOn.insert(account.publicKey)
-            Task {
-                self.follow(pubkey, account: account)
+            else {
+                followingOn.insert(account.publicKey)
+                follow(pubkey, account: account)
             }
         }
     }
@@ -175,15 +173,14 @@ struct MultiFollowSheet: View {
     
     private func follow(_ pubkey: String, account: CloudAccount) {
         account.followingPubkeys.insert(pubkey)
-        
+        account.publishNewContactList()
+
         bg().perform {
             let contact = Contact.instance(of: pubkey)
             contact.couldBeImposter = 0
             contact.similarToPubkey = nil
 
             Task { @MainActor in
-                account.publishNewContactList()
-                
                 if account == Nostur.account() {
                     AccountsState.shared.loggedInAccount?.reloadFollows()
                     sendNotification(.followingAdded, pubkey) // For WoT
@@ -199,8 +196,7 @@ struct MultiFollowSheet: View {
         if account == Nostur.account() {
             AccountsState.shared.loggedInAccount?.reloadFollows()
         }
-        DataProvider.shared().saveToDisk {
-            account.publishNewContactList()
-        }
+        account.publishNewContactList()
+        DataProvider.shared().saveToDisk()
     }
 }

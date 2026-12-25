@@ -5,7 +5,7 @@
 //  Created by Fabian Lachman on 02/04/2023.
 //
 
-import Foundation
+import UIKit
 import Combine
 
 // The following guardian, watches for any changes in your contact list
@@ -15,7 +15,13 @@ import Combine
 class FollowingGuardian: ObservableObject {
     
     @Published var didReceiveContactListThisSession = false
-    
+
+    // The account that didReceiveContactListThisSession belongs to
+    var accountPubkey: String?
+
+    // Tests replace it
+    var showAlert: @MainActor (ContactListAlert) -> Void = { $0.show() }
+
     // Set when every relay answered that this account has no contact list (kind 3).
     // It only enables the Follow button. startContactList asks the relays again.
     @Published private(set) var pubkeyWithoutContactList: String?
@@ -170,7 +176,7 @@ class FollowingGuardian: ObservableObject {
             Task { @MainActor in
                 AccountsState.shared.loggedInAccount?.reloadFollows()
                 guard republish else { return }
-                account.publishNewContactList()
+                account.publishNewContactList(restoring: true)
             }
         }
     }
@@ -181,6 +187,89 @@ class FollowingGuardian: ObservableObject {
         account.followingPubkeys.subtract(pubkeys)
         AccountsState.shared.loggedInAccount?.reloadFollows()
         DataProvider.shared().saveToDiskNow()
+    }
+}
+
+// MARK: - The check for every action that publishes the contact list
+
+extension FollowingGuardian {
+
+    // We only know if the list of the active account has loaded. For another account the answer is no,
+    // except when it was created in Nostur.
+    @MainActor
+    func canPublishContactList(for account: CloudAccount) -> Bool {
+        if account.flagsSet.contains("nostur_created") { return true }
+        return didReceiveContactListThisSession && account.publicKey == accountPubkey
+    }
+
+    // Runs the change only when the new list cannot replace a list that did not load yet.
+    // Otherwise it asks the user to start a new list, or tells why nothing changed.
+    @MainActor
+    func changeFollows(of account: CloudAccount, _ change: @escaping @MainActor () -> Void) {
+        // A read-only account publishes nothing
+        if canPublishContactList(for: account) || !account.isFullAccount {
+            change()
+        }
+        else if account.publicKey != accountPubkey {
+            showAlert(.otherAccount)
+        }
+        else if canStartContactList(for: account) {
+            showAlert(.startNewList(onAgree: {
+                // The list can arrive while the question is on screen
+                guard !self.canPublishContactList(for: account) else { return change() }
+                Task {
+                    guard await self.startContactList(for: account) else { return self.showAlert(.notLoaded) }
+                    change()
+                }
+            }))
+        }
+        else {
+            showAlert(.notLoaded)
+            // When no relay has a list, the next try asks to start a new one
+            Task { await searchContactList(for: account) }
+        }
+    }
+}
+
+enum ContactListAlert {
+    case startNewList(onAgree: @MainActor () -> Void)
+    case notLoaded
+    case otherAccount
+
+    // UIKit can show it above any open sheet, so the views do not need their own alert
+    @MainActor
+    func show() {
+        guard var presenter = UIApplication.shared.keyWindow?.rootViewController else { return }
+        while let presented = presenter.presentedViewController, !presented.isBeingDismissed { presenter = presented }
+        presenter.present(alertController(), animated: true)
+    }
+
+    @MainActor
+    private func alertController() -> UIAlertController {
+        switch self {
+        case .startNewList(let onAgree):
+            let alert = UIAlertController(
+                title: String(localized: "No following list found. Start a new one?"),
+                message: String(localized: "If you already follow people in another app, the new list can replace that list."),
+                preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Start new list"), style: .default) { _ in onAgree() })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+            return alert
+
+        case .notLoaded, .otherAccount:
+            let message = if case .otherAccount = self {
+                String(localized: "Nothing was changed. Switch to this account first, then try again.")
+            }
+            else {
+                String(localized: "Nothing was changed. Try again when the list has loaded.")
+            }
+            let alert = UIAlertController(
+                title: String(localized: "Your following list has not loaded yet"),
+                message: message,
+                preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+            return alert
+        }
     }
 }
 

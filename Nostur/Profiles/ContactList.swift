@@ -74,7 +74,9 @@ struct ContactList: View {
                 if !contacts.isEmpty {
                     Menu {
                         Button("Follow all") {
-                            la.multiFollow(Set(contacts.map { $0.pubkey }))
+                            FollowingGuardian.shared.changeFollows(of: la.account) {
+                                la.multiFollow(Set(contacts.map { $0.pubkey }))
+                            }
                         }
                         Button("Add all to custom list") {
                             AppSheetsModel.shared.addContactsToListInfo = AddContactsToListInfo(pubkeys: Set(pubkeys))

@@ -245,6 +245,56 @@ final class ContactListSearchTests: XCTestCase {
         XCTAssertFalse(started, "The first account is not active")
     }
 
+    func testChangeOfFollowsWaitsUntilUserAgreesToStartList() async throws {
+        let account = activeAccount()
+        guardian.accountPubkey = account.publicKey
+        var changes = 0
+        var alerts: [ContactListAlert] = []
+        var alertShown: XCTestExpectation?
+        guardian.showAlert = {
+            alerts.append($0)
+            alertShown?.fulfill()
+        }
+
+        // The first try starts the search
+        let (asked, resume) = pause(writeRelay)
+        guardian.changeFollows(of: account) { changes += 1 }
+        guard case .notLoaded = alerts.last else { return XCTFail("The write relay did not answer yet") }
+        await fulfillment(of: [asked], timeout: 5)
+        resume()
+        let deadline = Date().addingTimeInterval(5)
+        while !guardian.canStartContactList(for: account), Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
+
+        guardian.changeFollows(of: account) { changes += 1 }
+        guard case .startNewList(let agree) = alerts.last else { return XCTFail("The user must agree first") }
+        XCTAssertEqual(changes, 0)
+
+        // A relay does not answer the second search
+        answer(writeRelay) { ["[\"CLOSED\",\"\($0)\",\"error: try again later\"]"] }
+        alertShown = expectation(description: "The user knows that nothing changed")
+        agree()
+        await fulfillment(of: [alertShown!], timeout: 5)
+        guard case .notLoaded = alerts.last else { return XCTFail("Wrong alert") }
+        XCTAssertEqual(changes, 0)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+
+        answer(writeRelay) { ["[\"EOSE\",\"\($0)\"]"] }
+        let changed = expectation(description: "The change runs")
+        guard case .startNewList(let agreeAgain) = await question(for: account, change: { changed.fulfill() }) else { return XCTFail("The user must agree first") }
+        agreeAgain()
+        await fulfillment(of: [changed], timeout: 5)
+        XCTAssertTrue(guardian.canPublishContactList(for: account))
+    }
+
+    // Asks the relays, and then returns the alert that the next change of follows shows
+    private func question(for account: CloudAccount, change: @escaping @MainActor () -> Void) async -> ContactListAlert? {
+        await guardian.searchContactList(for: account)
+        var alert: ContactListAlert?
+        guardian.showAlert = { alert = $0 }
+        guardian.changeFollows(of: account, change)
+        return alert
+    }
+
     func testRemoteSignerCannotReplaceTheListOfAnotherAccount() async throws {
         let (signer, session, other) = (try Keys.newKeys(), try Keys.newKeys(), try Keys.newKeys())
         let account = activeAccount()
@@ -282,7 +332,7 @@ final class ContactListSearchTests: XCTestCase {
                 sendNotification(.receivedMessage, NXRelayMessage(relays: signerRelay.url, type: .EVENT, message: "", event: answer))
                 DispatchQueue.main.async { answered.fulfill() }
             }
-            account.publishNewContactList()
+            account.publishNewContactList(restoring: true) // The list of this account did not load
             await fulfillment(of: [answered], timeout: 5)
             XCTAssertEqual(queuedLists(), expected)
         }
