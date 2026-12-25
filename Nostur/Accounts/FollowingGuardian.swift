@@ -236,39 +236,45 @@ enum ContactListAlert {
     case notLoaded
     case otherAccount
 
-    // UIKit can show it above any open sheet, so the views do not need their own alert
+    // The alert has its own window, because the sheet or menu with the button can close at the same time.
+    // That would also close an alert of that sheet.
     @MainActor
     func show() {
-        guard var presenter = UIApplication.shared.keyWindow?.rootViewController else { return }
-        while let presented = presenter.presentedViewController, !presented.isBeingDismissed { presenter = presented }
-        presenter.present(alertController(), animated: true)
+        guard let appWindow = UIApplication.shared.keyWindow, let scene = appWindow.windowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert
+        window.overrideUserInterfaceStyle = appWindow.rootViewController?.traitCollection.userInterfaceStyle ?? .unspecified
+        let presenter = UIViewController()
+        window.rootViewController = presenter
+        window.isHidden = false
+
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        // The actions keep the window alive until the user taps one
+        if case .startNewList(let onAgree) = self {
+            alert.addAction(UIAlertAction(title: String(localized: "Start new list"), style: .default) { _ in
+                window.isHidden = true
+                onAgree()
+            })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in window.isHidden = true })
+        }
+        else {
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in window.isHidden = true })
+        }
+        presenter.present(alert, animated: true)
     }
 
-    @MainActor
-    private func alertController() -> UIAlertController {
+    private var title: String {
         switch self {
-        case .startNewList(let onAgree):
-            let alert = UIAlertController(
-                title: String(localized: "No following list found. Start a new one?"),
-                message: String(localized: "If you already follow people in another app, the new list can replace that list."),
-                preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: String(localized: "Start new list"), style: .default) { _ in onAgree() })
-            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-            return alert
+        case .startNewList: String(localized: "No following list found. Start a new one?")
+        case .notLoaded, .otherAccount: String(localized: "Your following list has not loaded yet")
+        }
+    }
 
-        case .notLoaded, .otherAccount:
-            let message = if case .otherAccount = self {
-                String(localized: "Nothing was changed. Switch to this account first, then try again.")
-            }
-            else {
-                String(localized: "Nothing was changed. Try again when the list has loaded.")
-            }
-            let alert = UIAlertController(
-                title: String(localized: "Your following list has not loaded yet"),
-                message: message,
-                preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-            return alert
+    private var message: String {
+        switch self {
+        case .startNewList: String(localized: "If you already follow people in another app, the new list can replace that list.")
+        case .notLoaded: String(localized: "Nothing was changed. Try again when the list has loaded.")
+        case .otherAccount: String(localized: "Nothing was changed. Switch to this account first, then try again.")
         }
     }
 }

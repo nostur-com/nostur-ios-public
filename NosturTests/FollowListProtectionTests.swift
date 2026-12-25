@@ -255,9 +255,35 @@ final class FollowListProtectionTests: XCTestCase {
         }
     }
 
+    // The app saves none of these lists, so our follows do not have them
+    func testListThatWasNotSavedDoesNotCount() async throws {
+        let keys = try Keys.newKeys()
+        let previousActive = AccountsState.shared.activeAccountPublicKey
+        AccountsState.shared.activeAccountPublicKey = keys.publicKeyHex
+        defer { AccountsState.shared.activeAccountPublicKey = previousActive }
+        let list = { (tags: String) in
+            "{\"id\":\"\(self.pubkey())\",\"pubkey\":\"\(keys.publicKeyHex)\",\"created_at\":1700000000,\"kind\":3,\"tags\":\(tags),\"content\":\"\",\"sig\":\"00\"}"
+        }
+
+        for (reason, event) in [("Our parser cannot read an empty tag", list("[[],[\"p\",\"\(pubkey())\"]]")),
+                                ("The signature is wrong", list("[[\"p\",\"\(pubkey())\"]]"))] {
+            for url in ["wss://first.example.invalid", "wss://second.example.invalid"] {
+                let client = Nostur.RelayConnection(RelayData.new(url: url, read: true), queue: DispatchQueue(label: "test-follow-list"))
+                MessageParser.shared.socketReceivedMessage(text: "[\"EVENT\",\"test-follow-list\",\(event)]", relayUrl: url, client: client)
+                // Wait until the importer is done with this copy
+                try await Task.sleep(nanoseconds: 500_000_000)
+                let waiting = await bg().perform { MessageParser.shared.messageBucketCount }
+                XCTAssertEqual(waiting, 0)
+            }
+            XCTAssertFalse(guardian.didReceiveContactListThisSession, reason)
+            guardian.didReceiveContactListThisSession = false
+        }
+    }
+
     // MARK: Alert
 
-    func testAlertShowsAboveAnOpenSheet() async throws {
+    // The feed settings close directly after they show the alert
+    func testAlertStaysWhenTheSheetBelowItCloses() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         let root = UIViewController()
@@ -269,9 +295,13 @@ final class FollowListProtectionTests: XCTestCase {
         try await waitUntil { root.presentedViewController === sheet && !sheet.isBeingPresented }
 
         ContactListAlert.notLoaded.show()
+        root.dismiss(animated: true)
+        try await waitUntil { root.presentedViewController == nil }
+        try await Task.sleep(nanoseconds: 500_000_000)
 
-        try await waitUntil { sheet.presentedViewController != nil }
-        XCTAssertTrue(sheet.presentedViewController is UIAlertController)
+        let alerts = scene.windows.filter { !$0.isHidden && $0.rootViewController?.presentedViewController is UIAlertController }
+        XCTAssertEqual(alerts.count, 1)
+        alerts.forEach { $0.isHidden = true }
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {

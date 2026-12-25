@@ -233,6 +233,10 @@ func nxParseRelayMessage(text: String, relay: String) throws -> NXRelayMessage {
             // We should always notify if we received a contact list this session, to enable Follow button
             // But not before the import, because then our follows do not have that list yet. The importer notifies too.
             if !waitsForImport && mMessage.pubkey == AccountsState.shared.activeAccountPublicKey && mMessage.kind == 3 {
+                // The first copy was not saved, for example because we could not read it. Let the importer check this copy.
+                guard eventState.status == .SAVED else {
+                    return try decodeRelayEvent(data: dataFromString, text: text, relay: relay)
+                }
                 DispatchQueue.main.async {
                     FollowingGuardian.shared.didReceiveContactListThisSession = true
     #if DEBUG
