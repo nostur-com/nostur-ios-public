@@ -234,6 +234,8 @@ extension FollowingGuardian {
         }
         else {
             showAlert(.notLoaded)
+            // The first request can fail, for example without internet
+            checkForUpdatedContactList()
             // When no relay has a list, the next try asks to start a new one
             Task { await searchContactList(for: account) }
         }
