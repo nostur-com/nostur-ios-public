@@ -177,6 +177,21 @@ final class FollowListProtectionTests: XCTestCase {
         XCTAssertEqual(alerts.count, 1)
     }
 
+    // A remote signer can change the key of the active account
+    func testNewKeyOfTheSameAccountNeedsItsOwnList() throws {
+        let account = try makeAccount()
+        guardian.accountChanged(to: account)
+        guardian.didReceiveContactListThisSession = true
+        XCTAssertTrue(guardian.canPublishContactList(for: account))
+
+        account.privateKey = nil // It is stored under the old key
+        account.publicKey = pubkey()
+        guardian.accountChanged(to: account)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+        guardian.didReceiveContactListThisSession = true
+        XCTAssertTrue(guardian.canPublishContactList(for: account))
+    }
+
     func testAccountCreatedInNosturNeedsNoOldList() throws {
         let created = try makeAccount(flags: ["nostur_created", "full_account"])
         _ = LoggedInAccount(created)
@@ -231,10 +246,8 @@ final class FollowListProtectionTests: XCTestCase {
         }()
 
         Importer.shared.shouldBeDelaying = true
-        for url in ["wss://first.example.invalid", "wss://second.example.invalid"] {
-            let client = Nostur.RelayConnection(RelayData.new(url: url, read: true), queue: DispatchQueue(label: "test-follow-list"))
-            MessageParser.shared.socketReceivedMessage(text: "[\"EVENT\",\"test-follow-list\",\(list.eventJson())]", relayUrl: url, client: client)
-        }
+        socketReceived(list.eventJson(), from: "wss://first.example.invalid")
+        socketReceived(list.eventJson(), from: "wss://second.example.invalid")
         await bg().perform {}
         try await Task.sleep(nanoseconds: 200_000_000)
         await bg().perform {}
@@ -246,13 +259,31 @@ final class FollowListProtectionTests: XCTestCase {
         try await waitUntil { self.guardian.didReceiveContactListThisSession }
         XCTAssertTrue(guardian.didReceiveContactListThisSession)
 
-        let author = keys.publicKeyHex
-        try await bg().perform {
-            let events = Event.fetchRequest()
-            events.predicate = NSPredicate(format: "pubkey == %@", author)
-            try bg().fetch(events).forEach { bg().delete($0) }
-            try bg().save()
+        try await deleteEvents(of: keys.publicKeyHex)
+    }
+
+    func testOlderListCountsWhenTheAppHasANewerOne() async throws {
+        let keys = try Keys.newKeys()
+        let previousActive = AccountsState.shared.activeAccountPublicKey
+        AccountsState.shared.activeAccountPublicKey = keys.publicKeyHex
+        defer { AccountsState.shared.activeAccountPublicKey = previousActive }
+        let list = { (createdAt: Int) in
+            var list = NEvent(content: "", kind: .contactList, tags: [NostrTag(["p", self.pubkey()])])
+            list.createdAt = NTimestamp(timestamp: createdAt)
+            return try list.sign(keys).eventJson()
         }
+
+        try await receive(list(1_700_000_001), from: "wss://first.example.invalid")
+        XCTAssertTrue(guardian.didReceiveContactListThisSession)
+
+        // For example after an account switch: the first copy goes through the importer, the second one is a duplicate
+        let olderList = try list(1_700_000_000)
+        for url in ["wss://second.example.invalid", "wss://third.example.invalid"] {
+            guardian.didReceiveContactListThisSession = false
+            try await receive(olderList, from: url)
+            XCTAssertTrue(guardian.didReceiveContactListThisSession, url)
+        }
+        try await deleteEvents(of: keys.publicKeyHex)
     }
 
     // The app saves none of these lists, so our follows do not have them
@@ -267,16 +298,32 @@ final class FollowListProtectionTests: XCTestCase {
 
         for (reason, event) in [("Our parser cannot read an empty tag", list("[[],[\"p\",\"\(pubkey())\"]]")),
                                 ("The signature is wrong", list("[[\"p\",\"\(pubkey())\"]]"))] {
-            for url in ["wss://first.example.invalid", "wss://second.example.invalid"] {
-                let client = Nostur.RelayConnection(RelayData.new(url: url, read: true), queue: DispatchQueue(label: "test-follow-list"))
-                MessageParser.shared.socketReceivedMessage(text: "[\"EVENT\",\"test-follow-list\",\(event)]", relayUrl: url, client: client)
-                // Wait until the importer is done with this copy
-                try await Task.sleep(nanoseconds: 500_000_000)
-                let waiting = await bg().perform { MessageParser.shared.messageBucketCount }
-                XCTAssertEqual(waiting, 0)
-            }
+            try await receive(event, from: "wss://first.example.invalid")
+            try await receive(event, from: "wss://second.example.invalid")
             XCTAssertFalse(guardian.didReceiveContactListThisSession, reason)
             guardian.didReceiveContactListThisSession = false
+        }
+    }
+
+    // Returns when the importer is done with the event
+    private func receive(_ event: String, from url: String) async throws {
+        socketReceived(event, from: url)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let waiting = await bg().perform { MessageParser.shared.messageBucketCount }
+        XCTAssertEqual(waiting, 0)
+    }
+
+    private func socketReceived(_ event: String, from url: String) {
+        let client = Nostur.RelayConnection(RelayData.new(url: url, read: true), queue: DispatchQueue(label: "test-follow-list"))
+        MessageParser.shared.socketReceivedMessage(text: "[\"EVENT\",\"test-follow-list\",\(event)]", relayUrl: url, client: client)
+    }
+
+    private func deleteEvents(of author: String) async throws {
+        try await bg().perform {
+            let events = Event.fetchRequest()
+            events.predicate = NSPredicate(format: "pubkey == %@", author)
+            try bg().fetch(events).forEach { bg().delete($0) }
+            try bg().save()
         }
     }
 

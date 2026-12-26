@@ -194,6 +194,14 @@ class FollowingGuardian: ObservableObject {
 
 extension FollowingGuardian {
 
+    // Call it for another account, and also for a new key of the same account
+    @MainActor
+    func accountChanged(to account: CloudAccount) {
+        accountPubkey = account.publicKey
+        // A brand new account has no list. For the others, wait for kind 3 from a relay.
+        didReceiveContactListThisSession = account.flagsSet.contains("nostur_created")
+    }
+
     // We only know if the list of the active account has loaded. For another account the answer is no,
     // except when it was created in Nostur.
     @MainActor
@@ -215,10 +223,11 @@ extension FollowingGuardian {
         }
         else if canStartContactList(for: account) {
             showAlert(.startNewList(onAgree: {
-                // The list can arrive while the question is on screen
-                guard !self.canPublishContactList(for: account) else { return change() }
                 Task {
-                    guard await self.startContactList(for: account) else { return self.showAlert(.notLoaded) }
+                    // The list can arrive while the question is on screen
+                    if !self.canPublishContactList(for: account) {
+                        guard await self.startContactList(for: account) else { return self.showAlert(.notLoaded) }
+                    }
                     change()
                 }
             }))
@@ -249,16 +258,18 @@ enum ContactListAlert {
         window.isHidden = false
 
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        // The actions keep the window alive until the user taps one
-        if case .startNewList(let onAgree) = self {
-            alert.addAction(UIAlertAction(title: String(localized: "Start new list"), style: .default) { _ in
-                window.isHidden = true
-                onAgree()
+        func addButton(_ title: String, _ style: UIAlertAction.Style, _ action: @escaping @MainActor () -> Void = {}) {
+            alert.addAction(UIAlertAction(title: title, style: style) { _ in
+                window.isHidden = true // Only the buttons keep the window alive
+                action()
             })
-            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in window.isHidden = true })
+        }
+        if case .startNewList(let onAgree) = self {
+            addButton(String(localized: "Start new list"), .default, onAgree)
+            addButton(String(localized: "Cancel"), .cancel)
         }
         else {
-            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in window.isHidden = true })
+            addButton(String(localized: "OK"), .default)
         }
         presenter.present(alert, animated: true)
     }

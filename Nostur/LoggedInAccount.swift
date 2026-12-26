@@ -269,14 +269,7 @@ extension LoggedInAccount {
     @MainActor
     private func setupAccount(_ account: CloudAccount) {
         self.pubkey = account.publicKey
-        FollowingGuardian.shared.accountPubkey = account.publicKey
-        // Set to true only if it is a brand new account, otherwise set to false and wait for kind 3 from relay
-        if account.flagsSet.contains("nostur_created") {
-            FollowingGuardian.shared.didReceiveContactListThisSession = true
-        }
-        else {
-            FollowingGuardian.shared.didReceiveContactListThisSession = false
-        }
+        FollowingGuardian.shared.accountChanged(to: account)
         
         let follows = account.getFollowingPublicKeys(includeBlocked: true)
             .union(account.privateFollowingPubkeys) // if we do this in bg.perform it loads too late for other views
