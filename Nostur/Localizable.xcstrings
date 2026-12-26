@@ -26146,6 +26146,23 @@
         }
       }
     },
+    "If you already follow people in another app, the new list can replace that list." : {
+      "comment" : "Warning before starting the first following list of an account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si ya sigues a personas en otra app, la lista nueva puede reemplazar esa lista."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jika Anda sudah mengikuti orang di aplikasi lain, daftar baru dapat menggantikan daftar tersebut."
+          }
+        }
+      }
+    },
     "Ignore" : {
       "localizations" : {
         "es" : {
@@ -33464,6 +33481,23 @@
         }
       }
     },
+    "No following list found. Start a new one?" : {
+      "comment" : "Question when the user follows someone and the account has no following list yet",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se encontró ninguna lista de seguidos. ¿Quieres empezar una nueva?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Daftar akun yang Anda ikuti tidak ditemukan. Mulai daftar baru?"
+          }
+        }
+      }
+    },
     "No internet connection" : {
       "comment" : "Relay no internet status",
       "localizations" : {
@@ -34922,6 +34956,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Niks nieuws om te importeren"
+          }
+        }
+      }
+    },
+    "Nothing was changed. Switch to this account first, then try again." : {
+      "comment" : "Alert when the user follows with another account and its following list has not loaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se cambió nada. Cambia primero a esta cuenta e inténtalo de nuevo."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada yang diubah. Beralihlah ke akun ini terlebih dahulu, lalu coba lagi."
+          }
+        }
+      }
+    },
+    "Nothing was changed. Try again when the list has loaded." : {
+      "comment" : "Alert when the user follows or unfollows before the following list has loaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se cambió nada. Inténtalo de nuevo cuando la lista se haya cargado."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada yang diubah. Coba lagi setelah daftar dimuat."
           }
         }
       }
@@ -51850,6 +51918,23 @@
         }
       }
     },
+    "Start new list" : {
+      "comment" : "Button to start the first following list of an account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Empezar lista nueva"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mulai daftar baru"
+          }
+        }
+      }
+    },
     "Start now" : {
       "localizations" : {
         "es" : {
@@ -61668,6 +61753,23 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "Je volglijst is tijdens het bewerken gewijzigd. Open 'Gepubliceerde relays' opnieuw en probeer het nog eens."
+          }
+        }
+      }
+    },
+    "Your following list has not loaded yet" : {
+      "comment" : "Title of an alert when the user follows or unfollows before the following list has loaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu lista de seguidos aún no se ha cargado"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Daftar akun yang Anda ikuti belum dimuat"
           }
         }
       }

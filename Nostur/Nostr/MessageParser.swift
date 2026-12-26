@@ -561,7 +561,8 @@ class MessageParser {
         return message
     }
     
-    func mergeRelaysForParsedDuplicate(eventId: String, relay: String) {
+    // Returns true when the first copy still waits for the importer
+    func mergeRelaysForParsedDuplicate(eventId: String, relay: String) -> Bool {
         var merged = false
         
         if queuedMessageIds.contains(eventId) {
@@ -577,6 +578,7 @@ class MessageParser {
         if merged {
             updateEventCache(eventId, status: .PARSED, relays: relay)
         }
+        return merged
     }
     
     private func enqueueNormalMessage(_ message: NXRelayMessage, eventId: String, relayUrl: String) {

@@ -67,7 +67,13 @@ public class CloudAccount: NSManagedObject {
         return withoutBlocked
     }
     
-    public func publishNewContactList(_ safeMode: Bool = false) {
+    @MainActor
+    public func publishNewContactList(_ safeMode: Bool = false, restoring: Bool = false) {
+        // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
+        guard restoring || FollowingGuardian.shared.canPublishContactList(for: self) else {
+            L.og.error("🔴🔴 The contact list did not load yet, not publishing a new one")
+            return
+        }
         guard var clEvent: NEvent = AccountManager.createContactListEvent(account: self)
         else {
             L.og.error("🔴🔴 Could not create new clEvent")
@@ -80,6 +86,8 @@ public class CloudAccount: NSManagedObject {
         
         if self.isNC {
             RemoteSignerManager.shared.requestSignature(forEvent: clEvent, usingAccount: self, whenSigned: { signedEvent in
+                // A signer can sign with the key of another account. That would replace the list of that account.
+                guard signedEvent.publicKey == clEvent.publicKey else { return }
                 _ = Unpublisher.shared.publishLast(signedEvent, ofType: .contactList)
             })
         }

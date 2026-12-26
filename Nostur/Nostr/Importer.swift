@@ -244,14 +244,8 @@ class Importer {
                     // Event should not already be .SAVED, else we skip. But do check for our own contact list received to enable Follow buttons
                     guard existingIds[event.id]?.status != .SAVED else {
                         alreadyInDBskipped = alreadyInDBskipped + 1
-                        // TODO: This needs improvement for multi-account handling
                         if event.publicKey == AccountsState.shared.activeAccountPublicKey && event.kind == .contactList { // To enable Follow button we need to have received a contact list
-                            DispatchQueue.main.async {
-                                FollowingGuardian.shared.didReceiveContactListThisSession = true
-#if DEBUG
-                                L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
-#endif
-                            }
+                            FollowingGuardian.shared.receivedKnownContactList(of: event.publicKey)
                         }
                         Event.updateRelays(event.id, relays: message.relays, isWrapId: event.kind.id == 1059, context: bgContext)
                         if let subscriptionId = message.subscriptionId {
@@ -396,12 +390,7 @@ class Importer {
                     guard existingIds[event.id]?.status != .SAVED else {
                         alreadyInDBskipped = alreadyInDBskipped + 1
                         if event.publicKey == AccountsState.shared.activeAccountPublicKey && event.kind == .contactList { // To enable Follow button we need to have received a contact list
-                            DispatchQueue.main.async {
-                                FollowingGuardian.shared.didReceiveContactListThisSession = true
-#if DEBUG
-                                L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
-#endif
-                            }
+                            FollowingGuardian.shared.receivedKnownContactList(of: event.publicKey)
                         }
                         // This is already executing on bgContext. Relay feeds need
                         // the attribution before their EOSE-driven final query, so
@@ -503,12 +492,7 @@ class Importer {
             existingKind3.created_at > Int64(event.createdAt.timestamp)
         {
             if event.publicKey == AccountsState.shared.activeAccountPublicKey && event.kind == .contactList { // To enable Follow button we need to have received a contact list
-                DispatchQueue.main.async {
-                    FollowingGuardian.shared.didReceiveContactListThisSession = true
-#if DEBUG
-                    L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
-#endif
-                }
+                FollowingGuardian.shared.receivedKnownContactList(of: event.publicKey)
             }
             throw ImportErrors.AlreadyHaveNewerReplacableEvent
         }
