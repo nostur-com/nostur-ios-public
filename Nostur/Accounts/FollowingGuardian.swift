@@ -7,6 +7,7 @@
 
 import UIKit
 import Combine
+import CoreData
 
 // The following guardian, watches for any changes in your contact list
 // If contacts are reduced (by another (broken) client) it can ask you to restore
@@ -209,14 +210,22 @@ extension FollowingGuardian {
     func receivedKnownContactList(of pubkey: String) {
         Task { @MainActor in
             guard pubkey == accountPubkey, !didReceiveContactListThisSession else { return }
+            let queued = Unpublisher.shared.queuedContactList(of: pubkey)
             let context = bg()
-            let newest = await context.perform {
-                Event.fetchMostRecentEventBy(pubkey: pubkey, andKind: 3, context: context)?.toNEvent()
-            }
+            let newest = await context.perform { Self.newestContactList(of: pubkey, queued: queued, context: context) }
             // When the list loaded while we waited, a second merge could undo an unfollow
             guard let newest, !didReceiveContactListThisSession else { return }
             receivedNewContactList(newest)
         }
+    }
+
+    // The app saves its own new list only when it sends it, some seconds after the change. Until then the newest
+    // saved list is older, and could undo an unfollow. Read the queue before you enter the context: Unpublisher asks
+    // the context to save a list when it removes it from the queue, so we always find the list in one of the two.
+    static func newestContactList(of pubkey: String, queued: NEvent?, context: NSManagedObjectContext) -> NEvent? {
+        let saved = Event.fetchMostRecentEventBy(pubkey: pubkey, andKind: 3, context: context)?.toNEvent()
+        guard let queued, queued.createdAt.timestamp >= saved?.createdAt.timestamp ?? 0 else { return saved }
+        return queued
     }
 
     // Never removes a follow. An app that lost the list can be the one that published the newest list.

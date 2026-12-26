@@ -1,3 +1,4 @@
+import Combine
 import CoreData
 import NostrEssentials
 import XCTest
@@ -83,7 +84,7 @@ final class FollowListProtectionTests: XCTestCase {
     }
 
     private func publishedList(of account: CloudAccount) -> NEvent? {
-        Unpublisher.shared.queue.last { $0.type == .contactList && $0.nEvent.publicKey == account.publicKey }?.nEvent
+        Unpublisher.shared.queuedContactList(of: account.publicKey)
     }
 
     // MARK: Hashtags
@@ -447,6 +448,73 @@ final class FollowListProtectionTests: XCTestCase {
         account.followingPubkeys = [follow]
         try await receive(list, from: "wss://second.example.invalid")
         XCTAssertEqual(account.followingPubkeys, [follow])
+    }
+
+    // The app saves a changed list only when it sends it, so the newest saved list still has the unfollowed person
+    func testAccountSwitchDoesNotUndoAnUnfollowThatWaitsToBeSent() async throws {
+        let account = try makeAccount()
+        let other = try makeAccount()
+        await logIn(account, others: [other])
+        let (follow, unfollow) = (pubkey(), pubkey())
+        let list = try list(of: account, follows: [follow, unfollow])
+        try await receive(list, from: "wss://first.example.invalid")
+        account.followingPubkeys = [follow]
+        account.publishNewContactList()
+
+        await logIn(other, others: [account])
+        await logIn(account, others: [other])
+        try await receive(list, from: "wss://second.example.invalid")
+        XCTAssertTrue(guardian.didReceiveContactListThisSession)
+        XCTAssertEqual(account.followingPubkeys, [follow])
+
+        // The user removes the account and adds it again. Its follows must come back.
+        account.followingPubkeys = []
+        await logIn(account)
+        try await receive(list, from: "wss://third.example.invalid")
+        XCTAssertTrue(guardian.didReceiveContactListThisSession)
+        XCTAssertEqual(account.followingPubkeys, [follow])
+    }
+
+    // An account switch looks at the saved list, also when no relay answers
+    func testAccountSwitchReadsTheListThatWaitsToBeSent() async throws {
+        let account = try makeAccount()
+        await logIn(account)
+        let (follow, unfollow) = (pubkey(), pubkey())
+        try await receive(list(of: account, follows: [follow, unfollow]), from: "wss://first.example.invalid")
+        var lists: [Set<String>] = []
+        let subscription = receiveNotification(.newFollowingListFromRelay)
+            .compactMap { $0.object as? NEvent }
+            .filter { $0.publicKey == account.publicKey }
+            .sink { lists.append(Set($0.pTags())) }
+        defer { subscription.cancel() }
+
+        account.followingPubkeys = [follow]
+        account.publishNewContactList()
+        await switchAccount(to: account, follows: [follow])
+        XCTAssertEqual(lists, [], "The app has the newest list already")
+
+        await switchAccount(to: account, follows: [])
+        XCTAssertEqual(lists, [[follow]])
+
+        Unpublisher.shared.queue.removeAll { $0.nEvent.publicKey == account.publicKey }
+        await switchAccount(to: account, follows: [])
+        XCTAssertEqual(lists, [[follow], [follow, unfollow]])
+    }
+
+    // A real switch loads the account from the database and starts the feeds, so call only the part for the list
+    private func switchAccount(to account: CloudAccount, follows: Set<String>) async {
+        let loggedInAccount = LoggedInAccount(account)
+        let pubkey = account.publicKey
+        let queued = Unpublisher.shared.queuedContactList(of: pubkey)
+        await bg().perform {
+            let bgAccount = CloudAccount(context: bg())
+            bgAccount.publicKey = pubkey
+            bgAccount.followingPubkeys = follows
+            loggedInAccount.reprocessContactListIfNeeded(bgAccount, queued: queued)
+            bg().delete(bgAccount)
+        }
+        await Task.yield()
+        try? await Task.sleep(nanoseconds: 100_000_000)
     }
 
     func testKnownListWaitsForABusyImporterButTheAppDoesNot() async throws {

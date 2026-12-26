@@ -185,7 +185,7 @@ struct LegacyRelayEditor: View {
     }
 
     private func checkForPendingFollowUpdate(pubkey: String) throws {
-        if Unpublisher.shared.queue.contains(where: { $0.type == .contactList && $0.nEvent.publicKey == pubkey }) {
+        if Unpublisher.shared.queuedContactList(of: pubkey) != nil {
             throw EditError.followUpdatePending
         }
     }

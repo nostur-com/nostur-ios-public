@@ -279,6 +279,7 @@ extension LoggedInAccount {
         self.hasFailedLoadingFollowingList = false
         let accountObjectID = account.objectID
         let accountPubkey = account.publicKey
+        let queuedContactList = Unpublisher.shared.queuedContactList(of: accountPubkey)
         if !hasLoadedFollowingList {
             loadFollowingList()
         }
@@ -296,7 +297,7 @@ extension LoggedInAccount {
             self.accountCache = AccountCache(accountPubkey)
             
             self.followingCache = bgAccount.loadFollowingCache()
-            self.reprocessContactListIfNeeded(bgAccount)
+            self.reprocessContactListIfNeeded(bgAccount, queued: queuedContactList)
             
             self.updateAccountFromKind0(bgAccount)
             
@@ -347,14 +348,13 @@ extension LoggedInAccount {
     // So we need to handle the existing kind 3 as if .newFollowingListFromRelay
     // Above situation can happen if we fetched the kind 3 before the account was added. So as work around on account change
     // is to check the kind 3 and handle again if needed
-    public func reprocessContactListIfNeeded(_ account: CloudAccount) {
-        guard let kind3 = Event.fetchMostRecentEventBy(pubkey: account.publicKey, andKind: 3, context: context()) else {
+    public func reprocessContactListIfNeeded(_ account: CloudAccount, queued: NEvent?) {
+        guard let kind3 = FollowingGuardian.newestContactList(of: account.publicKey, queued: queued, context: context()) else {
             return
         }
-        if account.followingPubkeys.count < kind3.fastPs.count {
-            let kind3nEvent = kind3.toNEvent()
+        if account.followingPubkeys.count < kind3.pTags().filter(isValidPubkey).count {
             DispatchQueue.main.async {
-                sendNotification(.newFollowingListFromRelay, kind3nEvent)
+                sendNotification(.newFollowingListFromRelay, kind3)
             }
         }
     }
