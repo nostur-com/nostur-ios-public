@@ -319,8 +319,9 @@ struct PostMenu: View {
                 }
                 return
             }
+            // Not in the closure: it can run later, and dismiss() closes every open sheet
+            dismiss()
             FollowingGuardian.shared.changeFollows(of: la.account) {
-                dismiss()
                 if isFollowing {
                     la.unfollow(nrPost.pubkey)
                     isFollowing = false

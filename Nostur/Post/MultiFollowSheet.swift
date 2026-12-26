@@ -33,8 +33,10 @@ struct MultiFollowSheet: View {
     @State private var followingOn = Set<String>()
     
     func toggleAccount(_ account: CloudAccount) {
+        // Decide now. The change can run later, and also twice when the user taps again.
+        let isFollowing = isFollowingOn(account)
         FollowingGuardian.shared.changeFollows(of: account) {
-            if followingOn.contains(account.publicKey) {
+            if isFollowing {
                 followingOn.remove(account.publicKey)
                 unfollow(pubkey, account: account)
             }
