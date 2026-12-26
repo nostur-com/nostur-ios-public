@@ -450,6 +450,48 @@ final class FollowListProtectionTests: XCTestCase {
         XCTAssertEqual(account.followingPubkeys, [follow])
     }
 
+    // The change waits some seconds before the app sends it, and it replaces the list from the other app
+    func testListFromAnotherAppReachesAChangeThatWaitsToBeSent() async throws {
+        let account = try makeAccount()
+        let other = try makeAccount()
+        await logIn(account, others: [other])
+        let (oldFollow, newFollow, followFromOtherApp, secondFollow) = (pubkey(), pubkey(), pubkey(), pubkey())
+        try await receive(list(of: account, follows: [oldFollow]), from: "wss://first.example.invalid")
+        XCTAssertNil(publishedList(of: account), "The user changed nothing")
+
+        MultiFollowSheet(pubkey: newFollow, name: "Test").toggleAccount(account)
+        try await receive(list(of: account, follows: [oldFollow, followFromOtherApp], hashtags: ["nostr"], createdAt: 1_700_000_001),
+                          from: "wss://second.example.invalid")
+        let published = try XCTUnwrap(publishedList(of: account))
+        XCTAssertEqual(Set(published.pTags()), [oldFollow, newFollow, followFromOtherApp])
+        XCTAssertEqual(published.tTags(), ["nostr"])
+
+        // The user switches to another account before the app sends the change
+        await logIn(other, others: [account])
+        try await receive(list(of: account, follows: [oldFollow, followFromOtherApp, secondFollow], createdAt: 1_700_000_002),
+                          from: "wss://third.example.invalid")
+        XCTAssertEqual(Set(try XCTUnwrap(publishedList(of: account)).pTags()), [oldFollow, newFollow, followFromOtherApp, secondFollow])
+        XCTAssertEqual(Unpublisher.shared.queue.filter { $0.nEvent.publicKey == account.publicKey }.count, 1)
+        XCTAssertNil(publishedList(of: other))
+    }
+
+    // The two rows of the same account can have different follows
+    func testDuplicateFromICloudDoesNotRemoveAChangeThatWaitsToBeSent() async throws {
+        let account = try makeAccount()
+        let duplicate = try makeAccount()
+        duplicate.privateKey = nil // It is stored under the old key
+        duplicate.publicKey = account.publicKey
+        await logIn(account)
+        AccountsState.shared.accounts = [duplicate, account]
+        let (oldFollow, newFollow, followFromOtherApp) = (pubkey(), pubkey(), pubkey())
+        try await receive(list(of: account, follows: [oldFollow]), from: "wss://first.example.invalid")
+        MultiFollowSheet(pubkey: newFollow, name: "Test").toggleAccount(account)
+
+        try await receive(list(of: account, follows: [oldFollow, followFromOtherApp], createdAt: 1_700_000_001),
+                          from: "wss://second.example.invalid")
+        XCTAssertEqual(Set(try XCTUnwrap(publishedList(of: account)).pTags()), [oldFollow, newFollow, followFromOtherApp])
+    }
+
     // The app saves a changed list only when it sends it, so the newest saved list still has the unfollowed person
     func testAccountSwitchDoesNotUndoAnUnfollowThatWaitsToBeSent() async throws {
         let account = try makeAccount()

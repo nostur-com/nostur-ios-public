@@ -197,8 +197,17 @@ extension FollowingGuardian {
     func receivedNewContactList(_ list: NEvent) {
         // iCloud can give duplicates of an account, until the app removes them
         let accounts = AccountsState.shared.accounts.filter { $0.publicKey == list.publicKey }
+        guard let account = accounts.first else { return }
         accounts.forEach { merge(list, into: $0) }
-        guard !accounts.isEmpty, list.publicKey == accountPubkey else { return }
+
+        // A change that waits to be sent would replace this list, so build it again with the follows of both lists.
+        // It passed the check before, and the user can have another account now. So skip the check.
+        if let queued = Unpublisher.shared.queuedContactList(of: list.publicKey), queued.id != list.id {
+            merge(queued, into: account) // A duplicate can have other follows
+            account.publishNewContactList(restoring: true)
+        }
+
+        guard list.publicKey == accountPubkey else { return }
         didReceiveContactListThisSession = true
 #if DEBUG
         L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
