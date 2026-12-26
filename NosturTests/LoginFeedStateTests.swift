@@ -126,6 +126,7 @@ final class LoginFeedStateTests: XCTestCase {
         vm.isVisible = true
         vm.initialize(config, speedTest: NXSpeedTest())
         defer { vm.isVisible = false }
+        XCTAssertTrue(vm.didOpenDiscovery, "Explore must ask for its authors when it opens")
         vm.viewState = .timeout
         let refreshed = expectation(description: "Explore refreshes after contact list import")
         vm.onLocalRefresh = { refreshed.fulfill() }
@@ -171,6 +172,14 @@ private final class ActivationTestColumn: NXColumnViewModel {
 
 private final class ExploreRefreshTestColumn: NXColumnViewModel {
     var onLocalRefresh: (() -> Void)?
+    var didOpenDiscovery = false
+
+    // The real discovery replaces the test's authors with the ones from the simulator's database,
+    // and asks real relays for more.
+    @MainActor
+    override func openExploreDiscovery() {
+        didOpenDiscovery = true
+    }
 
     @MainActor
     override func loadLocal(_ config: NXColumnConfig, older: Bool = false, completion: (() -> Void)? = nil) {
