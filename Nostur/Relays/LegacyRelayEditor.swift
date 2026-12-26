@@ -130,12 +130,8 @@ struct LegacyRelayEditor: View {
                     .disabled(publishing)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Publish", systemImage: "checkmark") {
-                    publishing = true
-                    errorMessage = nil
-                    Task { await publish() }
-                }
-                .disabled(publishing || relays == configuration.relays)
+                Button("Publish", systemImage: "checkmark", action: publish)
+                    .disabled(publishing || relays == configuration.relays)
             }
         }
     }
@@ -150,7 +146,16 @@ struct LegacyRelayEditor: View {
         }
     }
 
-    private func publish() async {
+    // The new event copies the follows from the newest saved contact list, so a relay must not have a newer one
+    func publish() {
+        FollowingGuardian.shared.changeFollows(of: account) {
+            publishing = true
+            errorMessage = nil
+            Task { await signAndPublish() }
+        }
+    }
+
+    private func signAndPublish() async {
         defer { publishing = false }
         let pubkey = account.publicKey
         let context = bg()

@@ -227,6 +227,79 @@ final class FollowListProtectionTests: XCTestCase {
         XCTAssertTrue(alerts.isEmpty)
     }
 
+    // MARK: Old relays
+
+    // The relays are in the content of the contact list. The editor copies the follows from the newest saved list.
+    func testRelayEditorWaitsForTheNewestList() async throws {
+        let connections = disconnectRelays()
+        defer { reconnectRelays(connections) }
+        let account = try makeAccount()
+        let (oldFollow, followFromOtherApp) = (pubkey(), pubkey())
+        account.followingPubkeys = [oldFollow]
+        try await logIn(makeAccount())
+        try await receive(list(of: account, follows: [oldFollow], content: oldRelays), from: "wss://first.example.invalid")
+        await logIn(account)
+
+        var isPublished = false
+        let editor = try LegacyRelayEditor(account: account, configuration: XCTUnwrap(LegacyRelayConfiguration(content: oldRelays))) { _ in
+            isPublished = true
+        }
+        editor.publish()
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(isPublished, "A relay can have a newer list")
+        guard case .notLoaded = alerts.last else { return XCTFail("The user must know why nothing changed") }
+
+        let newerList = try list(of: account, follows: [oldFollow, followFromOtherApp], content: oldRelays, createdAt: 1_700_000_001)
+        try await receive(newerList, from: "wss://second.example.invalid")
+        editor.publish()
+        try await waitUntil { isPublished }
+        XCTAssertTrue(isPublished)
+        let published = await savedList(of: account)
+        XCTAssertGreaterThan(try XCTUnwrap(published).createdAt.timestamp, 1_700_000_001)
+        XCTAssertEqual(Set(try XCTUnwrap(published).pTags()), [oldFollow, followFromOtherApp])
+        XCTAssertEqual(alerts.count, 1)
+    }
+
+    func testRelayEditorDoesNotReplaceTheListOfAnotherAccount() async throws {
+        let connections = disconnectRelays()
+        defer { reconnectRelays(connections) }
+        let active = try makeAccount()
+        let other = try makeAccount()
+        await logIn(active, others: [other])
+        guardian.didReceiveContactListThisSession = true
+        try await receive(list(of: other, follows: [pubkey()], content: oldRelays), from: "wss://first.example.invalid")
+
+        var isPublished = false
+        try LegacyRelayEditor(account: other, configuration: XCTUnwrap(LegacyRelayConfiguration(content: oldRelays))) { _ in
+            isPublished = true
+        }.publish()
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(isPublished, "We only know that the list of the active account has loaded")
+        guard case .otherAccount = alerts.last else { return XCTFail("The user must know that the account is not active") }
+    }
+
+    private let oldRelays = #"{"wss://relay.example.invalid":{"read":true,"write":true}}"#
+
+    private func savedList(of account: CloudAccount) async -> NEvent? {
+        let pubkey = account.publicKey
+        return await bg().perform { Event.fetchReplacableEvent(3, pubkey: pubkey, context: bg())?.toNEvent() }
+    }
+
+    // The editor sends the list at once. No test may contact a real relay.
+    private func disconnectRelays() -> [String: Nostur.RelayConnection] {
+        ConnectionPool.shared.queue.sync(flags: .barrier) {
+            defer { ConnectionPool.shared.connections = [:] }
+            return ConnectionPool.shared.connections
+        }
+    }
+
+    // Unpublisher gives the list to the pool in bg()
+    private func reconnectRelays(_ connections: [String: Nostur.RelayConnection]) {
+        bg().perform {
+            ConnectionPool.shared.queue.async(flags: .barrier) { ConnectionPool.shared.connections = connections }
+        }
+    }
+
     // MARK: Restore
 
     func testRestoreStillPublishesBeforeListLoaded() async throws {
@@ -405,8 +478,8 @@ final class FollowListProtectionTests: XCTestCase {
         XCTAssertEqual(account.followingPubkeys, [follow])
     }
 
-    private func list(of account: CloudAccount, follows: [String], hashtags: [String] = [], createdAt: Int = 1_700_000_000) throws -> String {
-        var list = NEvent(content: "", kind: .contactList, tags: follows.map { NostrTag(["p", $0]) } + hashtags.map { NostrTag(["t", $0]) })
+    private func list(of account: CloudAccount, follows: [String], hashtags: [String] = [], content: String = "", createdAt: Int = 1_700_000_000) throws -> String {
+        var list = NEvent(content: content, kind: .contactList, tags: follows.map { NostrTag(["p", $0]) } + hashtags.map { NostrTag(["t", $0]) })
         list.createdAt = NTimestamp(timestamp: createdAt)
         return try list.sign(Keys(privateKeyHex: XCTUnwrap(account.privateKey))).eventJson()
     }
