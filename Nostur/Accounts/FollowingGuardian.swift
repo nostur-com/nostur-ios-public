@@ -76,18 +76,11 @@ class FollowingGuardian: ObservableObject {
                 guard let loggedInAccount = AccountsState.shared.loggedInAccount else { return }
                 let account = loggedInAccount.account
                 
-                // TODO: Make this work for all accounts, not just active
-                let pubkeysOwn = account.followingPubkeys
-                let pubkeysRelay = Set(nEvent.pTags())
-                
-                let removed = pubkeysOwn.subtracting(pubkeysRelay)
-                let added = pubkeysRelay.subtracting(pubkeysOwn)
-                L.og.info("FollowingGuardian: receiveNotification(.newFollowingListFromRelay): added: \(added)")
-                
-                self?.followNewContacts(added: added, account: account)
-                let tagsRelay = nEvent.tTags()
-                self?.followTags(tagsRelay, account: account)
+                // TODO: Ask about removed contacts for all accounts, not just active
+                let removed = account.followingPubkeys.subtracting(nEvent.pTags())
+
                 Task { @MainActor in
+                    self?.merge(nEvent, into: account)
                     guard loggedInAccount.pubkey == nEvent.publicKey else { return }
                     loggedInAccount.finishLoadingFollowingList()
                 }
@@ -117,10 +110,10 @@ class FollowingGuardian: ObservableObject {
         guard !added.isEmpty else { return }
         account.objectWillChange.send()
         
-        for pubkey in added {
-            account.followingPubkeys.insert(pubkey)
-        }
-        
+        // In one step, because each write copies the full list
+        account.followingPubkeys.formUnion(added)
+
+        let changedPubkey = account.publicKey
         let context = bg()
         context.perform {
             for pubkey in added {
@@ -138,7 +131,8 @@ class FollowingGuardian: ObservableObject {
             
             Task { @MainActor in
                 DataProvider.shared().saveToDiskNow()
-                AccountsState.shared.loggedInAccount?.reloadFollows()
+                guard let loggedInAccount = AccountsState.shared.loggedInAccount, loggedInAccount.pubkey == changedPubkey else { return }
+                loggedInAccount.reloadFollows()
             }
         }
     }
@@ -187,6 +181,51 @@ class FollowingGuardian: ObservableObject {
         account.followingPubkeys.subtract(pubkeys)
         AccountsState.shared.loggedInAccount?.reloadFollows()
         DataProvider.shared().saveToDiskNow()
+    }
+}
+
+// MARK: - When is a contact list loaded?
+
+// The app saves each list that a relay sends. A saved list counts as loaded only after our follows have it,
+// because the next list that we publish replaces it.
+extension FollowingGuardian {
+
+    // A list that is new to the app. Merge it also for an account that is not active: an account that was
+    // created in Nostur does not wait for its list, so nothing would merge it later.
+    @MainActor
+    func receivedNewContactList(_ list: NEvent) {
+        // iCloud can give duplicates of an account, until the app removes them
+        let accounts = AccountsState.shared.accounts.filter { $0.publicKey == list.publicKey }
+        accounts.forEach { merge(list, into: $0) }
+        guard !accounts.isEmpty, list.publicKey == accountPubkey else { return }
+        didReceiveContactListThisSession = true
+#if DEBUG
+        L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
+#endif
+    }
+
+    // A list that the app has already, or an older one. Our follows can still miss the newest saved list,
+    // for example when the app saved it before the user added the account.
+    func receivedKnownContactList(of pubkey: String) {
+        Task { @MainActor in
+            guard pubkey == accountPubkey, !didReceiveContactListThisSession else { return }
+            let context = bg()
+            let newest = await context.perform {
+                Event.fetchMostRecentEventBy(pubkey: pubkey, andKind: 3, context: context)?.toNEvent()
+            }
+            // When the list loaded while we waited, a second merge could undo an unfollow
+            guard let newest, !didReceiveContactListThisSession else { return }
+            receivedNewContactList(newest)
+        }
+    }
+
+    // Never removes a follow. An app that lost the list can be the one that published the newest list.
+    @MainActor
+    private func merge(_ list: NEvent, into account: CloudAccount) {
+        account.invalidateFollowingCaches() // A change from iCloud does not update them
+        let follows = Set(list.pTags().filter(isValidPubkey))
+        followNewContacts(added: follows.subtracting(account.followingPubkeys), account: account)
+        followTags(list.tTags(), account: account)
     }
 }
 

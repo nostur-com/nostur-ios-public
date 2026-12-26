@@ -237,12 +237,7 @@ func nxParseRelayMessage(text: String, relay: String) throws -> NXRelayMessage {
                 guard eventState.status == .SAVED else {
                     return try decodeRelayEvent(data: dataFromString, text: text, relay: relay)
                 }
-                DispatchQueue.main.async {
-                    FollowingGuardian.shared.didReceiveContactListThisSession = true
-    #if DEBUG
-                    L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
-    #endif
-                }
+                FollowingGuardian.shared.receivedKnownContactList(of: mMessage.pubkey)
             }
 
             if eventState.status == .SAVED  {

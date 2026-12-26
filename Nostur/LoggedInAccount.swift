@@ -345,8 +345,7 @@ extension LoggedInAccount {
     
     // If CloudAccount is following has 12 pubkeys, but kind 3 in db has 21 pubkeys and is newest, it will not update at login
     // So we need to handle the existing kind 3 as if .newFollowingListFromRelay
-    // Above situation can happen if we login on other account, then somehow fetch our kind 3, because we are
-    // not logged in we're not updating properly as its not our logged in account. So as work around on account change
+    // Above situation can happen if we fetched the kind 3 before the account was added. So as work around on account change
     // is to check the kind 3 and handle again if needed
     public func reprocessContactListIfNeeded(_ account: CloudAccount) {
         guard let kind3 = Event.fetchMostRecentEventBy(pubkey: account.publicKey, andKind: 3, context: context()) else {
