@@ -1,8 +1,31 @@
 import XCTest
 import SwiftUI
+import MarkdownUI
 @testable import Nostur
 
 final class MediaFrameLayoutTests: XCTestCase {
+    func testLongArticleSplitsWithoutChangingMarkdown() {
+        let source = String(repeating: "## Heading\n\nSome **bold** text and a [link](https://example.com).\n\n", count: 100)
+        XCTAssertNil(ArticleMarkdown.sectionSource("Short\n\narticle"))
+        XCTAssertNotNil(ArticleMarkdown.sectionSource(source))
+        let original = MarkdownContent(source)
+        let sections = ArticleMarkdown.sections(source: source, original: original)
+        XCTAssertGreaterThan(sections.count, 1)
+        let rebuilt = MarkdownContent {
+            for section in sections { section }
+        }
+        XCTAssertEqual(rebuilt, original)
+    }
+
+    func testArticleDoesNotSplitAcrossCodeOrLinkDefinitions() {
+        let paragraph = String(repeating: "word ", count: 440)
+        for source in ["```swift\n\(paragraph)\n\nlet value = 2\n```",
+                       "[see][id] \(paragraph)\n\n[id]: https://example.com"] {
+            let original = MarkdownContent(source)
+            XCTAssertEqual(ArticleMarkdown.sections(source: source, original: original), [original])
+        }
+    }
+
     func testArticleBodyReservesBothMarginsBeforeSizingEmbeddedPosts() {
         XCTAssertEqual(ArticleDetailLayout.bodyWidth(for: 440), 400)
         XCTAssertEqual(ArticleDetailLayout.bodyWidth(for: 360), 320)

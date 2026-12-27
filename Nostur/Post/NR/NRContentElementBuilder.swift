@@ -483,6 +483,7 @@ struct MarkdownContentWithPs: Hashable {
     
     var input: String
     var output: MarkdownContent
+    var sectionSource: String? = nil
     var pTags: [Ptag]
     weak var event: Event?
 }

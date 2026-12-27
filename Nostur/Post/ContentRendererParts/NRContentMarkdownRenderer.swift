@@ -17,14 +17,50 @@ struct NRContentMarkdownRenderer: View {
     public let fullWidth = false
     public var maxWidth: CGFloat
     var isArticleDetail = false
-    @State var text: MarkdownContent? = nil
+    var lazySections = false
+    @State private var update: MarkdownContentWithPs? = nil
     
     private var articleFontSize: CGFloat {
         22 * settings.textSizeScale
     }
     
     var body: some View {
-        Markdown(text ?? markdownContentWithPs.output)
+        let current = update ?? markdownContentWithPs
+        Group {
+            if isArticleDetail, lazySections, let source = current.sectionSource {
+                ArticleMarkdownSections(source: source, original: current.output, render: styledMarkdown)
+                    .id(current.id)
+            } else {
+                styledMarkdown(current.output)
+            }
+        }
+            .onReceive(
+                ViewUpdates.shared.profileUpdates
+                    .receive(on: DispatchQueue.main)
+                    .filter { profileUpdate in
+                        guard !markdownContentWithPs.input.isEmpty else { return false }
+                        guard !markdownContentWithPs.pTags.isEmpty else { return false }
+                        return self.markdownContentWithPs.pTags.contains(profileUpdate.pubkey)
+                    }
+//                    .debounce(for: .seconds(0.05), scheduler: RunLoop.main)
+            ) { _ in
+                bg().perform {
+                    guard let event = markdownContentWithPs.event else { return }
+                    let reparsed = NRTextParser.shared.parseMD(event, text: markdownContentWithPs.input)
+                    DispatchQueue.main.async {
+                        if (self.update ?? self.markdownContentWithPs).output != reparsed.output {
+#if DEBUG
+        L.og.debug("🍋🍋 Markdown.Reparsed() \(reparsed.input) ----> \(reparsed.output.renderPlainText())")
+#endif
+                            self.update = reparsed
+                        }
+                    }
+                }
+            }
+    }
+
+    private func styledMarkdown(_ content: MarkdownContent) -> some View {
+        Markdown(content)
             .textSelection(.enabled)
             .markdownBlockStyle(\.table) { configuration in
               configuration.label
@@ -43,29 +79,6 @@ struct NRContentMarkdownRenderer: View {
             .markdownInlineImageProvider(.nukeImage(maxWidth: maxWidth))
             .frame(maxWidth: .infinity, alignment: .leading)
 //            .padding(.horizontal, 20)
-            .onReceive(
-                ViewUpdates.shared.profileUpdates
-                    .receive(on: DispatchQueue.main)
-                    .filter { profileUpdate in
-                        guard !markdownContentWithPs.input.isEmpty else { return false }
-                        guard !markdownContentWithPs.pTags.isEmpty else { return false }
-                        return self.markdownContentWithPs.pTags.contains(profileUpdate.pubkey)
-                    }
-//                    .debounce(for: .seconds(0.05), scheduler: RunLoop.main)
-            ) { _ in
-                bg().perform {
-                    guard let event = markdownContentWithPs.event else { return }
-                    let reparsed = NRTextParser.shared.parseMD(event, text: markdownContentWithPs.input)
-                    DispatchQueue.main.async {
-                        if self.text != reparsed.output {
-#if DEBUG
-        L.og.debug("🍋🍋 Markdown.Reparsed() \(reparsed.input) ----> \(reparsed.output.renderPlainText())")
-#endif
-                            self.text = reparsed.output
-                        }
-                    }
-                }
-            }
     }
 }
 

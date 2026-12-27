@@ -172,7 +172,9 @@ class NRTextParser { // TEXT things
         
 //        print(finalText)
         
-        let a = MarkdownContentWithPs(input:text, output: finalText, pTags: textWithPs.pTags + newerTextWithPs.pTags, event: event)
+        let a = MarkdownContentWithPs(input: text, output: finalText,
+                                      sectionSource: ArticleMarkdown.sectionSource(newerTextWithPs.text),
+                                      pTags: textWithPs.pTags + newerTextWithPs.pTags, event: event)
         return a
     }
 

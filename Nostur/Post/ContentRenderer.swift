@@ -62,6 +62,22 @@ struct ContentRenderer: View { // VIEW things
         navigateTo(nrPost, context: containerID)
     }
     
+    @ViewBuilder
+    private func elements<Row: View>(@ViewBuilder row: @escaping (ContentElement) -> Row) -> some View {
+        if isDetail && nrPost.kind == 30023 && !nxViewingContext.contains(.screenshot) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                // One stable child per position, even for repeated embeds and conditional rows.
+                ForEach(contentElements.indices, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 0) {
+                        row(contentElements[index])
+                    }
+                }
+            }
+        } else {
+            ForEach(contentElements, content: row)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if availableWidth < 200 {
@@ -79,7 +95,7 @@ struct ContentRenderer: View { // VIEW things
                     })
             }
             else {
-                ForEach(contentElements) { element in
+                elements { element in
                     switch element {
                     case .nrPost(let nrPost):
                         if !notMutedWords(in: nrPost.plainText, mutedWords: mutedWords),
@@ -189,7 +205,8 @@ struct ContentRenderer: View { // VIEW things
                         NRContentMarkdownRenderer(
                             markdownContentWithPs: markdownContentWithPs,
                             maxWidth: availableWidth,
-                            isArticleDetail: isDetail && nrPost.kind == 30023
+                            isArticleDetail: isDetail && nrPost.kind == 30023,
+                            lazySections: !nxViewingContext.contains(.screenshot)
                         )
                             .onTapGesture {
                                 handleContentTap()
