@@ -35754,6 +35754,28 @@
         }
       }
     },
+    "Open in New Window" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en una ventana nueva"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buka di jendela baru"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in een nieuw venster"
+          }
+        }
+      }
+    },
     "Open in Nostur Browser" : {
       "localizations" : {
         "es" : {

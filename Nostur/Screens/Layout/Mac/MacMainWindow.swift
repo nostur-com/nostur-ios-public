@@ -248,6 +248,20 @@ struct ColumnWindow: View {
 
     static func newConfiguration(type: MacColumnType, title: String?, width: CGFloat) -> MacColumnConfig {
         let config = MacColumnConfig(type: type, title: title)
+        return registerOpeningWidth(width, for: config)
+    }
+
+    static func newConfiguration(detail: MacWindowDetail) -> MacColumnConfig {
+        let config = MacColumnConfig(detail: detail)
+        switch detail {
+        case .post, .article:
+            // Leave 360 points for indented content after the avatar and its spacing.
+            return registerOpeningWidth(420, for: config)
+        case .profile: return config
+        }
+    }
+
+    private static func registerOpeningWidth(_ width: CGFloat, for config: MacColumnConfig) -> MacColumnConfig {
         if width.isFinite, width > 0 {
             openingWidths[config.id] = max(minimumSize.width, width)
         }
@@ -279,10 +293,28 @@ struct ColumnWindow: View {
             .withLightningEffect()
         }
         .task {
-            MacColumnsVM.shared.loadWindowFeeds()
+            if config.detail == nil { MacColumnsVM.shared.loadWindowFeeds() }
         }
     }
 }
+
+#if targetEnvironment(macCatalyst)
+@available(macCatalyst 17.0, *)
+struct OpenDetailWindowButton: View {
+    @Environment(\.openWindow) private var openWindow
+    let detail: MacWindowDetail
+    var beforeOpen: () -> Void = {}
+
+    var body: some View {
+        Button {
+            beforeOpen()
+            openWindow(value: ColumnWindow.newConfiguration(detail: detail))
+        } label: {
+            Label("Open in New Window", systemImage: "macwindow.badge.plus")
+        }
+    }
+}
+#endif
 
 private struct ColumnContainer: View {
     let columnConfig: MacColumnConfig

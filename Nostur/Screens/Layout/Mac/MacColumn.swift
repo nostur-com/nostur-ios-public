@@ -101,6 +101,31 @@ struct MacColumn: View {
         let _ = nxLogChanges(of: Self.self)
 #endif
         NBNavigationStack(path: $navPath) {
+            root
+                .withNavigationDestinations(navPath: $navPath)
+                .onReceive(receiveNotification(.navigateTo)) { notification in
+                    guard let destination = notification.object as? NavigationDestination,
+                          destination.context == containerID else { return }
+                    navPath.append(destination.destination)
+                }
+        }
+#if targetEnvironment(macCatalyst)
+        .preference(key: ColumnUsesTitlebarRow.self, value: onWindowChange != nil && navPath.count == 0)
+#endif
+    }
+
+    @ViewBuilder
+    private var root: some View {
+        if let detail = config.detail {
+            switch detail {
+            case .post(let id):
+                NotePathDestination(path: NotePath(id: id), containerID: containerID)
+            case .article(let id):
+                ArticlePathDestination(path: ArticlePath(id: id), containerID: containerID)
+            case .profile(let pubkey):
+                ContactPathDestination(path: ContactPath(key: pubkey), containerID: containerID)
+            }
+        } else {
             ZStack {
                 theme.listBackground
                 
@@ -210,19 +235,9 @@ struct MacColumn: View {
                     columnType = .unconfigured
                 }
             }
-            .withNavigationDestinations(navPath: $navPath)
-            .onReceive(receiveNotification(.navigateTo)) { notification in
-                let destination = notification.object as! NavigationDestination
-                guard destination.context == containerID else { return }
-                navPath.append(destination.destination)
-            }
         }
-#if targetEnvironment(macCatalyst)
-        // Pushed views need the normal inset for their leading back button.
-        .preference(key: ColumnUsesTitlebarRow.self, value: onWindowChange != nil && navPath.count == 0)
-#endif
     }
-    
+
     @ViewBuilder
     private func renderNotificationsColumn(_ accountPubkey: String?, columnType: Binding<MacColumnType>) -> some View {
         if let accountPubkey {

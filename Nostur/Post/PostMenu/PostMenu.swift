@@ -44,6 +44,14 @@ struct PostMenu: View {
     
     var body: some View {
         NXForm(compact: IS_CATALYST) {
+#if targetEnvironment(macCatalyst)
+            if #available(macCatalyst 17.0, *) {
+                OpenDetailWindowButton(detail: nrPost.kind == 30023 ? .article(nrPost.id) : .post(nrPost.id),
+                                       beforeOpen: dismiss)
+                    .foregroundColor(theme.accent)
+                    .listRowBackground(theme.background)
+            }
+#endif
             
             if canDelete && self.isFullAccount {
                 Section {

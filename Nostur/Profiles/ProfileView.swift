@@ -88,6 +88,11 @@ struct ProfileView: View {
                             ContactPrivateNoteToggle(contact: mainContact)
                         }
                         Menu {
+#if targetEnvironment(macCatalyst)
+                            if #available(macCatalyst 17.0, *) {
+                                OpenDetailWindowButton(detail: .profile(nrContact.pubkey))
+                            }
+#endif
                             Button { showProfileShare = true } label: {
                                 Label("Share profile", systemImage: "square.and.arrow.up")
                             }

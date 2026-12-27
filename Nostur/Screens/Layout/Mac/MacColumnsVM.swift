@@ -219,6 +219,13 @@ struct MacListStateSerialized: Codable {
     let columns: [MacColumnConfig]
 }
 
+// Store stable identifiers so a restored scene can resolve its own content.
+enum MacWindowDetail: Codable, Equatable {
+    case post(String)
+    case article(String)
+    case profile(String)
+}
+
 struct MacColumnConfig: Codable, Hashable, Identifiable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
@@ -226,13 +233,14 @@ struct MacColumnConfig: Codable, Hashable, Identifiable {
 
     var id: UUID = UUID()
     var type: MacColumnType = .unconfigured
+    var detail: MacWindowDetail?
     var cloudFeedId: String? {
         if case .cloudFeed(let id) = type { return id }
         else { return nil }
     }
     var title: String?
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.id == rhs.id && lhs.type == rhs.type && lhs.cloudFeedId == rhs.cloudFeedId && lhs.title == rhs.title
+        lhs.id == rhs.id && lhs.type == rhs.type && lhs.detail == rhs.detail && lhs.cloudFeedId == rhs.cloudFeedId && lhs.title == rhs.title
     }
 }
 

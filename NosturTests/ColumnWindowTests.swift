@@ -3,6 +3,42 @@ import Testing
 @testable import Nostur
 
 struct ColumnWindowTests {
+    @MainActor
+    @Test func detailOpeningWidthsApplyOnlyOnce() throws {
+        let post = ColumnWindow.newConfiguration(detail: .post("post"))
+        let article = ColumnWindow.newConfiguration(detail: .article("article"))
+        let profile = ColumnWindow.newConfiguration(detail: .profile("profile"))
+        let width = try #require(ColumnWindow.takeOpeningWidth(for: post.id))
+        #expect(width == 420)
+        #expect(DIMENSIONS.availablePostDetailRowImageWidth(width) == 360)
+        let frame = CGRect(x: 0, y: 0, width: 384, height: 672)
+        #expect(ColumnWindow.openingFrame(systemFrame: frame, contentWidth: 480, targetWidth: width)?.width == 336)
+        #expect(ColumnWindow.takeOpeningWidth(for: post.id) == nil)
+        #expect(ColumnWindow.takeOpeningWidth(for: article.id) == 420)
+        #expect(ColumnWindow.takeOpeningWidth(for: profile.id) == nil)
+        let restored = try JSONDecoder().decode(MacColumnConfig.self, from: JSONEncoder().encode(article))
+        #expect(ColumnWindow.takeOpeningWidth(for: restored.id) == nil)
+    }
+
+    @Test func detailWindowsRestoreTheirDestinationIndependently() throws {
+        for detail in [MacWindowDetail.post("event"), .article("article"), .profile("pubkey")] {
+            let first = MacColumnConfig(detail: detail)
+            let second = MacColumnConfig(detail: detail)
+            #expect(first.id != second.id)
+            let data = try JSONEncoder().encode(first)
+            let restored = try JSONDecoder().decode(MacColumnConfig.self, from: data)
+            #expect(restored.id == first.id)
+            #expect(restored.detail == detail)
+        }
+    }
+
+    @Test func columnSavedBeforeDetailWindowsStillDecodes() throws {
+        let json = #"{"id":"BA2A6E5B-CF90-4A4E-8ABF-1AB5A47FE981","type":{"hot":{}}}"#
+        let restored = try JSONDecoder().decode(MacColumnConfig.self, from: Data(json.utf8))
+        #expect(restored.type == .hot)
+        #expect(restored.detail == nil)
+    }
+
     @Test func savedFramesSurviveRelaunchAndDiscardingAColumn() throws {
         let suite = "ColumnWindowTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
