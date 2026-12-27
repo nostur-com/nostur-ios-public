@@ -115,7 +115,7 @@ def extract_metrics(tests, quick=False):
 def render(report, baseline):
     opening = report.get("opening")
     quick = bool(opening) or report["environment"]["scenario"] in (*AUTO, "quick")
-    lines = [report["run"], "Single sample. Confirm changes with --suite." if quick else
+    lines = [report["run"], "Single sample. Repeat the same scenario to confirm changes." if quick else
              "Five samples per metric. Median [min, max]."]
     if opening:
         lines[1] = (f"Opening {opening['root'][:12]} · {opening['sources']} sources, "
@@ -176,13 +176,12 @@ def save_report(directory, report, replace):
         baseline = json.loads(reference.read_text())
     payload = json.dumps(report, indent=2) + "\n"
     (directory / "report.json").write_text(payload)
-    summary = render(report, baseline)
-    (directory / "summary.txt").write_text(summary + "\n")
+    details = render(report, baseline)
+    (directory / "details.txt").write_text(details + "\n")
     if baseline is None:
         with tempfile.NamedTemporaryFile(mode="w", dir=directory.parent, delete=False) as temp:
             temp.write(payload)
         Path(temp.name).replace(reference)
-    print(summary)
     return baseline
 
 
@@ -308,21 +307,16 @@ def run_xcode(command, directory):
                         raise ValueError("Device unavailable. Unlock the iPhone and retry.")
                     if line.startswith("Ld ") and "/NosturPerf.app/NosturPerf " in line:
                         phase = "Linking Nostur Perf"
-                        print(f"{phase}…", flush=True)
                     if line.startswith("CodeSign ") and "/NosturPerfUITests-Runner.app " in line:
                         phase = "Signing test runner"
-                        print(f"{phase}…", flush=True)
                     for prefix, stage in stages.items():
                         if line.startswith(prefix) and phase != stage:
                             phase = stage
-                            print(f"{phase}…", flush=True)
                             break
                     if line.startswith("Test Suite 'All tests' failed"):
                         phase = "Finishing failed test"
                         failed_at = time.monotonic()
-                    if line.startswith(("Test Case ", "Test Suite ", "** TEST")) or "error:" in line or (
-                        line.startswith("    t =") and any(step in line for step in ("Launch nostur.", "Press Target", "Tap "))
-                    ):
+                    if "error:" in line or line.startswith("** TEST EXECUTE FAILED"):
                         print(line.rstrip(), flush=True)
             except BaseException:
                 stop_group()
@@ -404,7 +398,7 @@ def autonomous_metrics(raw, stress, gif_heavy=False):
 
     add("NextUnread.duration", "Unread landing", "s", raw["jump"])
     add("callback.rate", "Scroll callbacks", "Hz", 1000 * len(gaps) / sum(gaps))
-    add("p95", "Scroll gap p95", "ms", sorted(gaps)[math.ceil(len(gaps) * .95) - 1])
+    add("p95", "95% of gaps under", "ms", sorted(gaps)[math.ceil(len(gaps) * .95) - 1])
     add("worst", "Longest scroll gap", "ms", max(gaps))
     add("slow", "Scroll gaps over 33.3 ms", "count", sum(x > 33.3 for x in gaps))
     add("stalls", "Session gaps over 250 ms", "count", sum(row[1] > 250000 for row in raw["samples"]))
@@ -456,7 +450,6 @@ def opening_fixture(udid, source):
         mode = manifest["opening"].get("mode", "existing")
         if mode not in ("cold", "root", "existing"):
             raise ValueError("Unrecognized opening mode")
-        print(f"Recorded post {root} ({mode}) · saved locally at {target}", flush=True)
         return target, root
 
 
@@ -492,9 +485,7 @@ def run_autonomous(phone, scenario, record, directory, replace, opening=None):
             raise ValueError(f"{error or result.stderr[-500:]} See {log}")
         return result.stdout
 
-    print("Installing verified Release app…", flush=True)
     device(["install", "app", str(app)], 45)
-    print("Launching autonomous replay…", flush=True)
     # Separate app flags with -- so devicectl cannot parse them as short options.
     args = ["-benchmarkAuto", "-benchmarkQuick", "-benchmarkMixed", "-benchmarkUnread"]
     if opening:
@@ -545,12 +536,9 @@ def run_scenario(phone, scenario, no_build, replace, opening=None):
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     directory = RESULTS / scenario / f"{stamp}-{version}"
     directory.mkdir(parents=True)
-    print(f"Scenario {scenario}. No Terminal password is required.", flush=True)
-    print(f"Results in {directory.resolve()}", flush=True)
     if not no_build:
         build = directory / "build"
         build.mkdir()
-        print("xcodebuild build-for-testing", flush=True)
         build_and_test(["xcodebuild", "build-for-testing", *settings, "-enableCodeCoverage", "NO"], build)
         if source_version() != version:
             raise ValueError("Sources changed during build. Retry.")
@@ -558,13 +546,11 @@ def run_scenario(phone, scenario, no_build, replace, opening=None):
         BUILD_RECORD.write_text(json.dumps(record, indent=2))
     if scenario in AUTO or opening:
         return run_autonomous(phone, scenario, record, directory, replace, opening)
-    print("xcodebuild test-without-building", flush=True)
     command = ["xcodebuild", "test-without-building", *settings,
                "-parallel-testing-enabled", "NO", "-enableCodeCoverage", "NO",
                "-collect-test-diagnostics", "never", "-enablePerformanceTestsDiagnostics", "NO",
                "-only-testing:NosturPerfUITests/FollowingPerformanceTests/" + TESTS[scenario]]
     bundle = build_and_test(command, directory)
-    print("Exporting measurements…", flush=True)
     def export(kind):
         raw = output("xcrun", "xcresulttool", "get", "test-results", kind, "--path", str(bundle))
         (directory / (kind + ".json")).write_text(raw + "\n")
@@ -587,50 +573,172 @@ def run_scenario(phone, scenario, no_build, replace, opening=None):
     return report, baseline
 
 
-def compact(report, baseline):
-    parts = [report["environment"]["scenario"]]
-    if baseline is None:
-        parts.append("new baseline")
-    if "avatars" in report:
-        parts.append(f'{report["avatars"]} distinct avatars')
-    if "gifPlayback" in report:
-        gifs = report["gifPlayback"]
-        parts.append(f'Animated GIF views: {gifs["avatar"]} avatars, {gifs["post"]} posts')
-    # Keep console output short and ordered regardless of xcresult ordering.
-    fields = [
-        ("NextUnread.duration", "jump", 1000, "ms"),
-        ("callback.rate", "callbacks", 1, "Hz"),
-        ("worst", "max scroll gap", 1, "ms"),
-        ("slow", "gaps >33.3ms", 1, ""),
-        ("stalls", "session gaps >250ms", 1, ""),
-        ("animation.frame.rate", "scroll", 1, "fps"),
-        ("animation.hitch.number", "scroll hitches", 1, ""),
-        ("Hitch-NosturPerf.number", "app hitches", 1, ""),
-        ("Hitch-NosturPerf.time.ratio", "hitch time", 1, "ms/s"),
-        ("NosturPerf.time", "CPU", 1, "s"),
-        ("physical_peak", "peak memory", 0.001, "MB"),
-    ]
-    for suffix, label, scale, unit in fields:
-        for key, metric in report["metrics"].items():
-            if not key.endswith(suffix):
+# Suffix, label, display scale, unit, minimum meaningful change in display units.
+# A negative minimum indicates a rate where higher is better.
+SUMMARY_FIELDS = [
+    ("slow", "Scroll gaps >33.3 ms", 1, "", 3),
+    ("p95", "95% of gaps under", 1, "ms", 2),
+    ("worst", "Longest scroll gap", 1, "ms", 10),
+    ("stalls", "Pauses >250 ms", 1, "", 1),
+    ("callback.rate", "Scroll callbacks", 1, "Hz", -2),
+    ("animation.frame.rate", "Scroll frame rate", 1, "fps", -2),
+    ("animation.hitch.number", "Scroll hitches", 1, "", 1),
+    ("Hitch-NosturPerf.number", "App hitches", 1, "", 1),
+    ("Hitch-NosturPerf.time.ratio", "Hitch time", 1, "ms/s", 1),
+    ("Display gaps over 250 ms", "Pauses >250 ms", 1, "", 1),
+    ("Display gaps over 33.3 ms", "Display gaps >33.3 ms", 1, "", 3),
+    ("Worst display gap", "Longest display gap", 1, "ms", 10),
+    ("Detail appeared", "Post appeared", 1, "ms", 30),
+    ("Worst delivery scheduling delay", "Relay replay delay", 1, "ms", 10),
+    ("NextUnread.duration", "Unread jump", 1000, "ms", 30),
+    ("post", "Leave feed for post", 1000, "ms", 30),
+    ("profile", "Leave for profile", 1000, "ms", 30),
+    ("note", "Leave for note", 1000, "ms", 30),
+    ("NosturPerf.time", "CPU time", 1, "s", 0.1),
+    ("CPU", "CPU time", 1, "s", 0.1),
+    ("physical_peak", "Peak memory", 0.001, "MB", 5),
+    ("Peak memory", "Peak memory", 1, "MiB", 5),
+]
+
+
+def recent_runs(directory, report):
+    history = []
+    for path in sorted(directory.parent.glob("*/report.json"), reverse=True):
+        if path.parent.name >= directory.name or not path.with_name("summary.txt").is_file():
+            continue
+        try:
+            old = json.loads(path.read_text())
+            if old["run"] != path.parent.name or not comparable(report["environment"], old["environment"]):
                 continue
-            value = metric["median"]
-            entry = f'{label} {value * scale:.4g}{unit}'
-            if suffix.endswith(".number") and report["environment"]["scenario"] != "quick":
-                entry += f' (max {metric["high"]:.4g})'
-            if baseline:
-                old = baseline["metrics"][key]
-                if old["median"]:
-                    entry += f' ({value / old["median"] - 1:+.1%})'
-                if suffix.endswith(".rate"):
-                    worse = metric["high"] < old["low"]
-                else:
-                    worse = metric["low"] > old["high"]
-                if worse and report["environment"]["scenario"] in SCENARIOS:
-                    entry += " WORSE"
-            parts.append(entry)
+            if old["metrics"].keys() != report["metrics"].keys():
+                continue
+            if not all(old["metrics"][key]["unit"] == metric["unit"]
+                       and math.isfinite(old["metrics"][key]["median"])
+                       for key, metric in report["metrics"].items()):
+                continue
+        except (ValueError, KeyError, TypeError, OSError, AttributeError):
+            continue
+        history.append(old)
+        if len(history) == 5:
             break
-    return " | ".join(parts)
+    return history
+
+
+def compact(report, baseline, history=()):
+    scenario = report["environment"]["scenario"]
+    title = {"auto-quick": "Quick scroll", "auto-stress": "Mixed feed stress",
+             "gif-stress": "GIF stress", "quick": "XCTest quick"}.get(scenario, scenario.title())
+    if "opening" in report:
+        title = "Recorded post opening"
+    rows = []
+    warnings = []
+    repeated = []
+    pauses = False
+    highlight = None
+    source = report.get("run", "")[16:]  # YYYYMMDD-HHMMSS- followed by the source fingerprint
+    for suffix, label, scale, unit, minimum in SUMMARY_FIELDS:
+        key = next((k for k in report["metrics"] if k.endswith(suffix)), None)
+        if key is None:
+            continue
+        metric = report["metrics"][key]
+        value = metric["median"] * scale
+        old = baseline["metrics"][key]["median"] * scale if baseline else None
+        prior = [r["metrics"][key]["median"] * scale for r in history]
+        recent = statistics.median(prior) if prior else None
+
+        def display(number):
+            if number is None:
+                return "—"
+            return f"{number:.4g}{unit}"
+
+        def worse(current, reference):
+            if reference is None:
+                return False
+            delta = reference - current if minimum < 0 else current - reference
+            return delta >= max(abs(minimum), abs(reference) * .10)
+
+        status = "⚪" if old is None else "🟢"
+        if label == "Pauses >250 ms" and value > 0:
+            pauses = True
+            status = "🔴"
+        elif old is not None and (worse(value, old) or (len(prior) >= 3 and worse(value, recent))):
+            if (source and worse(value, old) and len(prior) >= 2
+                    and all(r["run"][16:] == source and worse(v, old)
+                            for r, v in zip(history[:2], prior[:2]))):
+                repeated.append(label)
+                status = "🔴"
+            else:
+                warnings.append(label)
+                status = "🟠"
+            if highlight is None:
+                highlight = f"{label} went from {display(old)} at baseline to {display(value)}"
+                if recent is not None:
+                    highlight += f" (recent median {display(recent)})"
+                highlight += "."
+        extra = ""
+        if suffix.endswith(".number") and metric["high"] > metric["median"]:
+            extra = f' (max {metric["high"]:.4g})'
+        rows.append(f"{status} {label:<21} {display(value):>10} {display(old):>10} {display(recent):>10}{extra}")
+
+    if pauses:
+        verdict = "🔴 Long pause detected"
+        advice = "Check the timeline for pauses over 250 ms and repeat this test."
+    elif repeated:
+        verdict = "🔴 Likely regression"
+        advice = "Worse than baseline on three runs of this build — " + ", ".join(repeated) + ". Investigate before keeping the change."
+    elif warnings:
+        verdict = "🟠 Worth investigating"
+        advice = highlight + " Repeat to see if the change holds."
+    elif baseline is None:
+        verdict = "⚪ Baseline saved"
+        advice = "Run again to compare with this result."
+    else:
+        verdict = "🟢 Good"
+        advice = "No slowdown crossed the warning thresholds. No repeat needed."
+
+    lines = [f"{verdict} — {title}", advice]
+    if (warnings or pauses) and "opening" in report:
+        lines.append("Use the same recording with --replay-opening and --no-build.")
+    elif (warnings or pauses) and scenario in SCENARIOS:
+        lines.append(f"Repeat with ./scripts/perf/start.sh --scenario {scenario} --no-build")
+    elif (warnings or pauses) and scenario in (*AUTO, "quick"):
+        flag = {"auto-stress": "--stress ", "gif-stress": "--gif-stress ", "quick": "--xctest "}.get(scenario, "")
+        lines.append(f"Repeat with ./scripts/perf/start.sh {flag}--no-build")
+    lines.extend(["", f"   {'Measurement':<21} {'This run':>10} {'Baseline':>10} {'Recent':>10}", *rows])
+    if history:
+        noun = "run" if len(history) == 1 else "runs"
+        lines.append(f"Recent = median of {len(history)} previous comparable {noun}.")
+    else:
+        lines.append("No comparable earlier runs yet.")
+    if scenario in AUTO or "opening" in report:
+        lines.append("Gaps measure app callbacks. Visible hitches may differ.")
+    if "opening" in report:
+        opening = report["opening"]
+        lines.append(f'{opening["imports"]}/{opening["expected"]} events imported from {opening["sources"]} sources.')
+    elif "avatars" in report:
+        coverage = [f'{report["avatars"]} distinct avatars']
+        if "imports" in report:
+            coverage.append(f'{report["imports"]} imports')
+        if "gifPlayback" in report:
+            gifs = report["gifPlayback"]
+            coverage.append(f'GIFs playing in {gifs["avatar"]} avatars and {gifs["post"]} posts')
+        lines.append(" · ".join(coverage))
+    return "\n".join(lines)
+
+
+def publish_summary(directory, report, baseline, timing=None):
+    scenario = report["environment"]["scenario"]
+    summary = compact(report, baseline, recent_runs(directory, report))
+    if timing:
+        summary += "\n" + timing
+    path = directory / "summary.txt"
+    directory.mkdir(parents=True, exist_ok=True)
+    path.write_text(summary + "\n")
+    output = f"{summary}\n{path.relative_to(RESULTS)} · details.txt in the same folder\n"
+    latest = "opening" if "opening" in report else scenario
+    (RESULTS / f"latest-{latest}.txt").write_text(output)
+    print(summary, flush=True)
+    return output
 
 
 def main():
@@ -658,8 +766,9 @@ def main():
         parser.error("Replace references one scenario at a time with --scenario NAME --baseline.")
     config = local_config()
     phone = select_phone("benchmarkDevice", config)
-    print(f"Benchmark device: {phone['modelName']}", flush=True)
     if not args.suite:
+        name = "post replay" if args.replay_opening else args.scenario.removeprefix("auto-")
+        print(f"Running {name} on {phone['modelName']}…", flush=True)
         opening = None
         if args.replay_opening:
             source = select_phone("recorderDevice", config) if args.replay_opening == "recorder" else phone
@@ -673,18 +782,11 @@ def main():
         label = "no build" if args.no_build else "including build"
         timing = f"Elapsed ({label}): {elapsed:.1f}s"
         directory = RESULTS / args.scenario / report["run"]
-        with (directory / "summary.txt").open("a") as summary:
-            print(timing, file=summary)
-        if args.scenario in ("quick", *AUTO):
-            line = compact(report, baseline)
-            print(line)
-            (RESULTS / f"latest-{args.scenario}.txt").write_text(
-                line + "\n" + timing + f"\n{args.scenario}/{report['run']}/summary.txt\n")
-        print(timing)
+        publish_summary(directory, report, baseline, timing)
         return
     RESULTS.mkdir(exist_ok=True)
     latest = RESULTS / "latest-suite.txt"
-    print(f"Suite report: {latest.resolve()}", flush=True)
+    print(f"Running suite on {phone['modelName']}…", flush=True)
     with latest.open("w") as summary, (RESULTS / "latest-suite.log").open("w") as log:
         for index, scenario in enumerate(SCENARIOS):
             print(f"Running {scenario}…", flush=True)
@@ -694,10 +796,8 @@ def main():
             except (Exception, KeyboardInterrupt) as error:
                 print(f"{scenario} incomplete: {error}", file=summary, flush=True)
                 raise
-            line = compact(report, baseline)
-            print(line, flush=True)
-            print(line, file=summary)
-            print(f'{scenario}/{report["run"]}/summary.txt', file=summary, flush=True)
+            directory = RESULTS / scenario / report["run"]
+            print(publish_summary(directory, report, baseline), file=summary, flush=True)
 
 
 if __name__ == "__main__":

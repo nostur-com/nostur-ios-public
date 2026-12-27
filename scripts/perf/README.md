@@ -20,6 +20,17 @@ Replace the placeholders before running. Omit the post, label or relays to use t
 
 The recorder script passes only the preset to the recorder app. The recorder remembers the last post and relays used to start a recording across launches. A changed preset takes effect on the next scripted launch, including `--restart`. With a configured post, **Change → Use configured post** returns to that post and its relays. Keep local settings and all files under `perf-results/` private.
 
+## Reading the results
+
+The first line in Terminal gives the verdict. The same report is saved in the run’s `summary.txt` and in `perf-results/latest-<scenario>.txt`. Recorded posts use `latest-opening.txt`. The table compares this run with the saved baseline and the median of up to five earlier successful runs with compatible device, OS, Xcode, workload and units. Different recordings are kept separate. Recent runs can include experimental builds.
+
+- 🟢 Good means no warning threshold was crossed.
+- 🟠 Worth investigating means a measurement worsened by at least 10% against the baseline or recent median. The recent comparison requires at least three earlier runs. Small changes below the per-metric minimum in `SUMMARY_FIELDS` are ignored, including fewer than three extra slow callbacks. Repeat the same scenario using the command shown.
+- 🔴 Likely regression means the same measurement crossed the baseline threshold on three successive comparable runs with the same source fingerprint. Any callback gap over 250 ms also gets a red warning immediately.
+- ⚪ Baseline saved means there is no previous reference for this comparison.
+
+These are screening rules. They cannot establish a cause or prove a visible hitch. Check `details.txt` for exact baseline changes and XCTest ranges. Machine-readable measurements remain in `report.json`. Existing baselines are only replaced with `--baseline`.
+
 ## What these numbers cover
 
 Each scenario uses 12 signed author profiles with separate local URLs. Static pictures are 256, 512 or 768 pixel JPEGs. Mixed runs enable animated profile pictures in NosturPerf and use a looping 192×192 GIF for four profiles and a 480×300 GIF for one post per seven. GIF stress uses animated pictures for all profiles and GIFs for half the posts. Initial and incoming posts use the same mix. Each role reuses one synthetic 16-frame animation with a 60 ms frame delay. Encoding finishes before timing. The normal image pipelines handle fetching, decoding and caching. URLs change per launch and repeat within the run.
