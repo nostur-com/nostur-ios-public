@@ -114,6 +114,9 @@ struct MainTabsDesktop: View {
                         tabTapped("Main", oldTab: selectedTab)
                         selectedTab = "Main"
                     }, title: "Home", systemImage: "house.fill", isActive: selectedTab == "Main")
+                    .highPriorityGesture(LongPressGesture().onEnded { _ in
+                        sendNotification(.didHoldHome)
+                    }, including: selectedTab == "Main" ? .all : .subviews)
 
                     
                     DesktopTabButton(action: {

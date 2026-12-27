@@ -12,6 +12,7 @@ struct MainTabs15: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @EnvironmentObject private var dm: DMsVM
+    @State private var homePress = HomePressState()
     @AppStorage("selected_tab") private var selectedTab = "Main"
     @State private var unread: Int = 0
     
@@ -25,6 +26,7 @@ struct MainTabs15: View {
                 tabTapped(newTab, oldTab: oldTab)
             }) {
                 HomeTab()
+                    .background(HomeTabHold(press: homePress, isSelected: selectedTab == "Main"))
                     .environment(\.horizontalSizeClass, horizontalSizeClass)
                     .tabItem {
                         Image(systemName: "house")
@@ -112,6 +114,7 @@ struct MainTabs15: View {
         
         // Only do something if we are already on same the tab
         guard oldTab == tabName else { return }
+        if tabName == "Main", homePress.isHolding { return }
 
         // For main, we scroll to first unread
         // but depends on condition with values only known in FollowingAndExplore
@@ -126,6 +129,7 @@ struct MainTabs15: View {
 struct MainTabs26: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var homePress = HomePressState()
     @AppStorage("selected_tab") private var selectedTab = "Main"
     @AppStorage("selected_subtab") private var selectedSubTab = "Following"
     @State private var unread: Int = 0
@@ -156,6 +160,7 @@ struct MainTabs26: View {
             )) {
                 Tab(value: "Main") {
                     HomeTab()
+                        .background(HomeTabHold(press: homePress, isSelected: selectedTab == "Main"))
                         .environment(\.horizontalSizeClass, horizontalSizeClass)
                 } label: {
                     Label("Home", systemImage: "house")
@@ -264,6 +269,7 @@ struct MainTabs26: View {
 
         // Only do something if we are already on same the tab
         guard oldTab == tabName else { return }
+        if tabName == "Main", homePress.isHolding { return }
 
         // For main, we scroll to first unread
         // but depends on condition with values only known in FollowingAndExplore
@@ -278,6 +284,7 @@ struct MainTabs26: View {
 struct MainTabs27: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var homePress = HomePressState()
     @AppStorage("selected_tab") private var selectedTab = "Main"
     @AppStorage("selected_subtab") private var selectedSubTab = "Following"
     @State private var unread: Int = 0
@@ -322,6 +329,7 @@ struct MainTabs27: View {
             )) {
                 Tab(value: "Main") {
                     HomeTabNative()
+                        .background(HomeTabHold(press: homePress, isSelected: selectedTab == "Main"))
                 } label: {
                     Label("Home", systemImage: "house")
                         .labelStyle(.iconOnly)
@@ -424,6 +432,7 @@ struct MainTabs27: View {
 
         // Only do something if we are already on same the tab
         guard oldTab == tabName else { return }
+        if tabName == "Main", homePress.isHolding { return }
 
         // For main, we scroll to first unread
         // but depends on condition with values only known in FollowingAndExplore
@@ -481,4 +490,83 @@ struct MainTabs27: View {
     )
     
     .padding(.bottom, 10)
+}
+
+extension Notification.Name {
+    static let didHoldHome = Notification.Name("didHoldHome")
+}
+
+private final class HomePressState {
+    var isHolding = false
+}
+
+// SwiftUI extracts tab labels, so a gesture on the label never sees the touch.
+private struct HomeTabHold: UIViewControllerRepresentable {
+    let press: HomePressState
+    let isSelected: Bool
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.press = press
+        controller.hold.isEnabled = isSelected
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.hold.view?.removeGestureRecognizer(controller.hold)
+    }
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        weak var press: HomePressState?
+        lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let bar = tabBarController?.tabBar, hold.view !== bar else { return }
+            hold.delegate = self
+            bar.addGestureRecognizer(hold)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let bar = gestureRecognizer.view as? UITabBar else { return false }
+
+            // Use actual button frames because the compose button can sit separately.
+            let buttons = controls(in: bar)
+            let rtl = bar.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let first = buttons.min {
+                let x = $0.convert($0.bounds, to: bar).midX
+                let y = $1.convert($1.bounds, to: bar).midX
+                return rtl ? x > y : x < y
+            }
+            guard let first else { return false }
+            return first.bounds.contains(touch.location(in: first))
+        }
+
+        private func controls(in view: UIView) -> [UIControl] {
+            view.subviews.flatMap { child -> [UIControl] in
+                guard !child.isHidden, child.alpha > 0, child.isUserInteractionEnabled else { return [] }
+                if let button = child as? UIControl { return [button] }
+                return controls(in: child)
+            }
+        }
+
+        // The native tab bar starts tracking selection before the hold completes.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other.view === gestureRecognizer.view
+        }
+
+        @objc private func held() {
+            switch hold.state {
+            case .began:
+                press?.isHolding = true
+                sendNotification(.didHoldHome)
+            case .ended, .cancelled, .failed:
+                // Ignore the tab re-selection UIKit can deliver on touch-up.
+                DispatchQueue.main.async { [weak press] in press?.isHolding = false }
+            default:
+                break
+            }
+        }
+    }
 }

@@ -300,6 +300,13 @@ struct HomeTabRoot: View {
                     lastPathPostId = lastPath.id
                 }
             }
+            .onReceive(receiveNotification(.didHoldHome)) { _ in
+                if pathCount == 0 {
+                    sendNotification(.shouldScrollToTop)
+                } else {
+                    clear()
+                }
+            }
             .onReceive(receiveNotification(.didTapTab)) { notification in
                 guard let tabName = notification.object as? String, tabName == "Main" else { return }
                 if pathCount == 0 {
