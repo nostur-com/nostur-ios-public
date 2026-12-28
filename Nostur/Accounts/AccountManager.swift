@@ -233,7 +233,8 @@ class AccountManager {
             tags: [
                 NostrTag(["r", "wss://nostr.wine", "read"]),
                 NostrTag(["r", "wss://nos.lol"]),
-                NostrTag(["r", "wss://relay.damus.io", "write"])
+                NostrTag(["r", "wss://relay.damus.io", "write"]),
+                NostrTag(["r", "wss://relay.nostrcheck.me"])
             ]
         ))
     }
