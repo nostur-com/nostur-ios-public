@@ -8,11 +8,13 @@ final class FollowingMigrationTests: XCTestCase {
     private let owner = String(repeating: "a", count: 64)
     private let jim = String(repeating: "b", count: 64)
     private let silent = String(repeating: "c", count: 64)
+    private var container: NSPersistentContainer!
     private var context: NSManagedObjectContext!
 
     override func setUp() async throws {
         let model = DataProvider.shared().container.managedObjectModel
-        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+        container = NSPersistentContainer(name: "FollowingRecoveryTests", managedObjectModel: model)
+        let coordinator = container.persistentStoreCoordinator
         try coordinator.addPersistentStore(ofType: NSInMemoryStoreType, configurationName: nil, at: nil)
         context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
         context.persistentStoreCoordinator = coordinator
@@ -141,5 +143,200 @@ final class FollowingMigrationTests: XCTestCase {
         let refreshed = capture([row])
         XCTAssertTrue(try refreshed.prepare().unpack().isEmpty)
         XCTAssertEqual(try revision.unpack(), [jim])
+    }
+
+    func testJournalRestartsAtEveryBoundaryAndRechecksSource() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let row = account(jim)
+        let unrelated = account("")
+        unrelated.publicKey = silent
+        try context.save()
+        let input = capture([row])
+        let first = try await FollowingRecoveryJournal(directory: root).capture(input)
+        let retry = FollowingRecoveryJournal(directory: root)
+        let resumed = try await retry.capture(input)
+        XCTAssertEqual(resumed.id, first.id)
+        let staged = try await retry.stage(resumed)
+        let restarted = FollowingRecoveryJournal(directory: root)
+        let pending = try await restarted.verifiedCopies(for: owner)
+        XCTAssertTrue(pending.isEmpty)
+        let verified = try await restarted.verify(first, in: container)
+        XCTAssertEqual(staged, verified)
+        XCTAssertEqual(try verified.unpack(), [jim])
+        let again = try await FollowingRecoveryJournal(directory: root).verify(first, in: container)
+        XCTAssertEqual(again, verified)
+
+        row.followingPubkeys_ = ""
+        try context.save()
+        do {
+            _ = try await restarted.verify(first, in: container)
+            XCTFail("An old receipt must not authorize a changed list")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        let updated = try await restarted.capture(capture([row]))
+        XCTAssertNotEqual(updated.id, first.id)
+        _ = try await restarted.stage(updated)
+        let next = try await restarted.verify(updated, in: container)
+        XCTAssertTrue(try next.unpack().isEmpty)
+        let original = try await restarted.stage(first)
+        XCTAssertEqual(original, verified)
+        let offline = try await FollowingRecoveryJournal(directory: root).verifiedCopies(for: owner)
+        XCTAssertEqual(Set(offline.map(\.id)), [verified.id, next.id])
+        XCTAssertEqual(try offline.first(where: { $0.id == verified.id })?.unpack(), [jim])
+    }
+
+    func testJournalRetainsConflictsAndRejectsLateDuplicate() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = account(jim)
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let initial = try await journal.capture(capture([first]))
+        _ = try await journal.stage(initial)
+        let duplicate = account("")
+        try context.save()
+        do {
+            _ = try await journal.verify(initial, in: container)
+            XCTFail("A duplicate arrived after staging")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        let both = try await journal.capture(capture([first, duplicate]))
+        do {
+            _ = try await journal.stage(both)
+            XCTFail("Conflicting rows must not create a public revision")
+        } catch FollowingMigration.Failure.conflictingRows {}
+        let reopened = try await FollowingRecoveryJournal(directory: root).capture(capture([duplicate, first]))
+        XCTAssertEqual(reopened.id, both.id)
+        XCTAssertEqual(reopened.source.rows.count, 2)
+        duplicate.followingPubkeys_ = "broken"
+        try context.save()
+        let damaged = try await journal.capture(capture([duplicate, first]))
+        XCTAssertTrue(damaged.source.rows.contains { $0.people == Data("broken".utf8) })
+        do {
+            _ = try await journal.stage(damaged)
+            XCTFail("Invalid input must stay local")
+        } catch FollowingMigration.Failure.invalidKey {}
+    }
+
+    func testJournalNeverReplacesDamagedEvidence() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let row = account(jim)
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let saved = try await journal.capture(capture([row]))
+        _ = try await journal.stage(saved)
+        _ = try await journal.verify(saved, in: container)
+        let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
+        let file = try XCTUnwrap((files?.allObjects as? [URL])?.first { $0.lastPathComponent == "public" })
+        let damaged = Data([0, 1, 2])
+        try damaged.write(to: file)
+        do {
+            _ = try await journal.verifiedCopies(for: owner)
+            XCTFail("A damaged revision must not be trusted offline")
+        } catch is DecodingError {}
+        do {
+            _ = try await journal.stage(saved)
+            XCTFail("A retry must not overwrite damaged evidence")
+        } catch is DecodingError {}
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+    }
+}
+
+extension FollowingMigrationTests {
+    func testCleanupPersistsOriginalRowsBeforeRemovingMatchingDuplicate() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = account(jim)
+        let second = account("  " + jim + "  ")
+        first.lastSeenPostCreatedAt = 500
+        second.lastSeenZapCreatedAt = 100
+        second.followingHashtags_ = "日本語 Swift"
+        try context.save()
+        let source = capture([first, second])
+        let journal = FollowingRecoveryJournal(directory: directory)
+        try await DuplicateAccountCleanup.run(source, journal: journal, in: container, observing: context)
+        context.reset()
+        let rows = try DuplicateAccountCleanup.fetch(owner, context: context)
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?.followingPubkeys_, jim)
+        XCTAssertEqual(rows.first?.privateFollowingPubkeys_, silent)
+        XCTAssertEqual(rows.first?.followingHashtags_, "Swift 日本語")
+        XCTAssertEqual(rows.first?.lastSeenZapCreatedAt, 100)
+        let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)
+        let url = try XCTUnwrap((files?.allObjects as? [URL])?.first { $0.lastPathComponent == "source" })
+        let saved = try PropertyListDecoder().decode(FollowingRecoveryJournal.Capture.self, from: Data(contentsOf: url))
+        XCTAssertEqual(saved.source.rows, source.rows)
+        XCTAssertEqual(saved.source.rows.count, 2)
+    }
+
+    func testCleanupKeepsConflictingPrivacyAndMalformedInput() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = FollowingRecoveryJournal(directory: directory)
+        let first = account(jim)
+        let second = account(silent)
+        second.privateFollowingPubkeys_ = jim
+        try context.save()
+        let source = capture([first, second])
+        do {
+            try await DuplicateAccountCleanup.run(source, journal: journal, in: container, observing: context)
+            XCTFail("Silent keys cannot be promoted by a duplicate")
+        } catch FollowingMigration.Failure.conflictingRows {}
+        let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)
+        let url = try XCTUnwrap((files?.allObjects as? [URL])?.first { $0.lastPathComponent == "source" })
+        let saved = try PropertyListDecoder().decode(FollowingRecoveryJournal.Capture.self, from: Data(contentsOf: url))
+        XCTAssertEqual(saved.source.rows, source.rows)
+        second.followingPubkeys_ = "broken"
+        try context.save()
+        do {
+            try await DuplicateAccountCleanup.run(capture([first, second]), journal: journal, in: container, observing: context)
+            XCTFail("Malformed rows cannot be deleted")
+        } catch FollowingMigration.Failure.invalidKey {}
+        context.reset()
+        let rows = try DuplicateAccountCleanup.fetch(owner, context: context)
+        XCTAssertEqual(Set(rows.compactMap(\.followingPubkeys_)), [jim, "broken"])
+    }
+
+    func testCleanupDefersWhenCaptureFailsOrSourceChanges() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = account(jim)
+        let second = account(jim)
+        try context.save()
+        let source = capture([first, second])
+        let journal = FollowingRecoveryJournal(directory: directory)
+        try Data().write(to: directory)
+        do {
+            try await DuplicateAccountCleanup.run(source, journal: journal, in: container, observing: context)
+            XCTFail("Cleanup must fail closed when a file blocks the journal directory")
+        } catch is CocoaError {}
+        try FileManager.default.removeItem(at: directory)
+        second.followingPubkeys_ = ""
+        try context.save()
+        do {
+            try await DuplicateAccountCleanup.run(source, journal: journal, in: container, observing: context)
+            XCTFail("A change arriving after capture invalidates cleanup")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        context.reset()
+        let rows = try DuplicateAccountCleanup.fetch(owner, context: context)
+        XCTAssertEqual(Set(rows.compactMap(\.followingPubkeys_)), [jim, ""])
+    }
+
+    func testCleanupDoesNotDeleteAnAccountWithUnsavedViewEdits() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = account(jim)
+        let second = account(jim)
+        try context.save()
+        let edited = try XCTUnwrap(try container.viewContext.existingObject(with: second.objectID) as? CloudAccount)
+        edited.followingPubkeys_ = ""
+        do {
+            try await DuplicateAccountCleanup.run(capture([first, second]),
+                journal: FollowingRecoveryJournal(directory: directory), in: container, observing: context)
+            XCTFail("Uncommitted membership must survive duplicate cleanup")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        XCTAssertTrue(edited.hasChanges)
+        XCTAssertEqual(edited.followingPubkeys_, "")
+        XCTAssertEqual(try DuplicateAccountCleanup.fetch(owner, context: context).count, 2)
     }
 }

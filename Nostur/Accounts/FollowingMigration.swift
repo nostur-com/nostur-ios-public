@@ -90,14 +90,14 @@ struct FollowingMigration: Codable, Sendable {
         return agreed
     }
 
-    func prepare() throws -> Revision {
+    func prepare(id: UUID = UUID()) throws -> Revision {
         let source = try membership()
         var packed = Data(capacity: source.people.count * 32)
         for key in source.people.sorted() {
             let bytes: Data = try key.hexa()
             packed.append(bytes)
         }
-        return Revision(id: UUID(), owner: owner, packedKeys: packed, hashtags: source.hashtags.sorted())
+        return Revision(id: id, owner: owner, packedKeys: packed, hashtags: source.hashtags.sorted())
     }
 
     /// Compare a reopened copy against the original capture and a fresh fetch.

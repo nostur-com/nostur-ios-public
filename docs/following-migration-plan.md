@@ -58,13 +58,39 @@ Separate membership changes from structural configuration in CloudAccountFeedCha
 
 ### 3A. Offline preflight prototype
 
-`FollowingMigration` runs only in tests so far. Capture all rows for one account on their owning context before `CloudAccountBgFetchRequest.removeDuplicateAccounts` can merge or delete them. The current cleanup still runs unchanged. Never use cached getters for this capture because they discard malformed keys. The raw capture includes silent keys and must stay local. Only the public revision is eligible for the future Cloud store.
+`CloudAccountBgFetchRequest` captures the original rows for each duplicate account on their owning context. The local journal must save and reopen the capture before cleanup. Only matching, valid public, silent and hashtag sets may be deduplicated. Preserve the survivor’s original follow fields and merge only unrelated account metadata. Defer cleanup when the journal fails, the account has pending edits, an import is active or a fresh fetch no longer matches. Missing or invalid owner keys cannot be safely filed and are left in place. Never use cached getters for this capture because they discard malformed keys. The raw capture includes silent keys and must stay local. Only the public revision is eligible for the future Cloud store.
 
 - Defer missing public fields, invalid keys, public/private overlap, conflicting duplicate rows and changes during verification. A stored empty string represents an empty set. Missing data cannot establish that the account follows nobody.
 - The 1,000-key fixture uses 32,000 bytes for the packed keys and 64,999 bytes for the legacy string. Local keyed archives of the same prototype CKRecord measured about 35 KB and 68 KB respectively. Measure actual mirrored records in Development before deciding the representation.
-- Next, verify the existing Development schema, then add storage for immutable revisions and local progress. Integrate capture before duplicate cleanup, verify on a fresh context and recheck all source rows before advancing. Test interruptions and concurrent writers before enabling any migration. No schema changes or migration have been applied.
+- Phase 3A made no schema changes. Recheck all source rows before advancing. Test interruptions and concurrent writers before enabling any migration.
 
 ### 3B. Storage and verification
+
+#### Recovery policy (approved)
+
+- Apply follows and unfollows immediately, including the existing kind 3 publication flow. Group recovery writes per account. Persist the pending public membership locally on each accepted change. A follow pack is one edit. Identical membership and changes that cancel within a batch need no new revision.
+- Finalize after **60 seconds without another edit**, at most **5 minutes from the first edit**, or when the app backgrounds. Resume pending work on launch. Clock time controls batching and the daily checkpoint only. Revision ancestry determines edit order.
+- Keep **3 ordinary revisions** per account, both locally and in iCloud. Keep current, previous and the last trusted state from a prior UTC day. Until there is a prior day, keep the initial verified state. Rotate the daily slot on the first finalized edit of a new day. Slots may refer to the same revision. Never create an extra snapshot just because midnight passed.
+- Keep **1 temporary protected copy** of the last trusted membership, including pending edits, when Guardian suspects a wipe. Repeated suspicious updates cannot replace it. Freeze rotation until the matching review resolves. A rejected or ignored list cannot become trusted through a timer.
+- Prune only after confirming the replacement and retained revisions in iCloud. Local saves, successful export events without record identity and elapsed time are insufficient. Hold unresolved branches, unsynced copies, raw migration evidence and revisions required by an open recovery notice until safe. The 3 + 1 target may be exceeded temporarily. No permanent edit archive or backup UI.
+
+**Tests** — Exercise burst edits, sustained edits, a pack, cancellation, backgrounding and restart, a day boundary, repeat wipe attempts, delayed acknowledgement and conflicting device histories.
+
+#### Implementation status
+
+**Production and Development schemas verified.** The Development export for `iCloud.com.nostur.data` after import preserved all 11 existing record types and added exactly two. Model 31 places both entities in the Cloud configuration. `CD_CloudFollowingList` identifies the owner and current revision. `CD_CloudFollowingRevision` stores a versioned binary payload with the packed public keys and hashtags. Core Data can use the companion asset fields for large values. Raw source rows and silent keys stay local. After Fabian promoted the schema, fresh Production and Development exports matched byte for byte across all 13 record types. Only the two following types were added to Production.
+
+**Test order for the current builds.** Both signed iPhone and Mac Catalyst Debug builds use the Production CloudKit environment. Keep automatic migration and pruning disabled. Exercise the copy path first with a disposable account on one device, verify independent import on the other and test restore in an isolated installation. Require these checks before general activation.
+
+`CloudFollowingStorage.copyInitial` is only used by isolated tests. It saves the first head and revision together and compares both against the source in a fresh context. It rejects a competing head, missing counterpart or changed source. It does not publish or resolve conflicts. `verifyInitialImport` checks the receiving store on a fresh context without writing or publishing. Compare its returned UUID to the sender’s independently recorded UUID. A match in a single store cannot prove delivery. A real iCloud export, second-device import and reinstall recovery remain unverified.
+
+**Next checkpoint.** Connect the initial copy and read-only verification to a debug-only test for a disposable account. Run the writer on only one device. On the other, wait for both records and check the same revision ID and exact account membership before any write. Do not treat a partial import as an empty list or trigger first-copy creation from the receiving side.
+
+`FollowingRecoveryBuffer` persists a checksummed pending group, review and trusted history per account. `CloudFollowingStorage.append` writes grouped descendants with parent and daily checkpoint IDs. Cleanup requires explicit per-revision sync confirmation and a matching history. Isolated tests simulate that confirmation. Runtime subscriptions to approved edits, Guardian review and app lifecycle, independent sync evidence and live migration remain disabled. The initial raw journal is separate from the rotating history. Retire that evidence only after the migration and rollback gates pass.
+
+**Local capture active.** Duplicate cleanup uses the capture step of `FollowingRecoveryJournal`. The remaining migration steps run only in isolated tests. It saves the complete source before parsing, a separate public revision, then a verification receipt after reopening both and fetching every matching CloudAccount on a fresh context. The source fingerprint identifies a repeat of identical input, including private fields and row identities. It cannot establish edit order or parentage. The journal keeps conflicting inputs and older copies. A verified receipt only attests to that local comparison. Recheck the live source before any subsequent action.
+
+The local files use complete file protection and are excluded from device backup. If the device is locked or storage is unavailable, defer and retry. Never sync the raw journal or use a local receipt as evidence of a CloudKit export. Cross-device reconciliation and activation of the full migration remain pending.
 
 Keep the existing fields authoritative for this compatibility release. Add a dedicated CloudFollowingList per account in the Cloud store for the protected public set and hashtags. Prototype packed 32-byte keys, verify exact round trips and measure real record sizes before committing to the representation. Use separate immutable recovery revisions so overwriting a current record cannot destroy the previous list. Keep a durable local copy for offline use.
 
@@ -74,7 +100,7 @@ Keep the existing fields authoritative for this compatibility release. Add a ded
 - Keep legacy data intact. Continue mirroring authorized changes during mixed-version use. Treat late legacy writes as reconciliation inputs. Merge independent edits from a common revision. Keep deliberate removals from being resurrected by old snapshots. Preserve both versions and defer conflicting removals when ancestry is unknown.
 - A local save does not prove iCloud delivery. Verify CloudKit Development schema, export, independent-device import and restore after reinstall. Test iCloud disabled, delayed, unavailable and quota failures. Allow offline reading from known-good storage. Never infer an empty backup from a timeout.
 
-**Gate** — Zero unexplained set differences, zero migration publications and successful restart at every save boundary. Verify concurrent first migration on two devices, including duplicate records, offline edits and mixed app versions. Promote verified schema changes before Production testing or release.
+**Gate** — Zero unexplained set differences, zero migration publications and successful restart at every save boundary. Verify concurrent first migration on two devices, including duplicate records, offline edits and mixed app versions. Recheck schema parity if the model changes.
 
 ## 4. Move silent follows and simplify the controls
 
@@ -130,7 +156,7 @@ For suspicious changes keep new additions and hold removals. Bind the decision t
 
 Stop writing large legacy strings only after a supported upgrade path exists for older clients. Keep schema attributes compatible. Do not clear legacy values while an older client could interpret them as an empty list and publish it. If that cannot be guaranteed, retain them. Remove obsolete caches, union-based deduplication and change tokens only after the final reader is migrated.
 
-Decide recovery retention from measured storage costs. Never prune the last verified copy, unresolved revisions or data required by a recoverable notice. Avoid collecting raw pubkeys or contact lists in diagnostics.
+Apply the Phase 3B retention policy to local and cloud copies. Never prune the last verified copy, unresolved revisions or data required by a recoverable notice. Avoid collecting raw pubkeys or contact lists in diagnostics.
 
 **Rollback at any phase** — Disable automatic removals first, retain all copies and pending edits, and return to explicit Guardian review. Fall back only to a verified current revision. Never downgrade to stale legacy data or republish during rollback. Stop rollout on any missing key, private exposure, duplicate publication or failed recovery drill.
 
