@@ -125,7 +125,11 @@ final class LoginFeedStateTests: XCTestCase {
         let vm = ExploreRefreshTestColumn()
         vm.isVisible = true
         vm.initialize(config, speedTest: NXSpeedTest())
-        defer { vm.isVisible = false }
+        defer {
+            // Restoring the previous authors can trigger another refresh after the test.
+            vm.onLocalRefresh = nil
+            vm.isVisible = false
+        }
         XCTAssertTrue(vm.didOpenDiscovery, "Explore must ask for its authors when it opens")
         vm.viewState = .timeout
         let refreshed = expectation(description: "Explore refreshes after contact list import")

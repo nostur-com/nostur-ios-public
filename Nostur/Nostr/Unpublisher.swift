@@ -47,10 +47,10 @@ class Unpublisher {
     // Removes any existing ofType from the queue, before adding this one
     // For example after rapid follow/unfollow, creates new clEvents, only publish the last one
     // Also, we can have multiple of same type from different accounts, so check if pubkey is the same too before removing
-    func publishLast(_ nEvent: NEvent, ofType: Unpublisher.type) -> UUID {
+    func publishLast(_ nEvent: NEvent, ofType: Unpublisher.type, removals: FollowingStore.Removals = .init()) -> UUID {
         queue.removeAll(where: { $0.type == ofType && nEvent.publicKey == $0.nEvent.publicKey })
         let cancellationId = UUID()
-        queue.append(Unpublished(type: ofType, cancellationId: cancellationId, nEvent: nEvent, createdAt: Date.now))
+        queue.append(Unpublished(type: ofType, cancellationId: cancellationId, nEvent: nEvent, createdAt: Date.now, removals: removals))
         return cancellationId
     }
     
@@ -124,22 +124,29 @@ class Unpublisher {
         return beforeCount != queue.count
     }
     
+    @MainActor
+    private func readyToSend(_ item: Unpublished) -> Bool {
+        item.type != .contactList || FollowingGuardian.shared.followingStore.canSend(item.nEvent)
+    }
+
+    @MainActor
     func sendNow(_ cancellationId: UUID, eventId: String? = nil) -> Bool {
         guard let queued = queue.first(where: {
             $0.cancellationId == cancellationId
                 || (eventId != nil && $0.nEvent.id == eventId)
         }) else { return false }
 
+        guard readyToSend(queued) else { return false }
         queue.removeAll { $0.nEvent.id == queued.nEvent.id }
         sendToRelays(queued.nEvent, lockToThisRelay: queued.lockToThisRelay)
         return true
     }
     
-    @objc func onNextTick(notification: NSNotification) {
+    @MainActor @objc func onNextTick(notification: NSNotification) {
         guard !queue.isEmpty else { return }
         
         queue
-            .filter { $0.createdAt < Date.now.addingTimeInterval(-Self.publishDelay) }
+            .filter { $0.createdAt < Date.now.addingTimeInterval(-Self.publishDelay) && readyToSend($0) }
             .forEach({ [weak self] item in
                 self?.sendToRelays(item.nEvent, lockToThisRelay: item.lockToThisRelay)
                 self?.queue.removeAll { q in
@@ -148,10 +155,12 @@ class Unpublisher {
             })
     }
     
-    @objc func appMovedToBackground(notification: NSNotification) {
+    @MainActor @objc func appMovedToBackground(notification: NSNotification) {
         guard !queue.isEmpty else { return }
-        queue.forEach({ sendToRelays($0.nEvent, lockToThisRelay: $0.lockToThisRelay) })
-        queue.removeAll()
+        let ready = queue.filter { readyToSend($0) }
+        let sending = Set(ready.map(\.cancellationId))
+        queue.removeAll { sending.contains($0.cancellationId) }
+        ready.forEach { sendToRelays($0.nEvent, lockToThisRelay: $0.lockToThisRelay) }
         
         // lets also save context here...
 #if DEBUG
@@ -323,5 +332,6 @@ extension Unpublisher {
         var nEvent: NEvent
         var createdAt: Date
         var lockToThisRelay: RelayData?
+        var removals = FollowingStore.Removals()
     }
 }

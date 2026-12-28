@@ -123,7 +123,10 @@ class AccountManager {
                 
                 newKind3Event.publicKey = account.publicKey
                 newKind3Event = newKind3Event.withId()
-                RemoteSignerManager.shared.requestSignature(forEvent: newKind3Event, usingAccount: account, whenSigned: { signedEvent in
+                let expected = newKind3Event
+                RemoteSignerManager.shared.requestSignature(forEvent: expected, usingAccount: account, whenSigned: { signedEvent in
+                    guard signedEvent.publicKey == expected.publicKey, signedEvent.id == expected.id,
+                          (try? signedEvent.verified(logInvalidID: false)) == true else { return }
                     Unpublisher.shared.publishNow(signedEvent)
                 })
             }
@@ -249,31 +252,18 @@ class AccountManager {
         ))
     }
     
+    @MainActor
     static func createContactListEvent(account: CloudAccount) -> NEvent? {
-        guard let ctx = account.managedObjectContext else {
-            L.og.error("🔴🔴 createContactListEvent: account does not have managedObjectContext")
-            return nil
-        }
         guard account.privateKey != nil else { return nil }
-        
-        var newKind3Event = NEvent(kind: .contactList)
+        let snapshot = FollowingStore.Snapshot(account)
+        guard snapshot.people.isDisjoint(with: snapshot.silent) else { return nil }
+        let previous = FollowingGuardian.shared.followingStore.latest[snapshot.key]
+        var newKind3Event = NEvent(content: previous?.content ?? "", kind: .contactList,
+                                   tags: FollowingStore.tags(for: snapshot, previous: previous?.tags ?? []))
+        if let previous, previous.createdAt.timestamp >= newKind3Event.createdAt.timestamp {
+            newKind3Event.createdAt = NTimestamp(timestamp: previous.createdAt.timestamp + 1)
+        }
 
-        // keep existing content if we have it. Should be ignored as per spec https://github.com/nostr-protocol/nips/blob/master/02.md
-        // but some clients use it to store their stuff
-        if let existingKind3 = Event.contactListEvents(byAuthorPubkey: account.publicKey, context: ctx)?.first {
-            newKind3Event.content = existingKind3.content ?? ""
-        }
-        
-        // add contacts
-        for pubkey in account.followingPubkeys {
-            newKind3Event.tags.append(NostrTag(["p", pubkey]))
-        }
-        
-        // add hashtags
-        for tag in account.followingHashtags {
-            newKind3Event.tags.append(NostrTag(["t", tag]))
-        }
-        
         if account.isNC {
             newKind3Event.publicKey = account.publicKey
             newKind3Event = newKind3Event.withId()

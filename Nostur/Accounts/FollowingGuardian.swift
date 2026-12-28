@@ -15,6 +15,7 @@ import CoreData
 
 class FollowingGuardian: ObservableObject {
     
+    let followingStore = FollowingStore()
     @Published var didReceiveContactListThisSession = false
 
     // The account that didReceiveContactListThisSession belongs to
@@ -27,6 +28,8 @@ class FollowingGuardian: ObservableObject {
     // It only enables the Follow button. startContactList asks the relays again.
     @Published private(set) var pubkeyWithoutContactList: String?
     private var contactListSearchPubkey: String?
+    @MainActor private var retrySearch: Task<Void, Never>?
+    @MainActor private var session = UUID()
 
     static let shared = FollowingGuardian()
     
@@ -39,7 +42,6 @@ class FollowingGuardian: ObservableObject {
             return
         }
 #endif
-        listenForNewContactListEvents()
         listenForAccountChanged()
     }
     
@@ -67,47 +69,45 @@ class FollowingGuardian: ObservableObject {
             .store(in: &subscriptions)
     }
     
-    func listenForNewContactListEvents() {
-        receiveNotification(.newFollowingListFromRelay)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] notification in
-                let nEvent = notification.object as! NEvent
-                guard nEvent.kind == .contactList else { return }
-                guard nEvent.publicKey == AccountsState.shared.activeAccountPublicKey else { return }
-                guard let loggedInAccount = AccountsState.shared.loggedInAccount else { return }
-                let account = loggedInAccount.account
-                
-                // TODO: Ask about removed contacts for all accounts, not just active
-                let removed = account.followingPubkeys.subtracting(nEvent.pTags())
-
-                Task { @MainActor in
-                    self?.merge(nEvent, into: account)
-                    guard loggedInAccount.pubkey == nEvent.publicKey else { return }
-                    loggedInAccount.finishLoadingFollowingList()
-                }
-                
-                guard account.isFullAccount else { return }
-                
-                if !removed.isEmpty {
-                    if removed.count < 10 {
-                        bg().perform {
-                            let removedContacts = Contact.fetchByPubkeys(Array(removed), context: bg())
-                            let names = removedContacts.map { String($0.anyName.prefix(30)) }.joined(separator: ", ")
-                            DispatchQueue.main.async {
-                                sendNotification(.requestConfirmationChangedFollows, RemovedPubkeys(pubkeys: removed, namesString: names))
-                            }
-                        }
-                    }
-                    else {
-                        sendNotification(.requestConfirmationChangedFollows, RemovedPubkeys(pubkeys: removed))
-                        L.og.info("FollowingGuardian: receiveNotification(.newFollowingListFromRelay): removed: \(removed)")
-                    }
-                }
+    @MainActor
+    func presentReview(for key: String) {
+        guard key == AccountsState.shared.activeAccountPublicKey,
+              let review = followingStore.reviews[key] else { return }
+        guard review.pubkeys.count < 10 else {
+            sendNotification(.requestConfirmationChangedFollows, review)
+            return
+        }
+        let context = bg()
+        Task { @MainActor in
+            let names = await context.perform {
+                Contact.fetchByPubkeys(Array(review.pubkeys), context: context)
+                    .map { String($0.anyName.prefix(30)) }.joined(separator: ", ")
             }
-            .store(in: &subscriptions)
+            guard key == AccountsState.shared.activeAccountPublicKey,
+                  self.followingStore.reviews[key]?.id == review.id else { return }
+            var named = review
+            named.namesString = names
+            sendNotification(.requestConfirmationChangedFollows, named)
+        }
     }
-    
-    func followNewContacts(added :Set<String>, account: CloudAccount) {
+
+    @MainActor
+    func resolve(_ review: RemovedPubkeys, on account: CloudAccount, action: ReviewAction) {
+        let key = account.publicKey
+        guard key == review.accountPubkey, key == AccountsState.shared.activeAccountPublicKey,
+              followingStore.reviews[key]?.id == review.id else { return }
+        followingStore.reviews[key] = nil
+        switch action {
+        case .remove: removeFollowing(review.pubkeys, on: account)
+        case .restore, .ignore:
+            restoreFollowing(on: account, removed: review.pubkeys, republish: action == .restore)
+        }
+    }
+
+    enum ReviewAction { case remove, restore, ignore }
+
+    @MainActor
+    private func followNewContacts(added: Set<String>, account: CloudAccount) {
         guard !added.isEmpty else { return }
         account.objectWillChange.send()
         
@@ -138,48 +138,31 @@ class FollowingGuardian: ObservableObject {
         }
     }
     
-    func followTags(_ tags:[String], account: CloudAccount) {
+    @MainActor
+    private func followTags(_ tags: [String], account: CloudAccount) {
         guard !tags.isEmpty else { return }
         account.objectWillChange.send()
-        for tag in tags {
-            account.followingHashtags.insert(tag.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-    }
-    
-    func restoreFollowing(removed: Set<String>, republish: Bool = true) {
-        guard let account = account() else { return }
-        let context = bg()
-        
-        // The contacts that were removed need to be added back
-        for pubkey in removed {
-            account.followingPubkeys.insert(pubkey)
-        }
-        
-        context.perform {
-            for pubkey in removed {
-                let contact = Contact.fetchByPubkey(pubkey, context: context)
-                if let contact {
-                    contact.couldBeImposter = 0
-                    contact.similarToPubkey = nil
-                }
-                else {
-                    let newContact = Contact.instance(of: pubkey)
-                    newContact.couldBeImposter = 0
-                    newContact.similarToPubkey = nil
-                }
-            }
-            Task { @MainActor in
-                AccountsState.shared.loggedInAccount?.reloadFollows()
-                guard republish else { return }
-                account.publishNewContactList(restoring: true)
-            }
+        let normalized = Set(tags.map { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) })
+        if !normalized.isSubset(of: account.followingHashtags) {
+            account.followingHashtags.formUnion(normalized)
         }
     }
     
     @MainActor
-    func removeFollowing(_ pubkeys:Set<String>) {
-        guard let account = account() else { return }
+    func restoreFollowing(on account: CloudAccount, removed: Set<String>, republish: Bool = true) {
+        guard account.publicKey == AccountsState.shared.activeAccountPublicKey else { return }
+        let additions = removed.subtracting(account.privateFollowingPubkeys).subtracting(account.followingPubkeys)
+        followNewContacts(added: additions, account: account)
+        followingStore.record(account, origin: .guardian)
+        if republish { account.publishNewContactList(restoring: true) }
+        DataProvider.shared().saveToDiskNow(.viewContext)
+    }
+
+    @MainActor
+    func removeFollowing(_ pubkeys: Set<String>, on account: CloudAccount) {
+        guard account.publicKey == AccountsState.shared.activeAccountPublicKey else { return }
         account.followingPubkeys.subtract(pubkeys)
+        followingStore.record(account, origin: .guardian)
         AccountsState.shared.loggedInAccount?.reloadFollows()
         DataProvider.shared().saveToDiskNow()
     }
@@ -191,27 +174,81 @@ class FollowingGuardian: ObservableObject {
 // because the next list that we publish replaces it.
 extension FollowingGuardian {
 
-    // A list that is new to the app. Merge it also for an account that is not active: an account that was
-    // created in Nostur does not wait for its list, so nothing would merge it later.
+    @MainActor
+    func reconcileCloud(_ account: CloudAccount) {
+        let missing = followingStore.reconcileCloud(account)
+        guard !missing.isEmpty else { return }
+        let key = account.publicKey
+        let allMissing = missing.union(followingStore.reviews[key]?.pubkeys ?? [])
+        holdForReview(allMissing, key: key)
+        presentReview(for: key)
+    }
+
+    @MainActor
+    private func holdForReview(_ missing: Set<String>, key: String) {
+        followingStore.reviews[key] = RemovedPubkeys(accountPubkey: key, pubkeys: missing)
+        // Neither the timer nor a late signature can resolve a review.
+        followingStore.signing[key] = nil
+        Unpublisher.shared.queue.removeAll { $0.type == .contactList && $0.nEvent.publicKey == key }
+    }
+
+    // A cached copy can seed the display but cannot prove a relay was checked.
+    @MainActor
+    func mergeCachedList(_ list: NEvent) {
+        guard let la = AccountsState.shared.loggedInAccount, la.pubkey == list.publicKey,
+              la.account.publicKey == list.publicKey, !didReceiveContactListThisSession else { return }
+        merge(list, into: la.account)
+        la.finishLoadingFollowingList()
+    }
+
     @MainActor
     func receivedNewContactList(_ list: NEvent) {
-        // iCloud can give duplicates of an account, until the app removes them
-        let accounts = AccountsState.shared.accounts.filter { $0.publicKey == list.publicKey }
+        let key = list.publicKey
+        let accounts = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == key }
         guard let account = accounts.first else { return }
-        accounts.forEach { merge(list, into: $0) }
-
-        // A change that waits to be sent would replace this list, so build it again with the follows of both lists.
-        // It passed the check before, and the user can have another account now. So skip the check.
-        if let queued = Unpublisher.shared.queuedContactList(of: list.publicKey), queued.id != list.id {
-            merge(queued, into: account) // A duplicate can have other follows
+        let previous = followingStore.latest[key]
+        guard list.kind == .contactList, list.createdAt.timestamp < Int.max else { return }
+        if let previous, previous.createdAt.timestamp > list.createdAt.timestamp ||
+            (previous.createdAt.timestamp == list.createdAt.timestamp && previous.id < list.id) { return }
+        let queued = Unpublisher.shared.queuedContactList(of: key)
+        let pending = followingStore.pendingRemovals(for: key)
+        accounts.forEach { $0.invalidateFollowingCaches() }
+        var protected = accounts.reduce(into: Set<String>()) { $0.formUnion($1.followingPubkeys) }
+        let hidden = accounts.reduce(into: Set<String>()) { $0.formUnion($1.privateFollowingPubkeys) }
+        guard protected.isDisjoint(with: hidden) else {
+            if accountPubkey == key { didReceiveContactListThisSession = false }
+            return
+        }
+        if queued != nil || followingStore.signing[key] != nil, let previous {
+            // Local additions have not been published yet. Their absence is expected.
+            protected.formIntersection(previous.pTags())
+        }
+        let missing = protected.subtracting(list.pTags()).subtracting(pending.people)
+        let repeated = previous?.id == list.id
+        followingStore.latest[key] = list
+        for row in accounts {
+            merge(list, into: row)
+            if let queued, queued.id != list.id { merge(queued, into: row) }
+        }
+        if accounts.count == 1 { followingStore.merged(account) }
+        followingStore.record(account, origin: .relay)
+        if !repeated {
+            followingStore.reviews[key] = nil
+            if !missing.isEmpty, account.isFullAccount {
+                holdForReview(missing, key: key)
+            }
+        }
+        if key == accountPubkey {
+            didReceiveContactListThisSession = true
+            if let la = AccountsState.shared.loggedInAccount, la.pubkey == key, la.account.publicKey == key {
+                la.finishLoadingFollowingList()
+            }
+            if followingStore.reviews[key] != nil { presentReview(for: key) }
+        }
+        if let queued, queued.id != list.id, followingStore.reviews[key] == nil {
             account.publishNewContactList(restoring: true)
         }
-
-        guard list.publicKey == accountPubkey else { return }
-        didReceiveContactListThisSession = true
-#if DEBUG
-        L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
-#endif
+        DataProvider.shared().saveToDiskNow(.viewContext)
     }
 
     // A list that the app has already, or an older one. Our follows can still miss the newest saved list,
@@ -221,9 +258,16 @@ extension FollowingGuardian {
             guard pubkey == accountPubkey, !didReceiveContactListThisSession else { return }
             let queued = Unpublisher.shared.queuedContactList(of: pubkey)
             let context = bg()
-            let newest = await context.perform { Self.newestContactList(of: pubkey, queued: queued, context: context) }
+            let current = session
+            let newest = await context.perform { () -> NEvent? in
+                // It may have arrived before login and still be in the delayed save batch.
+                if Event.fetchMostRecentEventBy(pubkey: pubkey, andKind: 3, context: context)?.isInserted == true {
+                    do { try context.save() } catch { return nil }
+                }
+                return Self.newestContactList(of: pubkey, queued: queued, context: context)
+            }
             // When the list loaded while we waited, a second merge could undo an unfollow
-            guard let newest, !didReceiveContactListThisSession else { return }
+            guard let newest, current == session, pubkey == accountPubkey, !didReceiveContactListThisSession else { return }
             receivedNewContactList(newest)
         }
     }
@@ -232,7 +276,10 @@ extension FollowingGuardian {
     // saved list is older, and could undo an unfollow. Read the queue before you enter the context: Unpublisher asks
     // the context to save a list when it removes it from the queue, so we always find the list in one of the two.
     static func newestContactList(of pubkey: String, queued: NEvent?, context: NSManagedObjectContext) -> NEvent? {
-        let saved = Event.fetchMostRecentEventBy(pubkey: pubkey, andKind: 3, context: context)?.toNEvent()
+        let row = Event.fetchMostRecentEventBy(pubkey: pubkey, andKind: 3, context: context)
+        guard row?.isInserted != true, row?.isDeleted != true else { return nil }
+        let saved = row?.toNEvent()
+        if let saved, (try? saved.verified(logInvalidID: false)) != true { return nil }
         guard let queued, queued.createdAt.timestamp >= saved?.createdAt.timestamp ?? 0 else { return saved }
         return queued
     }
@@ -242,8 +289,13 @@ extension FollowingGuardian {
     private func merge(_ list: NEvent, into account: CloudAccount) {
         account.invalidateFollowingCaches() // A change from iCloud does not update them
         let follows = Set(list.pTags().filter(isValidPubkey))
-        followNewContacts(added: follows.subtracting(account.followingPubkeys), account: account)
-        followTags(list.tTags(), account: account)
+        let removed = followingStore.pendingRemovals(for: account.publicKey)
+        let additions = follows.subtracting(account.followingPubkeys)
+            .subtracting(removed.people).subtracting(account.privateFollowingPubkeys)
+        followNewContacts(added: additions, account: account)
+        followTags(list.tTags().filter {
+            !removed.hashtags.contains($0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
+        }, account: account)
     }
 }
 
@@ -254,23 +306,33 @@ extension FollowingGuardian {
     // Call it for another account, and also for a new key of the same account
     @MainActor
     func accountChanged(to account: CloudAccount) {
+        retrySearch?.cancel()
+        retrySearch = nil
+        session = UUID()
+        contactListSearchPubkey = nil
+        pubkeyWithoutContactList = nil
         accountPubkey = account.publicKey
         // A brand new account has no list. For the others, wait for kind 3 from a relay.
-        didReceiveContactListThisSession = account.flagsSet.contains("nostur_created")
+        didReceiveContactListThisSession = followingStore.activate(account)
     }
 
-    // We only know if the list of the active account has loaded. For another account the answer is no,
-    // except when it was created in Nostur.
     @MainActor
     func canPublishContactList(for account: CloudAccount) -> Bool {
-        if account.flagsSet.contains("nostur_created") { return true }
-        return didReceiveContactListThisSession && account.publicKey == accountPubkey
+        guard !account.isDeleted, !DataProvider.shared().hasActiveCloudKitImport,
+              followingStore.isConsistent(account),
+              followingStore.reviews[account.publicKey] == nil else { return false }
+        if account.publicKey == accountPubkey { return didReceiveContactListThisSession }
+        return followingStore.hasMergedList(for: account)
     }
 
     // Runs the change only when the new list cannot replace a list that did not load yet.
     // Otherwise it asks the user to start a new list, or tells why nothing changed.
     @MainActor
     func changeFollows(of account: CloudAccount, _ change: @escaping @MainActor () -> Void) {
+        if followingStore.reviews[account.publicKey] != nil, account.publicKey == accountPubkey {
+            presentReview(for: account.publicKey)
+            return
+        }
         // A read-only account publishes nothing
         if canPublishContactList(for: account) || !account.isFullAccount {
             change()
@@ -279,12 +341,15 @@ extension FollowingGuardian {
             showAlert(.otherAccount)
         }
         else if canStartContactList(for: account) {
+            let current = session
             showAlert(.startNewList(onAgree: {
                 Task {
+                    guard current == self.session, !account.isDeleted else { return }
                     // The list can arrive while the question is on screen
                     if !self.canPublishContactList(for: account) {
                         guard await self.startContactList(for: account) else { return self.showAlert(.notLoaded) }
                     }
+                    guard current == self.session, self.canPublishContactList(for: account) else { return }
                     change()
                 }
             }))
@@ -356,6 +421,25 @@ extension FollowingGuardian {
     @MainActor
     func canStartContactList(for account: CloudAccount) -> Bool {
         pubkeyWithoutContactList == account.publicKey && account.followingPubkeys.isEmpty
+            && !DataProvider.shared().hasActiveCloudKitImport && followingStore.reviews[account.publicKey] == nil
+    }
+
+    // Only the account-level search schedules retries. Multiple visible buttons
+    // share one task, and a switch invalidates even a late successful answer.
+    @MainActor
+    func discoverIfNeeded(for account: CloudAccount) {
+        guard retrySearch == nil, !didReceiveContactListThisSession, account.isFullAccount,
+              account.publicKey == accountPubkey, account.followingPubkeys.isEmpty else { return }
+        let current = session
+        retrySearch = Task { @MainActor [weak account] in
+            defer { if current == session { retrySearch = nil } }
+            for delay in [0, 3, 10] {
+                if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000) }
+                guard let account, !Task.isCancelled, current == session, !account.isDeleted,
+                      !didReceiveContactListThisSession, !canStartContactList(for: account) else { return }
+                await searchContactList(for: account)
+            }
+        }
     }
 
     // A later call tries again when a relay did not answer
@@ -363,8 +447,10 @@ extension FollowingGuardian {
     func searchContactList(for account: CloudAccount) async {
         let pubkey = account.publicKey
         guard !didReceiveContactListThisSession, pubkeyWithoutContactList != pubkey, contactListSearchPubkey != pubkey else { return }
+        let current = session
         contactListSearchPubkey = pubkey
         let isConfirmed = await hasNoContactList(account)
+        guard session == current else { return }
         if contactListSearchPubkey == pubkey { contactListSearchPubkey = nil }
         if isConfirmed { pubkeyWithoutContactList = pubkey }
     }
@@ -373,7 +459,11 @@ extension FollowingGuardian {
     // because the list or the relay settings can change after the first search.
     @MainActor
     func startContactList(for account: CloudAccount) async -> Bool {
-        guard await hasNoContactList(account) else {
+        guard canStartContactList(for: account) else { return false }
+        let current = session
+        let confirmed = await hasNoContactList(account)
+        guard session == current else { return false }
+        guard confirmed else {
             pubkeyWithoutContactList = nil
             return false
         }
@@ -385,9 +475,14 @@ extension FollowingGuardian {
     private func hasNoContactList(_ account: CloudAccount) async -> Bool {
         guard account.isFullAccount, account.followingPubkeys.isEmpty else { return false }
         let pubkey = account.publicKey
-        guard await Self.relaysHaveNoContactList(of: pubkey) else { return false }
+        await DataProvider.shared().waitForActiveCloudKitImports()
+        guard !DataProvider.shared().hasActiveCloudKitImport,
+              await Self.relaysHaveNoContactList(of: pubkey) else { return false }
         // The account can change, or a list can arrive, while we wait
-        return !didReceiveContactListThisSession
+        return !Task.isCancelled && !account.isDeleted && account.publicKey == pubkey
+            && !didReceiveContactListThisSession && !DataProvider.shared().hasActiveCloudKitImport
+            && followingStore.latest[pubkey] == nil
+            && !AccountsState.shared.accounts.contains { $0.publicKey == pubkey && !$0.followingPubkeys.isEmpty }
             && AccountsState.shared.activeAccountPublicKey == pubkey
             && account.followingPubkeys.isEmpty
     }
@@ -397,39 +492,72 @@ extension FollowingGuardian {
     @MainActor
     private static func relaysHaveNoContactList(of pubkey: String) async -> Bool {
         let bgContext = bg()
-        let (relays, storedEvents) = await bgContext.perform {
-            // Include write-only relays. We publish there, so a new list would replace an old one there.
-            let relays = CloudRelay.fetchAll(context: bgContext).map { $0.toStruct() }.filter { $0.read || $0.write }
-            let events = [3, 10002].compactMap { Event.fetchReplacableEvent($0, pubkey: pubkey, context: bgContext) }
-            return (relays, events.map { (kind: Int($0.kind), createdAt: $0.created_at, tags: $0.tags().map(\.tag)) })
+        let (relays, storedList, storedMetadata, knownContacts) = await bgContext.perform {
+            let relays = CloudRelay.fetchAll(context: bgContext).map { $0.toStruct() }
+                .filter { ($0.read || $0.write) && !$0.excludedPubkeys.contains(pubkey) }
+            let list = Event.fetchReplacableEvent(3, pubkey: pubkey, context: bgContext) != nil
+            let metadata = Event.fetchReplacableEvent(10002, pubkey: pubkey, context: bgContext)?.toNEvent()
+            let request = CloudAccount.fetchRequest()
+            request.predicate = NSPredicate(format: "publicKey_ == %@", pubkey)
+            let contacts = (try? bgContext.fetch(request).contains { !($0.followingPubkeys_ ?? "").isEmpty }) ?? true
+            return (relays, list, metadata, contacts)
         }
-        guard !relays.isEmpty, !storedEvents.contains(where: { $0.kind == 3 }) else { return false }
+        guard !relays.isEmpty, !storedList, !knownContacts else { return false }
+        let answers = await query(relays, for: pubkey, kinds: [3, 10002])
+        guard completeAndEmpty(answers, for: pubkey) else { return false }
 
-        let answers = await withTaskGroup(of: (relay: RelayData, page: YearReviewRelayPage?).self) { group in
-            for relay in relays {
+        // A relay cannot direct us to arbitrary hosts with unsigned metadata.
+        var metadata = storedMetadata
+        for response in answers.flatMap({ $0.page?.events ?? [] }) where response.kind == 10002 {
+            guard response.pubkey == pubkey,
+                  let data = try? JSONEncoder().encode(response),
+                  let event = try? JSONDecoder().decode(NEvent.self, from: data) else { return false }
+            if event.createdAt.timestamp > (metadata?.createdAt.timestamp ?? -1) {
+                metadata = event
+            }
+        }
+        guard let metadata else { return true }
+        let configured = Set(relays.map(\.id))
+        let missing = Set(metadata.tags.filter { $0.type == "r" && $0.tag[safe: 2] != "read" }
+            .map { RelayData.new(url: $0.value).id }).subtracting(configured)
+        guard !missing.isEmpty else { return true }
+        guard missing.count <= 12, SettingsStore.shared.enableOutboxRelays,
+              (try? metadata.verified(logInvalidID: false)) == true,
+              missing.allSatisfy({ LegacyRelayConfiguration.isRelayURL($0) && $0.hasPrefix("wss://") }) else { return false }
+        let additional = missing.map { RelayData.new(url: $0, read: true) }
+        return completeAndEmpty(await query(additional, for: pubkey, kinds: [3]), for: pubkey)
+    }
+
+    private typealias Answer = (relay: RelayData, page: YearReviewRelayPage?)
+
+    @MainActor
+    private static func query(_ relays: [RelayData], for pubkey: String, kinds: [Int]) async -> [Answer] {
+        await withTaskGroup(of: Answer.self) { group in
+            var iterator = relays.makeIterator()
+            func add(_ relay: RelayData) {
                 group.addTask {
-                    (relay, try? await YearReviewRelayInbox.request(relay: relay, filter: ["authors": [pubkey], "kinds": [3, 10002]]))
+                    (relay, try? await YearReviewRelayInbox.request(relay: relay, filter: ["authors": [pubkey], "kinds": kinds]))
                 }
             }
-            return await group.reduce(into: []) { $0.append($1) }
+            for _ in 0..<4 { if let relay = iterator.next() { add(relay) } }
+            var answers: [Answer] = []
+            for await answer in group {
+                answers.append(answer)
+                if let relay = iterator.next() { add(relay) }
+            }
+            return answers
         }
+    }
 
-        let relaysWithList = answers.filter { $0.page?.events.contains { $0.kind == 3 } ?? false }.map(\.relay)
-        guard relaysWithList.isEmpty else {
-            // The request above does not import events. Import the list, that also enables the Follow button.
-            relaysWithList.forEach { ConnectionPool.shared.addConnection($0) }
-            req(RM.getAuthorContactsList(pubkey: pubkey), relays: Set(relaysWithList))
+    @MainActor
+    private static func completeAndEmpty(_ answers: [Answer], for pubkey: String) -> Bool {
+        guard !Task.isCancelled, AccountsState.shared.activeAccountPublicKey == pubkey else { return false }
+        let found = answers.filter { $0.page?.events.contains { $0.kind == 3 && $0.pubkey == pubkey } ?? false }.map(\.relay)
+        if !found.isEmpty {
+            found.forEach { ConnectionPool.shared.addConnection($0) }
+            req(RM.getAuthorContactsList(pubkey: pubkey), relays: Set(found))
             return false
         }
-        guard answers.allSatisfy({ $0.page?.hasMore == false }) else { return false }
-
-        // The account can publish to a relay that is not in our settings, so we did not ask it
-        let receivedEvents = answers.flatMap { $0.page?.events ?? [] }.map { (kind: $0.kind, createdAt: $0.createdAt, tags: $0.tags) }
-        let relayList = (storedEvents + receivedEvents).filter { $0.kind == 10002 }.max { $0.createdAt < $1.createdAt }
-        let writeRelays = (relayList?.tags ?? [])
-            .filter { $0.first == "r" && $0[safe: 2] != "read" }
-            .compactMap { $0[safe: 1] }
-            .map { RelayData.new(url: $0).id }
-        return Set(writeRelays).isSubset(of: relays.map(\.id))
+        return !answers.isEmpty && answers.allSatisfy { $0.page?.hasMore == false }
     }
 }

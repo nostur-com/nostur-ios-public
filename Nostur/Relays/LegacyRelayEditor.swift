@@ -148,6 +148,11 @@ struct LegacyRelayEditor: View {
 
     // The new event copies the follows from the newest saved contact list, so a relay must not have a newer one
     func publish() {
+        // This editor copies raw tags rather than using the merged account list.
+        guard account.publicKey == FollowingGuardian.shared.accountPubkey else {
+            FollowingGuardian.shared.showAlert(.otherAccount)
+            return
+        }
         FollowingGuardian.shared.changeFollows(of: account) {
             publishing = true
             errorMessage = nil
@@ -164,10 +169,17 @@ struct LegacyRelayEditor: View {
             let latest = await context.perform {
                 Event.fetchReplacableEvent(3, pubkey: pubkey, context: context)?.toNEvent()
             }
-            guard let latest else { throw EditError.configurationChanged }
+            guard let latest, Set(latest.pTags()) == account.followingPubkeys,
+                  Set(latest.tTags().map { $0.lowercased() }) == account.followingHashtags
+            else { throw EditError.configurationChanged }
             var event = try configuration.replacementEvent(for: latest, editing: relays)
             let signed = try await signPreparedEvent(event.withId(), account: account)
 
+            guard account.publicKey == pubkey, signed.publicKey == pubkey,
+                  FollowingGuardian.shared.accountPubkey == pubkey,
+                  Set(signed.pTags()) == account.followingPubkeys,
+                  Set(signed.tTags().map { $0.lowercased() }) == account.followingHashtags
+            else { throw EditError.configurationChanged }
             try checkForPendingFollowUpdate(pubkey: pubkey)
             try await context.perform {
                 guard Event.fetchReplacableEvent(3, pubkey: pubkey, context: context)?.id == latest.id else {
@@ -176,6 +188,8 @@ struct LegacyRelayEditor: View {
                 _ = Event.saveEvent(event: signed, context: context)
                 DataProvider.shared().saveToDiskNow(.bgContext)
             }
+            guard FollowingGuardian.shared.followingStore.canSend(signed) else { throw EditError.configurationChanged }
+            FollowingGuardian.shared.followingStore.latest[pubkey] = signed
             Unpublisher.shared.publishNow(signed)
             onPublished(LegacyRelayConfiguration(content: signed.content))
             dismiss()
@@ -185,7 +199,7 @@ struct LegacyRelayEditor: View {
     }
 
     private func checkForPendingFollowUpdate(pubkey: String) throws {
-        if Unpublisher.shared.queuedContactList(of: pubkey) != nil {
+        if Unpublisher.shared.queuedContactList(of: pubkey) != nil || FollowingGuardian.shared.followingStore.signing[pubkey] != nil {
             throw EditError.followUpdatePending
         }
     }

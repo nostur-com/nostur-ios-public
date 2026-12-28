@@ -68,9 +68,11 @@ public class CloudAccount: NSManagedObject {
     }
     
     @MainActor
-    public func publishNewContactList(_ safeMode: Bool = false, restoring: Bool = false) {
+    public func publishNewContactList(_ safeMode: Bool = false, restoring: Bool = false,
+                                      removing people: Set<String> = [], removingHashtags: Set<String> = []) {
         // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
-        guard restoring || FollowingGuardian.shared.canPublishContactList(for: self) else {
+        guard FollowingGuardian.shared.followingStore.reviews[publicKey] == nil,
+              restoring || FollowingGuardian.shared.canPublishContactList(for: self) else {
             L.og.error("🔴🔴 The contact list did not load yet, not publishing a new one")
             return
         }
@@ -84,18 +86,47 @@ public class CloudAccount: NSManagedObject {
             clEvent.createdAt = NTimestamp(timestamp: Int((Date().timeIntervalSince1970 - (604800))))
         }
         
-        if self.isNC {
-            RemoteSignerManager.shared.requestSignature(forEvent: clEvent, usingAccount: self, whenSigned: { signedEvent in
-                // A signer can sign with the key of another account. That would replace the list of that account.
-                guard signedEvent.publicKey == clEvent.publicKey else { return }
-                _ = Unpublisher.shared.publishLast(signedEvent, ofType: .contactList)
-            })
+        let store = FollowingGuardian.shared.followingStore
+        let key = publicKey
+        if !restoring { store.record(self, origin: .local) }
+        var removals = store.pendingRemovals(for: key)
+        removals.people.formUnion(people)
+        removals.people.subtract(followingPubkeys)
+        removals.hashtags.formUnion(removingHashtags)
+        removals.hashtags.subtract(followingHashtags)
+
+        if isNC {
+            let request = UUID()
+            let expected = clEvent.withId()
+            store.signing[key] = (request, removals)
+            // An older signed list must not leave the queue while we wait.
+            Unpublisher.shared.queue.removeAll { $0.type == .contactList && $0.nEvent.publicKey == key }
+            RemoteSignerManager.shared.requestSignature(forEvent: expected, usingAccount: self) { [weak self] signed in
+                Task { @MainActor in
+                    guard let pending = store.signing[key], pending.id == request else { return }
+                    store.signing[key] = nil
+                    guard signed.publicKey == key, signed.id == expected.id,
+                          let self, !self.isDeleted, self.publicKey == key else { return }
+                    guard (try? signed.verified(logInvalidID: false)) == true else { return }
+                    let people = Set(signed.pTags()), hashtags = Set(signed.tTags().map { $0.lowercased() })
+                    // Only re-sign additive changes. A smaller snapshot can be
+                    // a stale cloud import and must never trigger publication.
+                    guard people.isSubset(of: self.followingPubkeys),
+                          hashtags.isSubset(of: self.followingHashtags) else { return }
+                    guard people == self.followingPubkeys, hashtags == self.followingHashtags else {
+                        self.publishNewContactList(restoring: true, removing: pending.removals.people,
+                                                   removingHashtags: pending.removals.hashtags)
+                        return
+                    }
+                    _ = Unpublisher.shared.publishLast(signed, ofType: .contactList, removals: pending.removals)
+                }
+            }
         }
         else {
-            _ = Unpublisher.shared.publishLast(clEvent, ofType: .contactList)
+            _ = Unpublisher.shared.publishLast(clEvent, ofType: .contactList, removals: removals)
         }
     }
-    
+
     // Cache because:  20.00 ms    0.1%    10.00 ms                 CloudAccount.privateFollowingPubkeys.getter
     var followingPubkeysCache: Set<String> = []
     var privateFollowingPubkeysCache: Set<String> = []

@@ -167,14 +167,16 @@ struct WithSheets: ViewModifier {
             }
             .confirmationDialog("It looks like \(removed?.pubkeys.count ?? 0) contacts were removed from your following list, perhaps from another nostr app\(removed?.namesString != nil ? ": \(removed?.namesString ?? "")" : "")", isPresented: $restoreContactSheet, titleVisibility: .visible,  actions: {
                 Button("Remove \(removed?.pubkeys.count ?? 0) contacts", role: .destructive) {
-                    guard let removed = self.removed else { return }
-                    FollowingGuardian.shared.removeFollowing(removed.pubkeys)
+                    guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
+                    FollowingGuardian.shared.resolve(removed, on: account, action: .remove)
                 }
                 Button("Restore \(removed?.pubkeys.count ?? 0) contacts") {
-                    FollowingGuardian.shared.restoreFollowing(removed:removed?.pubkeys ?? [])
+                    guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
+                    FollowingGuardian.shared.resolve(removed, on: account, action: .restore)
                 }
                 Button("Ignore", role: .cancel) {
-                    FollowingGuardian.shared.restoreFollowing(removed:removed?.pubkeys ?? [], republish: false)
+                    guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
+                    FollowingGuardian.shared.resolve(removed, on: account, action: .ignore)
                 }
                 .keyboardShortcut(.defaultAction)
             })
@@ -504,6 +506,7 @@ struct ShareableWeblink: Identifiable {
 }
 
 struct RemovedPubkeys: Identifiable {
+    let accountPubkey: String
     let pubkeys:Set<String>
     let id = UUID()
     var namesString: String?

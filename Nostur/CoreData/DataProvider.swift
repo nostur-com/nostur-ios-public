@@ -47,6 +47,10 @@ class DataProvider: ObservableObject {
     private let cloudKitImportsLock = NSLock()
     private var activeCloudKitImports: Set<UUID> = []
 
+    var hasActiveCloudKitImport: Bool {
+        cloudKitImportsLock.withLock { !activeCloudKitImports.isEmpty }
+    }
+
     // CloudKit schedules imports. Give an import already in flight a brief
     // chance to finish without holding up background refresh indefinitely.
     func waitForActiveCloudKitImports() async {

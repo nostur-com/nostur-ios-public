@@ -332,27 +332,6 @@ extension AccountEditView {
 //        req(RM.getUserMetadataAndContactList(pubkey: account.publicKey))
 //    }
     
-    private func loadFollowers(account: CloudAccount) {
-        let fr = Event.fetchRequest()
-        fr.predicate = NSPredicate(format: "kind == 3 AND pubkey == %@", account.publicKey)
-        fr.sortDescriptors = [NSSortDescriptor(keyPath: \Event.created_at, ascending: false)]
-        let clEvent = try! viewContext.fetch(fr).first
-        if (clEvent != nil) {
-            
-            let contactPubkeys = TagsHelpers(clEvent?.tags() ?? []).pTags().map { $0.pubkey }
-            
-            let cr = Contact.fetchRequest()
-            cr.predicate = NSPredicate(format: "pubkey IN %@", contactPubkeys)
-            let contacts = try! viewContext.fetch(cr)
-            
-            for contact in contacts {
-                account.followingPubkeys.insert(contact.pubkey)
-//                print("Adding to followers: \(contact.name ?? "??")")
-            }
-            DataProvider.shared().saveToDiskNow(.viewContext)
-        }
-    }
-    
     private func updateContacts() { // move this method to somewhere more global maybe
         let pubkeys = Array(account.followingPubkeys)
         if (!pubkeys.isEmpty) {

@@ -501,9 +501,11 @@ class Importer {
         kind6firstQuote = try handleRepost(event, relays: message.relays, bgContext: bgContext)
         try handlePinnedPosts(event, relays: message.relays, bgContext: bgContext)
 
-        handleContactList(event, subscriptionId: message.subscriptionId)
         
         let savedEvent = Event.saveEvent(event: event, relays: message.relays, kind6firstQuote: kind6firstQuote, wrapId: wrapId, context: bgContext, countReaction: !message.restoredAfterPruning)
+        if event.kind == .contactList {
+            handleContactList(event, subscriptionId: message.subscriptionId, context: bgContext)
+        }
         FeedsCoordinator.shared.notificationNeedsUpdateSubject.send(
             NeedsUpdateInfo(event: savedEvent)
         )

@@ -58,8 +58,7 @@ final class FeedSettingsDraft: ObservableObject {
             let removed = originalFollowingHashtags.subtracting(followingHashtags)
             FollowingGuardian.shared.changeFollows(of: account) {
                 // Apply only the changes. The list can load after this draft was made.
-                account.followingHashtags = account.followingHashtags.union(added).subtracting(removed)
-                account.publishNewContactList()
+                FollowingGuardian.shared.followingStore.edit(account, addTags: added, removeTags: removed)
             }
         }
         feed.markUserEdited()

@@ -172,6 +172,8 @@ final class FollowListProtectionTests: XCTestCase {
         XCTAssertNil(publishedList(of: account))
         loggedInAccount.multiFollow([follow, pubkey()])
         XCTAssertNil(publishedList(of: account))
+        XCTAssertTrue(account.followingPubkeys.isEmpty)
+        XCTAssertFalse(loggedInAccount.isFollowing(pubkey: follow))
 
         guardian.didReceiveContactListThisSession = true
         loggedInAccount.follow(follow)
@@ -215,17 +217,36 @@ final class FollowListProtectionTests: XCTestCase {
         XCTAssertTrue(guardian.canPublishContactList(for: account))
     }
 
-    func testAccountCreatedInNosturNeedsNoOldList() throws {
+    func testOnlyFirstActivationOfLocallyGeneratedKeySkipsDiscovery() throws {
         let created = try makeAccount(flags: ["nostur_created", "full_account"])
-        _ = LoggedInAccount(created)
+        guardian.followingStore.generated(created)
+        guardian.accountChanged(to: created)
         FollowHashtagTile(hashtag: "nostr", account: created).follow("nostr")
         XCTAssertEqual(try XCTUnwrap(publishedList(of: created)).tTags(), ["nostr"])
 
-        // Also when another account is active
-        _ = LoggedInAccount(try makeAccount())
-        FollowHashtagTile(hashtag: "bitcoin", account: created).follow("bitcoin")
-        XCTAssertEqual(Set(try XCTUnwrap(publishedList(of: created)).tTags()), ["bitcoin", "nostr"])
-        XCTAssertTrue(alerts.isEmpty)
+        guardian.accountChanged(to: try makeAccount())
+        XCTAssertFalse(guardian.canPublishContactList(for: created))
+        guardian.accountChanged(to: created)
+        XCTAssertFalse(guardian.canPublishContactList(for: created))
+    }
+
+    func testReturningNosturCreatedAccountCannotPublishBeforeMerge() throws {
+        let account = try makeAccount(flags: ["nostur_created", "full_account"])
+        guardian.accountChanged(to: account)
+        account.publishNewContactList()
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertFalse(guardian.didReceiveContactListThisSession)
+    }
+
+    func testInactiveEditRequiresMergeForThatAccountInstance() async throws {
+        let active = try makeAccount()
+        let other = try makeAccount()
+        await logIn(active, others: [other])
+        let old = pubkey(), added = pubkey()
+        try await receive(list(of: other, follows: [old]), from: "wss://first.example.invalid")
+        MultiFollowSheet(pubkey: added, name: "Test").toggleAccount(other)
+        XCTAssertEqual(Set(try XCTUnwrap(publishedList(of: other)).pTags()), [old, added])
+        XCTAssertFalse(guardian.canPublishContactList(for: active))
     }
 
     // MARK: Old relays
@@ -303,27 +324,152 @@ final class FollowListProtectionTests: XCTestCase {
 
     // MARK: Restore
 
-    func testRestoreStillPublishesBeforeListLoaded() async throws {
-        let viewContext = DataProvider.shared().viewContext
-        let account = try makeAccount(context: viewContext)
-        let previousActive = AccountsState.shared.activeAccountPublicKey
-        AccountsState.shared.activeAccountPublicKey = account.publicKey
-        defer {
-            AccountsState.shared.activeAccountPublicKey = previousActive
-            viewContext.delete(account)
-            try? viewContext.save()
+    func testDelayedCloudReplacementCannotFlushAStaleQueuedList() async throws {
+        let account = try makeAccount()
+        let old = pubkey(), local = pubkey(), remote = pubkey()
+        account.followingPubkeys = [old]
+        await logIn(account)
+        guardian.didReceiveContactListThisSession = true
+        let store = guardian.followingStore
+        guardian.reconcileCloud(account)
+        XCTAssertTrue(store.edit(account, adding: [local]))
+        let pending = try XCTUnwrap(publishedList(of: account))
+        XCTAssertTrue(store.canSend(pending))
+        account.followingPubkeys_ = remote
+        XCTAssertFalse(store.canSend(pending))
+        guardian.reconcileCloud(account)
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertEqual(account.followingPubkeys, [old, local, remote])
+        let review = try XCTUnwrap(store.reviews[account.publicKey])
+        XCTAssertEqual(review.pubkeys, [old, local])
+        guardian.resolve(review, on: account, action: .ignore)
+        XCTAssertNil(publishedList(of: account))
+    }
+
+    func testDuplicateWithConflictingPrivacyCannotPublish() async throws {
+        let account = try makeAccount(), duplicate = try makeAccount()
+        duplicate.privateKey = nil
+        duplicate.publicKey = account.publicKey
+        let hidden = pubkey()
+        duplicate.privateFollowingPubkeys = [hidden]
+        account.followingPubkeys = [hidden]
+        await logIn(account, others: [duplicate])
+        guardian.didReceiveContactListThisSession = true
+        XCTAssertFalse(guardian.followingStore.edit(account, adding: [pubkey()]))
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertTrue(duplicate.followingPubkeys.isEmpty)
+        XCTAssertEqual(duplicate.privateFollowingPubkeys, [hidden])
+    }
+
+    func testFollowEditsPreservePetnamesRelayHintsAndUnrelatedTags() async throws {
+        let account = try makeAccount()
+        await logIn(account)
+        let retained = pubkey(), added = pubkey(), silent = pubkey()
+        account.privateFollowingPubkeys = [silent]
+        let tags = [["p", retained, "wss://hint.example.invalid", "My friend"], ["t", "Nostr"], ["client", "example"]]
+        var list = NEvent(content: oldRelays, kind: .contactList, tags: tags.map(NostrTag.init))
+        let signed = try list.sign(Keys(privateKeyHex: XCTUnwrap(account.privateKey)))
+        guardian.receivedNewContactList(signed)
+        XCTAssertTrue(guardian.followingStore.edit(account, adding: [added, silent]))
+        let queued = try XCTUnwrap(publishedList(of: account))
+        XCTAssertEqual(queued.tags.map(\.tag), tags + [["p", added]])
+        XCTAssertTrue(guardian.followingStore.canSend(queued))
+        XCTAssertEqual(queued.content, oldRelays)
+    }
+
+    func testUnsavedListNeverUnlocksPublication() async throws {
+        let account = try makeAccount()
+        let key = account.publicKey
+        await logIn(account)
+        var list = NEvent(content: "", kind: .contactList, tags: [NostrTag(["p", pubkey()])])
+        let signed = try list.sign(Keys(privateKeyHex: XCTUnwrap(account.privateKey)))
+        let context = DataProvider.shared().newTaskContext()
+        let found = await context.perform {
+            let unsaved = Event.fromNEvent(nEvent: signed, context: context)
+            defer { context.rollback() }
+            return unsaved.isInserted && FollowingGuardian.newestContactList(of: key, queued: nil, context: context) == nil
         }
-        XCTAssertEqual(Nostur.account()?.publicKey, account.publicKey)
+        XCTAssertTrue(found)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+    }
+
+    func testThousandFollowWipeAndRestoreThroughImporter() async throws {
+        let account = try makeAccount()
+        let original = Set((1...1000).map { String(format: "%064x", $0) })
+        let silent = pubkey(), newcomer = pubkey()
+        account.followingPubkeys = original
+        account.privateFollowingPubkeys = [silent]
+        account.followingHashtags = ["kept"]
+        await logIn(account)
+        let key = account.publicKey
+        var notifications = [RemovedPubkeys]()
+        let observer = receiveNotification(.requestConfirmationChangedFollows)
+            .compactMap { $0.object as? RemovedPubkeys }.filter { $0.accountPubkey == key }
+            .sink { notifications.append($0) }
+        defer { observer.cancel() }
+        let wipe = try list(of: account, follows: [newcomer], hashtags: ["new"], content: oldRelays)
+        try await receive(wipe, from: "wss://wipe.example.invalid")
+        let review = try XCTUnwrap(notifications.first)
+        XCTAssertEqual(notifications.count, 1)
+        XCTAssertEqual(review.pubkeys, original)
+        let expected = original.union([newcomer])
+        XCTAssertEqual(account.followingPubkeys, expected)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+        account.publishNewContactList()
+        XCTAssertNil(publishedList(of: account))
+        guardian.resolve(review, on: account, action: .restore)
+        let restored = try XCTUnwrap(publishedList(of: account))
+        XCTAssertEqual(restored.publicKey, key)
+        XCTAssertTrue(try restored.verified())
+        XCTAssertEqual(restored.pTags().count, 1001)
+        XCTAssertEqual(Set(restored.pTags()), expected)
+        XCTAssertEqual(Set(restored.tTags()), ["kept", "new"])
+        XCTAssertEqual(restored.content, oldRelays)
+        XCTAssertEqual(account.privateFollowingPubkeys, [silent])
+        XCTAssertNil(guardian.followingStore.reviews[key])
+        guardian.resolve(review, on: account, action: .remove)
+        XCTAssertEqual(account.followingPubkeys, expected)
+        XCTAssertEqual(Unpublisher.shared.queue.filter { $0.nEvent.publicKey == key }.count, 1)
+    }
+
+    func testIgnoreAndAcceptAreLocalAndStaleDecisionsCannotRemovePeople() async throws {
+        let account = try makeAccount()
+        let original = Set([pubkey(), pubkey()]), added = pubkey()
+        account.followingPubkeys = original
+        await logIn(account)
+        for i in 0...2 {
+            let event = try list(of: account, follows: [added], createdAt: 1_700_000_000 + i)
+            let previous = guardian.followingStore.reviews[account.publicKey]
+            try await receive(event, from: "wss://wipe.example.invalid")
+            if let previous { guardian.resolve(previous, on: account, action: .remove) }
+            XCTAssertEqual(account.followingPubkeys, original.union([added]))
+            let review = try XCTUnwrap(guardian.followingStore.reviews[account.publicKey])
+            if i == 0 { guardian.resolve(review, on: account, action: .ignore) }
+            if i == 2 { guardian.resolve(review, on: account, action: .remove) }
+            XCTAssertNil(publishedList(of: account))
+        }
+        XCTAssertEqual(account.followingPubkeys, [added])
+    }
+
+    func testRestoreStillPublishesBeforeListLoaded() async throws {
+        let account = try makeAccount()
+        await logIn(account)
         let removed = pubkey()
-
-        guardian.restoreFollowing(removed: [removed])
-        try await waitUntil { self.publishedList(of: account) != nil }
-
+        guardian.restoreFollowing(on: account, removed: [removed])
         XCTAssertEqual(publishedList(of: account)?.pTags(), [removed])
-        // The account object is deleted before tearDown
-        account.privateKey = nil
-        Unpublisher.shared.queue.removeAll { $0.nEvent.publicKey == account.publicKey }
-        accounts.removeAll { $0 === account }
+    }
+
+    func testStaleGuardianDecisionCannotChangePreviousAccount() async throws {
+        let previous = try makeAccount(), current = try makeAccount()
+        let kept = pubkey()
+        previous.followingPubkeys = [kept]
+        await logIn(current, others: [previous])
+        guardian.restoreFollowing(on: previous, removed: [pubkey()])
+        guardian.removeFollowing([kept], on: previous)
+        XCTAssertEqual(previous.followingPubkeys, [kept])
+        XCTAssertTrue(current.followingPubkeys.isEmpty)
+        XCTAssertNil(publishedList(of: previous))
+        XCTAssertNil(publishedList(of: current))
     }
 
     // MARK: When is the list loaded?
@@ -402,6 +548,9 @@ final class FollowListProtectionTests: XCTestCase {
 
             await logIn(other, others: [active])
             try await receive(list, from: "wss://second.example.invalid")
+            let review = try XCTUnwrap(guardian.followingStore.reviews[other.publicKey])
+            XCTAssertEqual(review.pubkeys, [oldFollow])
+            guardian.resolve(review, on: other, action: .ignore)
             MultiFollowSheet(pubkey: newFollow, name: "Test").toggleAccount(other)
 
             let published = try XCTUnwrap(publishedList(of: other))
@@ -448,6 +597,28 @@ final class FollowListProtectionTests: XCTestCase {
         account.followingPubkeys = [follow]
         try await receive(list, from: "wss://second.example.invalid")
         XCTAssertEqual(account.followingPubkeys, [follow])
+    }
+
+    func testNewRelayListPreservesPendingRemovalsAndPrivateMembership() async throws {
+        let account = try makeAccount()
+        await logIn(account)
+        let removed = pubkey(), silent = pubkey(), added = pubkey(), kept = pubkey()
+        try await receive(list(of: account, follows: [removed, silent, kept], hashtags: ["old"]),
+                          from: "wss://first.example.invalid")
+        account.followingPubkeys.remove(removed)
+        account.publishNewContactList(removing: [removed])
+        account.followingPubkeys.remove(silent)
+        account.privateFollowingPubkeys.insert(silent)
+        account.publishNewContactList(removing: [silent])
+        FollowHashtagTile(hashtag: "old", account: account).unfollow("old")
+        try await receive(list(of: account, follows: [removed, silent, kept, added],
+                               hashtags: ["old", "new"], createdAt: 1_700_000_001),
+                          from: "wss://second.example.invalid")
+        let queued = try XCTUnwrap(publishedList(of: account))
+        XCTAssertEqual(Set(queued.pTags()), [kept, added])
+        XCTAssertEqual(queued.tTags(), ["new"])
+        XCTAssertEqual(account.followingPubkeys, [kept, added])
+        XCTAssertEqual(account.privateFollowingPubkeys, [silent])
     }
 
     // The change waits some seconds before the app sends it, and it replaces the list from the other app

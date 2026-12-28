@@ -1,0 +1,127 @@
+# Following, private lists and recovery
+
+Proposed implementation and release gates. Each phase can ship separately once its checks pass. Keep the existing Guardian behavior until recovery and the new decision rules are both ready.
+
+## What users should experience
+
+- Follow and Following are the only button states. Tapping Following unfollows. Add to list stays independent, including for people already followed.
+- Following someone keeps the current feed in place. New posts arrive normally. Older posts can appear on intentional refresh. Unfollowing removes posts that no longer qualify without moving the reader to the top.
+- Existing silent follows move to a private, editable list called **Silent follows**. Only affected accounts get a notification with **View list**. No public follows change as a result.
+- Routine external unfollows appear quietly in Notifications. Tap to see the people, follow individually or confirm **Refollow all**. Potential wipes still require a decision. No push, backup settings or database management UI.
+
+## 1. Establish the safety boundary
+
+**Phase 1 implementation and simulator checks** — Branch `feature/following-phase-1` includes both original PR heads. FollowingStore tracks session evidence and immutable changes over existing CloudAccount storage. Guardian checks imported events, account identity and pending decisions. The send queue checks current membership before sending, including when backgrounding. No migration or schema change has run.
+
+The final serial run on iPhone 18 Pro Max, iOS 27.3 passed 60 XCTest cases and 5 Swift Testing cases. Build `cf9c3f4f` installed and launched on the simulator. The XCTest device inventory was unchanged.
+
+- `FollowListProtectionTests.testThousandFollowWipeAndRestoreThroughImporter` starts with 1,000 public follows, one silent follow and a hashtag. A signed replacement with one stranger prompts for the exact 1,000 missing keys. No publication is queued while the decision is pending. Restore queues a valid signature over precisely 1,001 public keys with both hashtags and preserved relay content. Replaying a stale removal cannot change it.
+- Additional tests cover local Ignore and Remove, conflicting duplicates, in-place changes to cloud-backed fields, incomplete imports, signed relay discovery, account switches, tag preservation and simulated signer responses. The tests inspect queued events without publishing a real wipe.
+- **Before release** verify with a disposable account on iPhone and Mac Catalyst. Check first login, an unavailable relay returning, a delayed real signer, backgrounding with a queued edit and live iCloud delivery between devices. The simulator had no signed-in iCloud account. The legacy relay editor remains active-account only. Discovery checks up to 12 additional advertised secure write relays with Autopilot enabled. Incomplete checks leave first-list creation blocked. Independent durable recovery across reinstalls belongs to phases 3–5.
+
+Start from Jozef Koval's original commits in [#97](https://github.com/nostur-com/nostur-ios-public/pull/97) and [#99](https://github.com/nostur-com/nostur-ios-public/pull/99). The second includes the first. Preserve their Git ancestry when integrating. The imported branch is a starting point for the following checks, not a release candidate.
+
+| Step | Scope | Required evidence |
+| --- | --- | --- |
+| 1A | Run ContactListSearchTests and FollowListProtectionTests against the integrated changes. Extend with the failure cases below. | Stub relays, use synthetic accounts and inspect queued events without sending them. |
+| 1B | Move account readiness into FollowingStore. Only a genuinely new key can skip discovery. | Imported, returning Nostur-created, inactive and switched accounts cannot borrow another account's permission. Test equal-sized lists with different members. |
+| 1C | Guard every mutation and final send. Merge saved contact lists before enabling edits. | A duplicate arriving during parsing, failed save or old event cannot unlock an incomplete list. Maintain per-account operation in the multi-account sheet. |
+| 1D | Resolve [#95](https://github.com/nostur-com/nostur-ios-public/issues/95). Check local and iCloud recovery, configured read/write relays and advertised write relays. | Discover missing relays within network preferences, retry transient failures and explain incomplete checks. Confirm first-list creation and check again. A timeout alone never grants permission. |
+| 1E | Preserve explicit edits across imports, the publication queue and asynchronous signing. | Test wrong signer, stale same-key signatures, new remote additions during a pending unfollow, silent follow or hashtag removal, and an account switch with work in flight. |
+
+Build regression fixtures first using synthetic keys. Record expected public keys, silent keys, hashtags and publish attempts per account. Include an older populated store, duplicate accounts, missing profiles, overlapping public/private keys, an empty account and 1,000+ follows.
+
+Introduce FollowingStore keyed by account pubkey, initially backed by the existing fields. Expose immutable snapshots and changes containing the account, revision, additions, removals and origin. Keep the raw public set separate from UI filters such as self, blocks and private membership. Reuse LoggedInAccount's fast snapshots. Perform storage work on the owning context and send immutable results to the main actor.
+
+Route all writers and kind 3 publication paths through the same checks. Audit LoggedInAccount, MultiFollowSheet, follow packs, onboarding, FollowingGuardian, account creation/editing, hashtags, FeedSettings, AccountManager, LegacyRelayEditor, remote signing and queued retries. Audit duplicate reconciliation and maintenance before they can alter migration inputs.
+
+- Distinguish unknown, loading, confirmed empty and populated per account. Preserve retry, read-only accounts and intentional new-account onboarding. Recheck readiness after account switches and before sending delayed signatures.
+- A relay kind 3 describes the public list seen on the network. It cannot by itself authorize replacing a protected list. Keep the original signed event and preserve unrelated tags, relay content and metadata when editing.
+- Never publish from migration, startup, an import or a retry of migration. Defer user publications while the baseline is unresolved. Preserve pending user edits and rebase them before signing. An unresolved Guardian decision must not be bypassed by following someone or editing relays.
+- Keep an explicit distinction between a user requesting a public follow and adding a private list member. Never infer public intent from private membership.
+
+**Gate** — Run the same fixtures through every writer, including an inactive account in MultiFollowSheet. Verify no partial or cross-account publish, and no change to existing Restore, Ignore and Remove behavior.
+
+## 2. Update feeds in place
+
+Separate membership changes from structural configuration in CloudAccountFeedChangeToken, NXColumnConfig, MainFeedsScreen, PhoneViewIsh and NXColumnView. Keep real account switches and feed settings changes working. Reuse NXColumnViewModel's realtime subscription path and OutboxLoader. Scope changes by account and feed source, coalesce rapid edits and ignore unchanged sets.
+
+- Update Following and follow-based Picture, Yak and Vine subscriptions without setting loading or reinitializing the view model. Leave unrelated lists, relay and discovery feeds alone. Check large-author relay limits and cover changes during subscription replacement.
+- Keep visible row identities, reading position, pagination and existing unread state. Remove only ineligible rows, clean their unread and held IDs and reject stale in-flight results. Preserve posts still eligible through hashtags or reposts. If the anchor disappears, hold the nearest surviving row at its prior position.
+- Avoid historical inserts on follow. Explicit refresh can fetch history. Handle first follow from empty, last unfollow and changes arriving while a feed is hidden.
+
+**Gate** — Test viewport and unread behavior, including follow packs and a second device. On iPhone during imports check feed switching, sparse pagination, tab switches, opening a notification post and returning, tap latency and sustained CPU/heat. Compare to the current build.
+
+## 3. Add protected storage and copy in parallel
+
+Keep the existing fields authoritative for this compatibility release. Add a dedicated CloudFollowingList per account in the Cloud store for the protected public set and hashtags. Prototype packed 32-byte keys, verify exact round trips and measure real record sizes before committing to the representation. Use separate immutable recovery revisions so overwriting a current record cannot destroy the previous list. Keep a durable local copy for offline use.
+
+- Record revision, parent revision, account, accepted relay event identity and explicit edits. Track Nostur publications by event ID across devices. Do not rely on device time, record arrival order, largest list or blind union to resolve conflicts.
+- Capture legacy values before deduplication. Retain the original bytes if decoding fails. Preserve all conflicting candidates and pause that account on ambiguous membership, especially public/private overlap. Never silently discard malformed entries or turn a silent follow into a public follow.
+- Copy public keys and hashtags independently of silent follows. Save, reopen on a fresh context and compare exact sets and account ownership. Recheck the source revision before marking verified. Replay intervening edits and repeat verification. Use durable per-account progress so interruption at any step is safe.
+- Keep legacy data intact. Continue mirroring authorized changes during mixed-version use. Treat late legacy writes as reconciliation inputs. Merge independent edits from a common revision. Keep deliberate removals from being resurrected by old snapshots. Preserve both versions and defer conflicting removals when ancestry is unknown.
+- A local save does not prove iCloud delivery. Verify CloudKit Development schema, export, independent-device import and restore after reinstall. Test iCloud disabled, delayed, unavailable and quota failures. Allow offline reading from known-good storage. Never infer an empty backup from a timeout.
+
+**Gate** — Zero unexplained set differences, zero migration publications and successful restart at every save boundary. Verify concurrent first migration on two devices, including duplicate records, offline edits and mixed app versions. Promote verified schema changes before Production testing or release.
+
+## 4. Move silent follows and simplify the controls
+
+Use a normal private CloudFeed of type pubkeys with sharing off and no public list identifier. Scope ownership and visibility to the originating account, checking list pickers and desktop columns too. Pin it initially. Give migration a stable account-specific identity independent of the display name. Never merge by name or reuse a public list.
+
+1. For a nonempty silent set, copy every pubkey, including blocked contacts and those without profile metadata. Save and reopen to verify exact membership and privacy. Leave the legacy source intact on failure.
+2. Persist completion separately from the list so retry, rename, unpin or intentional deletion cannot recreate it. Reconcile concurrent creations and late additions from older clients without undoing later user edits. Until verified, preserve legacy access and prevent unsafe public actions.
+3. Switch verified accounts to public-only Following and two-state controls. Remove silent membership from derived follow checks, including media feeds, search, DM filtering, composer, browser, notifications and trust calculations. Keep ordinary private-list access. Verify that migration alone emits no public event.
+4. Build the shared notice identity and read-state handling here, then reuse it in phase 6. Show one quiet, localized notification per affected account with the count and **View list**. For example, “Your 23 silent follows moved to a private list. Their posts now appear there. Your public follows haven't changed.” Handle a subsequently deleted list gracefully.
+
+**Gate** — Public keys and hashtags unchanged. Every original silent key accounted for privately. No duplicate list or notice on restart or sync. No list, notice or new tab for accounts without silent follows. Test switching accounts and viewing the list on another device.
+
+## 5. Switch public reads and writes to protected storage
+
+Enable per account only after verified migration. Use the protected list for startup, feeds, background tasks, publishing and Guardian. Audit remaining CloudAccount readers, cached AccountData, web of trust, background notifications, DMs and maintenance. Keep the legacy compatibility path until older writers and delayed imports have been tested.
+
+On reinstall, reconcile iCloud recovery data with relay events before authorizing removals or publishing. Treat relay-only results as provisional while recovery is pending. A user with no available prior copy cannot recover missing keys from a wiped relay list alone. Preserve the existing recovery and retry path. If recovery is unavailable, offer an explicit choice to use the retrieved list with a warning before the first write. Never claim a successful restore without a verified copy.
+
+**Gate** — Simulate a 1,000-person protected list and a newer relay list containing one stranger. Even if the relay arrives first, preserve the original 1,000 and the addition. Restore must publish all 1,001 once. Ignore must publish nothing. Explicit acceptance must remain recoverable. Repeat after reinstall and account switching.
+
+## 6. Build recovery in Notifications before relaxing Guardian
+
+Persist removed pubkeys, account, source event IDs, time and pre-change revision before applying any automatic removal. Keep recovery data independent of profile caches and notification cleanup. Existing PersistentNotification rows are local. Use a synced recovery record with stable IDs to render or recreate each notice and reconcile read state across devices. Deduplicate migration notices the same way.
+
+Group related external removals per account. Show names and avatars when available, otherwise shortened public keys. Use neutral copy such as “Jim, John and 48 others were removed from Following.” Avoid attributing changes to another app without evidence. Suppress duplicate reports for known Nostur actions and echoes. Start with external removals only.
+
+Open the full removed list with current Follow or Following state. **Refollow all** confirms the current missing count, rechecks the account and latest membership, then adds only missing people in one batch. Preserve unrelated edits. Handle failed signatures and retries without claiming success. Follow existing navigation and sheet injection rules.
+
+**Gate** — Test after profile cache cleanup, restart, duplicate delivery, later follows and unfollows, account switching and offline recovery. A failed recovery write must leave the protected list untouched.
+
+## 7. Enable the revised Guardian policy
+
+Apply only to validated, newer, external events for a known baseline. Ignore stale events and duplicates. Resolve same-time versions consistently. Match known Nostur edits and pending changes before computing differences. Compare actual missing keys, including when the total count stays the same. Never infer removals from a missing response.
+
+Proposed starting rules, evaluated in order for a complete event. A cumulative wipe overrides routine handling.
+
+| Change | Result |
+| --- | --- |
+| Additions only | Merge quietly |
+| One removal, including 1 to 0 | Quiet recoverable notification |
+| Empty after 2 or more follows | Guardian |
+| More than 30 missing and fewer than 10 remain | Guardian |
+| At least 10 missing and at least half the protected set missing | Guardian |
+| Other removals, including 300 to 250 | Quiet recoverable notification |
+
+Evaluate the same rules against a recent protected baseline to catch successive small wipes. Start with a rolling 24-hour window for testing. Exclude confirmed removals and explicit Nostur actions. Retain the pre-loss set for recovery, including earlier automatic removals. Test the window against legitimate cleanup before release.
+
+For suspicious changes keep new additions and hold removals. Bind the decision to account and revision. **Restore** republishes the protected set plus additions. **Ignore** keeps it without publishing. **Accept removals** applies only the reviewed difference after saving recovery data. Re-evaluate if newer changes arrived while the dialog was open.
+
+**Gate** — Cover 1→0, 5→4, 5→0, 100→97, 300→250, 1,000→800, 40→5, 1,000→1, 100→100 with 90 replacements, exact threshold boundaries and gradual loss. Test delayed own-event sync, stale relays and multiple devices processing the same event.
+
+## 8. Retire legacy use gradually
+
+Stop writing large legacy strings only after a supported upgrade path exists for older clients. Keep schema attributes compatible. Do not clear legacy values while an older client could interpret them as an empty list and publish it. If that cannot be guaranteed, retain them. Remove obsolete caches, union-based deduplication and change tokens only after the final reader is migrated.
+
+Decide recovery retention from measured storage costs. Never prune the last verified copy, unresolved revisions or data required by a recoverable notice. Avoid collecting raw pubkeys or contact lists in diagnostics.
+
+**Rollback at any phase** — Disable automatic removals first, retain all copies and pending edits, and return to explicit Guardian review. Fall back only to a verified current revision. Never downgrade to stale legacy data or republish during rollback. Stop rollout on any missing key, private exposure, duplicate publication or failed recovery drill.
+
+## Verification workflow
+
+Extend FollowingPublicKeysSnapshotTests, LoginFeedStateTests, CloudAccountLogoutTests, LegacyRelayConfigurationTests, FollowPackSelectionTests, NXFeedViewportTests and ReadStateSyncTests where relevant. Add isolated migration, reconciliation, publication and Guardian tests with a recording publisher and injected storage failures. Run focused simulator tests serially and follow AGENTS.md for clone tracking and build IDs. Record simulator, physical device, real iCloud and manual UI evidence separately for each release gate.

@@ -170,6 +170,33 @@ final class ContactListSearchTests: XCTestCase {
         XCTAssertTrue(guardian.canStartContactList(for: account))
     }
 
+    func testChecksSignedAdvertisedWriteRelayBeforeStarting() async throws {
+        let account = activeAccount()
+        let keys = try Keys.newKeys()
+        account.publicKey = keys.publicKeyHex
+        AccountsState.shared.activeAccountPublicKey = account.publicKey
+        let extra = RelayData.new(url: "wss://additional.example.invalid", read: true)
+        stub(extra)
+        var metadata = NEvent(content: "", kind: .relayList, tags: [NostrTag(["r", extra.url, "write"])])
+        let signed = try metadata.sign(keys).eventJson()
+        answer(readRelay) { ["[\"EVENT\",\"\($0)\",\(signed)]", "[\"EOSE\",\"\($0)\"]"] }
+        let wasEnabled = SettingsStore.shared.enableOutboxRelays
+        defer { SettingsStore.shared.enableOutboxRelays = wasEnabled }
+        SettingsStore.shared.enableOutboxRelays = true
+        var checks = 0
+        answer(extra) { id in
+            checks += 1
+            return ["[\"EOSE\",\"\(id)\"]"]
+        }
+        await guardian.searchContactList(for: account)
+        XCTAssertTrue(guardian.canStartContactList(for: account))
+        XCTAssertEqual(checks, 1)
+        let list = event(3, of: account.publicKey, tags: "[]")
+        answer(extra) { ["[\"EVENT\",\"\($0)\",\(list)]", "[\"EOSE\",\"\($0)\"]"] }
+        let started = await guardian.startContactList(for: account)
+        XCTAssertFalse(started)
+    }
+
     func testStoredEventsPreventNewList() async throws {
         let relayTag = NostrTag(["r", "wss://other.example.invalid"])
         for event in [NEvent(content: "", kind: .contactList), NEvent(content: "", kind: .relayList, tags: [relayTag])] {
@@ -224,6 +251,7 @@ final class ContactListSearchTests: XCTestCase {
         for (index, change) in changes.enumerated() {
             guardian.didReceiveContactListThisSession = false
             let account = activeAccount()
+            await guardian.searchContactList(for: account)
             let (asked, resume) = pause(writeRelay)
             let start = Task { await guardian.startContactList(for: account) }
             await fulfillment(of: [asked], timeout: 5)
@@ -317,8 +345,15 @@ final class ContactListSearchTests: XCTestCase {
             return Unpublisher.shared.queue.filter { $0.type == .contactList }.map(\.nEvent.publicKey)
         }
 
-        for (keys, expected) in [(signer, [signer.publicKeyHex]), (other, [])] {
+        let lateAddition = pubkey()
+        for (keys, expected, stale, addDuringSigning) in [
+            (signer, [signer.publicKeyHex], false, false),
+            (other, [], false, false),
+            (signer, [signer.publicKeyHex], false, true),
+            (signer, [], true, false)
+        ] {
             let answered = expectation(description: "The signer answered")
+            answered.expectedFulfillmentCount = addDuringSigning ? 2 : 1
             stubs[signerRelay.id]?.onEvent = { request in
                 guard let command = Keys.decryptDirectMessageContent44(withPrivateKey: signer.privateKeyHex, pubkey: session.publicKeyHex, content: request.content),
                       let signRequest = try? JSONDecoder().decode(NCRequest.self, from: Data(command.utf8)),
@@ -329,11 +364,23 @@ final class ContactListSearchTests: XCTestCase {
                 else { return XCTFail("Could not read the request") }
                 var answer = NEvent(content: content, kind: .ncMessage)
                 answer.publicKey = signer.publicKeyHex
+                if stale { account.followingPubkeys = [] }
+                if addDuringSigning { account.followingPubkeys.insert(lateAddition) }
                 sendNotification(.receivedMessage, NXRelayMessage(relays: signerRelay.url, type: .EVENT, message: "", event: answer))
                 DispatchQueue.main.async { answered.fulfill() }
             }
             account.publishNewContactList(restoring: true) // The list of this account did not load
             await fulfillment(of: [answered], timeout: 5)
+            let deadline = Date().addingTimeInterval(2)
+            while FollowingGuardian.shared.followingStore.signing[account.publicKey] != nil, Date() < deadline {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            XCTAssertNil(FollowingGuardian.shared.followingStore.signing[account.publicKey])
+            if addDuringSigning {
+                let latest = try XCTUnwrap(Unpublisher.shared.queuedContactList(of: account.publicKey))
+                XCTAssertEqual(Set(latest.pTags()), account.followingPubkeys)
+                XCTAssertTrue(latest.pTags().contains(lateAddition))
+            }
             XCTAssertEqual(queuedLists(), expected)
         }
     }

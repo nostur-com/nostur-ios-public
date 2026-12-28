@@ -242,25 +242,15 @@ class NewOnboardingTracker {
         guard let pubkey = self.pubkey else { return }
         guard let account = self.account else { return }
         if let kind3 = Event.fetchReplacableEvent(3, pubkey: pubkey, context: self.bg) {
-            didFetchKind3.send(kind3)
             let pTags = kind3.fastPs.map { $0.1 }
-            let existingAndCreatedContacts = self.createContactsFromPs(pTags, isOwnAccount: account.isFullAccount)
-            account.followingPubkeys.formUnion(Set(pTags))
-            
-            let tTags = kind3.fastTs.map { $0.1 }
-            for tag in tTags {
-                account.followingHashtags.insert(tag.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-            
+            guard !kind3.isInserted, !kind3.isUpdated,
+                  let list = FollowingGuardian.newestContactList(of: pubkey, queued: nil, context: bg),
+                  list.id == kind3.id else { return }
+            didFetchKind3.send(kind3)
+            _ = self.createContactsFromPs(pTags, isOwnAccount: account.isFullAccount)
             DataProvider.shared().saveToDiskNow(.bgContext)
-            
-            DispatchQueue.main.async {
-                guard let loggedInAccount = AccountsState.shared.loggedInAccount,
-                      loggedInAccount.pubkey == pubkey else { return }
-                // The background save merges asynchronously. Apply the imported
-                // additions to the view account before refreshing feed state.
-                loggedInAccount.account.followingPubkeys.formUnion(Set(pTags))
-                loggedInAccount.finishLoadingFollowingList()
+            Task { @MainActor in
+                FollowingGuardian.shared.mergeCachedList(list)
             }
             self.fetchedFollowsTask = true
             

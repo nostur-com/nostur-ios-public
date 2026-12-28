@@ -174,8 +174,7 @@ struct MultiFollowSheet: View {
     }
     
     private func follow(_ pubkey: String, account: CloudAccount) {
-        account.followingPubkeys.insert(pubkey)
-        account.publishNewContactList()
+        guard FollowingGuardian.shared.followingStore.edit(account, adding: [pubkey]) else { return }
 
         bg().perform {
             let contact = Contact.instance(of: pubkey)
@@ -194,11 +193,10 @@ struct MultiFollowSheet: View {
     
 
     private func unfollow(_ pubkey: String, account: CloudAccount) {
-        account.followingPubkeys.remove(pubkey)
+        guard FollowingGuardian.shared.followingStore.edit(account, removing: [pubkey]) else { return }
         if account == Nostur.account() {
             AccountsState.shared.loggedInAccount?.reloadFollows()
         }
-        account.publishNewContactList()
-        DataProvider.shared().saveToDisk()
+
     }
 }

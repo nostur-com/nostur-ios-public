@@ -28,7 +28,16 @@ struct FollowButton: View {
             guard isFullAccount() else { showReadOnlyMessage(); return }
             guard let la = AccountsState.shared.loggedInAccount else { return }
             
-            guard fg.didReceiveContactListThisSession else { showStartNewList = true; return }
+            guard fg.canPublishContactList(for: la.account) else {
+                if canStartNewList { showStartNewList = true }
+                else if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
+                else {
+                    fg.checkForUpdatedContactList()
+                    fg.discoverIfNeeded(for: la.account)
+                    fg.showAlert(.notLoaded)
+                }
+                return
+            }
 
             if la.isFollowing(pubkey: pubkey) {
                 if !isPrivateFollowing(pubkey) {
@@ -47,7 +56,7 @@ struct FollowButton: View {
         } label: {
             FollowButtonInner(isFollowing: followState == .following || followState == .privateFollowing, isPrivateFollowing: followState == .privateFollowing)
         }
-        .disabled(disabled || (!fg.didReceiveContactListThisSession && !canStartNewList))
+        .disabled(disabled)
         // Not a confirmationDialog: iOS 26 hides its Cancel button
         .alert("No following list found. Start a new one?", isPresented: $showStartNewList) {
             Button("Start new list") {
@@ -55,7 +64,11 @@ struct FollowButton: View {
                 disabled = true
                 Task { @MainActor in
                     defer { disabled = false }
-                    guard await fg.startContactList(for: la.account) else { return }
+                    let key = la.pubkey
+                    guard await fg.startContactList(for: la.account), key == la.pubkey else {
+                        if key == la.pubkey { fg.showAlert(.notLoaded) }
+                        return
+                    }
                     followState = .following
                     la.follow(pubkey, privateFollow: false)
                 }
@@ -68,14 +81,14 @@ struct FollowButton: View {
         .onAppear {
             guard let la = AccountsState.shared.loggedInAccount else { return }
             followState = getFollowState(la.account, pubkey: pubkey)
-            Task { await fg.searchContactList(for: la.account) }
+            fg.discoverIfNeeded(for: la.account)
         }
         
         .onReceive(receiveNotification(.activeAccountChanged)) { notification in
             let account = notification.object as! CloudAccount
             showStartNewList = false
             followState = getFollowState(account, pubkey: pubkey)
-            Task { await fg.searchContactList(for: account) }
+            fg.discoverIfNeeded(for: account)
         }
         
         // TODO: Should also pass and check account on .followsChanged
@@ -127,6 +140,11 @@ struct FollowLink: View {
                     .highPriorityGesture(TapGesture().onEnded {
                         guard let la = AccountsState.shared.loggedInAccount else { return }
                         
+                        guard fg.canPublishContactList(for: la.account) else {
+                            if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
+                            else { fg.showAlert(.notLoaded) }
+                            return
+                        }
                         withAnimation {
                             followState = .unfollowed
                             didFollow = false
@@ -145,6 +163,11 @@ struct FollowLink: View {
                         guard isFullAccount() else { showReadOnlyMessage(); return }
                         guard let la = AccountsState.shared.loggedInAccount else { return }
                         
+                        guard fg.canPublishContactList(for: la.account) else {
+                            if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
+                            else { fg.showAlert(.notLoaded) }
+                            return
+                        }
                         withAnimation {
                             followState = .following
                             didFollow = true

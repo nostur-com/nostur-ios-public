@@ -39,15 +39,13 @@ struct FollowHashtagTile: View {
     
     func follow(_ hashtag:String) {
         FollowingGuardian.shared.changeFollows(of: account) {
-            account.followingHashtags.insert(hashtag)
-            account.publishNewContactList()
+            FollowingGuardian.shared.followingStore.edit(account, addTags: [hashtag])
         }
     }
 
     func unfollow(_ hashtag:String) {
         FollowingGuardian.shared.changeFollows(of: account) {
-            account.followingHashtags.remove(hashtag)
-            account.publishNewContactList()
+            FollowingGuardian.shared.followingStore.edit(account, removeTags: [hashtag])
         }
     }
 }

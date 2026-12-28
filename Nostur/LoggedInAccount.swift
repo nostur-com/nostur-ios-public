@@ -115,18 +115,9 @@ extension LoggedInAccount {
     
     @MainActor
     public func follow(_ pubkey: String, privateFollow: Bool = false) {
+        guard FollowingGuardian.shared.followingStore.edit(account, adding: privateFollow ? [] : [pubkey], silent: privateFollow ? [pubkey] : []) else { return }
         viewFollowingPublicKeys.insert(pubkey)
-        if privateFollow {
-            account.followingPubkeys.remove(pubkey)
-            account.privateFollowingPubkeys.insert(pubkey)
-        }
-        else {
-            account.followingPubkeys.insert(pubkey)
-        }
-        account.publishNewContactList() // Should always publish  so if unfollow (1) -> follow (2) -> private follow (3),  .publishLast() will publish (3) and not (2) if we don't publish on private follow action.
-                
-        DataProvider.shared().saveToDiskNow(.viewContext)
-        
+
         let viewFollowingPublicKeys = viewFollowingPublicKeys
         
         bg.perform { [weak self] in
@@ -162,11 +153,9 @@ extension LoggedInAccount {
     
     @MainActor
     public func multiFollow(_ pubkeys: Set<String>) {
-        viewFollowingPublicKeys = viewFollowingPublicKeys.union(pubkeys)
-        account.followingPubkeys = account.followingPubkeys.union(pubkeys)
-        account.publishNewContactList()
-        DataProvider.shared().saveToDiskNow(.viewContext)
-        
+        guard FollowingGuardian.shared.followingStore.edit(account, adding: pubkeys) else { return }
+        viewFollowingPublicKeys.formUnion(pubkeys)
+
         let viewFollowingPublicKeys = viewFollowingPublicKeys
         
         bg.perform { [weak self] in
@@ -204,12 +193,9 @@ extension LoggedInAccount {
     
     @MainActor
     public func unfollow(_ pubkey: String) {
+        guard FollowingGuardian.shared.followingStore.edit(account, removing: [pubkey]) else { return }
         viewFollowingPublicKeys.remove(pubkey)
-        account.followingPubkeys.remove(pubkey)
-        account.privateFollowingPubkeys.remove(pubkey)
-        account.publishNewContactList()
-        DataProvider.shared().saveToDiskNow(.viewContext)
-        
+
         let viewFollowingPublicKeys = viewFollowingPublicKeys
         
         bg.perform { [weak self] in
@@ -270,6 +256,7 @@ extension LoggedInAccount {
     private func setupAccount(_ account: CloudAccount) {
         self.pubkey = account.publicKey
         FollowingGuardian.shared.accountChanged(to: account)
+        FollowingGuardian.shared.reconcileCloud(account)
         
         let follows = account.getFollowingPublicKeys(includeBlocked: true)
             .union(account.privateFollowingPubkeys) // if we do this in bg.perform it loads too late for other views
@@ -352,8 +339,10 @@ extension LoggedInAccount {
         guard let kind3 = FollowingGuardian.newestContactList(of: account.publicKey, queued: queued, context: context()) else {
             return
         }
-        if account.followingPubkeys.count < kind3.pTags().filter(isValidPubkey).count {
+        if !Set(kind3.pTags().filter(isValidPubkey)).isSubset(of: account.followingPubkeys)
+            || !Set(kind3.tTags()).isSubset(of: account.followingHashtags) {
             DispatchQueue.main.async {
+                FollowingGuardian.shared.mergeCachedList(kind3)
                 sendNotification(.newFollowingListFromRelay, kind3)
             }
         }
@@ -402,7 +391,7 @@ extension LoggedInAccount {
     /// from the view-context account also keeps this correct for unsaved local edits.
     @MainActor
     public func applyCloudAccountFeedChange() {
-        account.invalidateFollowingCaches()
+        FollowingGuardian.shared.reconcileCloud(account)
         let follows = account.getFollowingPublicKeys(includeBlocked: true)
             .union(account.privateFollowingPubkeys)
         viewFollowingPublicKeys = follows

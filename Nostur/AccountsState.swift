@@ -237,6 +237,7 @@ class AccountsState: ObservableObject {
     
     @MainActor public func logout(_ account: CloudAccount) {
         let logoutAccountPubkey = account.publicKey
+        FollowingGuardian.shared.followingStore.forget(logoutAccountPubkey)
 
         // Remote-signer (NIP-46) account: tell the signer (e.g. Clave/Spectr) to tear down this
         // pairing, then delete our session keypair. Must happen before deleting the account, since

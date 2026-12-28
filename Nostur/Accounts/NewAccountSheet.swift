@@ -103,6 +103,7 @@ struct NewAccountSheet: View {
             }
         }
         dismiss()
+        FollowingGuardian.shared.followingStore.generated(newAccount)
         AccountsState.shared.changeAccount(newAccount)
     }
 }
