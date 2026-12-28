@@ -3,10 +3,13 @@ import CoreData
 extension Event {
     /// Call inside the shared background context's perform block. Thread lookup
     /// must use the stored reference even when a cached object or SAVED marker is stale.
-    static func fetchThreadParent(reference: String, context: NSManagedObjectContext) -> Event? {
+    static func fetchThreadParent(reference: String, preferredPubkeys: Set<String> = [], context: NSManagedObjectContext) -> Event? {
         guard context === bg(), !reference.isEmpty else { return nil }
         if reference.contains(":") {
-            return Event.fetchReplacableEvent(aTag: reference, context: context)
+            if let exact = Event.fetchReplacableEvent(aTag: reference, context: context) {
+                return exact
+            }
+            return SoftwareApplication.fetchParent(reference: reference, preferredPubkeys: preferredPubkeys, context: context)
         }
         guard reference.count == 64 else { return nil }
         if let cached = EventRelationsQueue.shared.getAwaitingBgEvent(byId: reference, context: context) {

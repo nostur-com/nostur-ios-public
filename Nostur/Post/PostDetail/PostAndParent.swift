@@ -287,7 +287,11 @@ struct PostAndParent: View {
     private func resolveReplyToRootFromLocalStorage(_ replyToRootId: String) {
         let bgContext = bg()
         bgContext.perform {
-            let rootEvent = Event.fetchThreadParent(reference: replyToRootId, context: bgContext)
+            let rootEvent = Event.fetchThreadParent(
+                reference: replyToRootId,
+                preferredPubkeys: SoftwareApplication.preferredPubkeys(from: nrPost.fastTags),
+                context: bgContext
+            )
 
             guard let rootEvent, NRPost.matchesParentReference(replyToRootId, id: rootEvent.id, aTag: rootEvent.aTag) else { return }
             let rootPost = NRPost(event: rootEvent, withReplyTo: true)
@@ -309,15 +313,24 @@ struct PostAndParent: View {
                 if reference.count > 64,
                    reference.contains(":"),
                    let aTag = try? ATag(reference) {
-                    req(
-                        RM.getArticle(
-                            pubkey: aTag.pubkey,
-                            kind: Int(aTag.kind),
-                            definition: aTag.definition,
+                    if aTag.kind == SoftwareApplication.kind {
+                        SoftwareApplication.requestListing(
+                            address: aTag,
+                            preferredPubkeys: SoftwareApplication.preferredPubkeys(from: nrPost.fastTags),
                             subscriptionId: taskId
-                        ),
-                        relayType: .SEARCH
-                    )
+                        )
+                    }
+                    else {
+                        req(
+                            RM.getArticle(
+                                pubkey: aTag.pubkey,
+                                kind: Int(aTag.kind),
+                                definition: aTag.definition,
+                                subscriptionId: taskId
+                            ),
+                            relayType: .SEARCH
+                        )
+                    }
                 }
                 else {
                     req(

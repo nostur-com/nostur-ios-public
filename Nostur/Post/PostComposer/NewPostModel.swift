@@ -2958,7 +2958,7 @@ public enum UploadMethod {
 let NIP22_COMMENT_KINDS: Set<Int> = [1111,1244] // default and voice message comment
 
 // All roots that use NIP22 replies/comments
-let NIP22_ROOT_KINDS: Set<Int> = [1222,20,30023,34236,9735] // voice messages / pictures / articles / vines
+let NIP22_ROOT_KINDS: Set<Int> = [1222,20,30023,32267,34236,9735] // voice messages / pictures / articles / software applications / vines
 
 func restrictPrivateReplyPTags(_ input: NEvent, to recipientPubkey: String) -> NEvent {
     var nEvent = input

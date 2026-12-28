@@ -669,6 +669,13 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
             eventSummary = nBadge.badgeDescription?.value
             eventImageUrl = badgeArtworkURL(for: nBadge, targetWidth: 128)
             
+        case 32267:
+            let listing = SoftwareApplication.parse(fastTags: fastTags, dTag: event.dTag)
+            eventTitle = listing.name
+            eventSummary = listing.summary
+            eventImageUrl = listing.iconURL
+            mostRecentId = event.mostRecentId
+
         case 30023, 30311:
             eventId = event.eventId
             eventTitle = event.eventTitle
@@ -1280,7 +1287,10 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
 
     static func matchesParentReference(_ reference: String, id: String, aTag: String) -> Bool {
         guard id.count == 64 else { return false }
-        return reference.contains(":") ? aTag == reference : id == reference
+        if reference.contains(":") {
+            return aTag == reference || SoftwareApplication.matchesListing(reference: reference, listingATag: aTag)
+        }
+        return id == reference
     }
 
     public func loadReplyTo() {
@@ -1293,7 +1303,11 @@ class NRPost: ObservableObject, Identifiable, Hashable, Equatable, IdentifiableD
             guard let self = self else { return }
             guard let reference, self.resolvedReplyTo == nil else { return }
             // Resolve from the immutable reference, even if our cached Event is stale.
-            let replyTo = Event.fetchThreadParent(reference: reference, context: bg())
+            let replyTo = Event.fetchThreadParent(
+                reference: reference,
+                preferredPubkeys: SoftwareApplication.preferredPubkeys(from: self.fastTags),
+                context: bg()
+            )
             if let replyTo, Self.matchesParentReference(reference, id: replyTo.id, aTag: replyTo.aTag) {
                 let nrReplyTo = NRPost(event: replyTo, withReplyTo: true)
                 DispatchQueue.main.async { [weak self] in

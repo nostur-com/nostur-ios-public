@@ -121,7 +121,11 @@ extension Event {
         if let replyToPostOrZapId = (replyToId ?? zappedEventId) {
             let context = self.managedObjectContext ?? bg()
             if replyToPostOrZapId.contains(":") {
-                return Event.fetchReplacableEvent(aTag: replyToPostOrZapId, context: context)
+                return SoftwareApplication.fetchParent(
+                    reference: replyToPostOrZapId,
+                    preferredPubkeys: SoftwareApplication.preferredPubkeys(from: fastTags),
+                    context: context
+                )
             }
             if let event = Event.fetchEvent(id: replyToPostOrZapId, context: context) {
                 return event
@@ -134,7 +138,11 @@ extension Event {
         if let replyToRootId {
             let context = self.managedObjectContext ?? bg()
             if replyToRootId.contains(":") {
-                return Event.fetchReplacableEvent(aTag: replyToRootId, context: context)
+                return SoftwareApplication.fetchParent(
+                    reference: replyToRootId,
+                    preferredPubkeys: SoftwareApplication.preferredPubkeys(from: fastTags),
+                    context: context
+                )
             }
             if let event = Event.fetchEvent(id: replyToRootId, context: context) {
                 return event

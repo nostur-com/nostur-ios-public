@@ -241,6 +241,11 @@ struct KindResolver: View {
                 .onAppear { self.enqueue() }
                 .onDisappear { self.dequeue() }
 
+        case 32267:
+            Kind32267(nrPost: nrPost, hideFooter: hideFooter, missingReplyTo: missingReplyTo, connect: connect, isReply: isReply, isDetail: isDetail, isEmbedded: isEmbedded, fullWidth: fullWidth, forceAutoload: shouldAutoload)
+                .onAppear { self.enqueue() }
+                .onDisappear { self.dequeue() }
+
         default:
             UnknownKind(nrPost: nrPost, hideFooter: hideFooter, missingReplyTo: missingReplyTo, connect: connect, isDetail: isDetail, isEmbedded: isEmbedded, fullWidth: fullWidth, forceAutoload: shouldAutoload)
                 .onAppear { self.enqueue() }

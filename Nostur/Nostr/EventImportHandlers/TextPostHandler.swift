@@ -170,7 +170,7 @@ func handleRepostInKind1(nEvent: NEvent, savedEvent: Event, kind6firstQuote: Eve
 }
 
 func handlePostRelations(nEvent: NEvent, savedEvent: Event, kind6firstQuote: Event? = nil, context: NSManagedObjectContext) {
-    guard Set([.textNote, .shortVoiceMessage, .picture, .comment, .shortVoiceMessageComment, .highlight, .article, .video, .shortVideos]).contains(nEvent.kind) else { return }
+    guard Set([.textNote, .shortVoiceMessage, .picture, .comment, .shortVoiceMessageComment, .highlight, .article, .softwareApplication, .video, .shortVideos]).contains(nEvent.kind) else { return }
 
     // IF we already have replies, need to link them to this root or parent:
     // or link post to embeded post (.firstQuote)
