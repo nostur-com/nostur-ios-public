@@ -142,7 +142,7 @@ struct NotificationsScreen: View {
                     if selected == page {
                         notifications(for: page)
                     } else if abs(page.index - selected.index) == 1 {
-                        FeedLoadingPreview { Label(page.title, systemImage: page.icon) }
+                        FeedLoadingPreview()
                     } else {
                         Color.clear
                     }

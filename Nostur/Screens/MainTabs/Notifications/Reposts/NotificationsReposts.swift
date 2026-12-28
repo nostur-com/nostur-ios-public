@@ -35,8 +35,7 @@ struct NotificationsReposts: View {
                     .centered()
             }
             else if model.reposts.isEmpty {
-                ProgressView()
-                    .centered()
+                FeedLoadingPreview()
             }
             else {
                 ScrollView {

@@ -127,9 +127,7 @@ private struct FeedPagingPerformanceHost: View {
             ForEach(-10..<10, id: \.self) { page in
                 Group {
                     if loading {
-                        FeedLoadingPreview {
-                            FeedPagingCountedTitle(page: page, recorder: recorder)
-                        }
+                        FeedPagingCountedPreview(page: page, recorder: recorder)
                     } else {
                         FeedPagingCountedPost(page: page, recorder: recorder)
                     }
@@ -143,13 +141,18 @@ private struct FeedPagingPerformanceHost: View {
     }
 }
 
-private struct FeedPagingCountedTitle: View {
+private struct FeedPagingCountedPreview: View {
+    @Environment(\.feedPageIsExposed) private var isExposed
     let page: Int
     let recorder: FeedPagingRenderRecorder
 
     var body: some View {
-        let _ = recorder.titleBodies[page, default: 0] += 1
-        Text(verbatim: "Feed \(page)")
+        let _ = {
+            if isExposed {
+                recorder.titleBodies[page, default: 0] += 1
+            }
+        }()
+        FeedLoadingPreview()
     }
 }
 

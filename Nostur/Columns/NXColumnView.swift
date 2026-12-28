@@ -75,22 +75,6 @@ struct NXColumnView<HeaderContent: View>: View {
         return true
     }
 
-    private var mediaLoadingMessage: String? {
-        switch config.columnType {
-        case .picture, .vine, .yak:
-            switch viewModel.activeMediaFeedSource ?? .follows {
-            case .follows:
-                return String(localized: "Looking for posts from people you follow…")
-            case .webOfTrust:
-                return String(localized: "Looking for posts from your web of trust…")
-            case .selectedRelays:
-                return String(localized: "Looking for posts on the selected relays…")
-            }
-        default:
-            return nil
-        }
-    }
-
     private var mediaEmptyMessage: String? {
         switch config.columnType {
         case .picture, .vine, .yak:
@@ -156,24 +140,7 @@ struct NXColumnView<HeaderContent: View>: View {
         ZStack {
             switch(viewModel.viewState) {
             case .loading:
-                if showLoadingPreview {
-                    FeedLoadingPreview(message: mediaLoadingMessage) {
-                        Text(verbatim: config.name)
-                    }
-                } else {
-                    ZStack(alignment: .center) {
-                        theme.listBackground
-                        VStack(spacing: 14) {
-                            CenteredProgressView()
-                            if let mediaLoadingMessage {
-                                Text(mediaLoadingMessage)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                            }
-                        }
-                    }
-                }
+                FeedLoadingPreview()
             case .posts(let nrPosts):
                 VStack(spacing: 0) {
                     header

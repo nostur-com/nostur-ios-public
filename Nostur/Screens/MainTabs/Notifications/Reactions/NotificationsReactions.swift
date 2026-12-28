@@ -33,8 +33,7 @@ struct NotificationsReactions: View {
                     .centered()
             }
             else if model.groupedReactions.isEmpty {
-                ProgressView()
-                    .centered()
+                FeedLoadingPreview()
             }
             else {
                 ScrollView {

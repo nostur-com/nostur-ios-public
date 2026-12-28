@@ -57,8 +57,7 @@ struct NotificationsZaps: View {
                     .centered()
             }
             else if notifications.isEmpty {
-                ProgressView()
-                    .centered()
+                FeedLoadingPreview()
             }
             else {
                 ScrollView {

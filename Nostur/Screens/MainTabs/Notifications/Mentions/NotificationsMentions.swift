@@ -34,8 +34,7 @@ struct NotificationsMentions: View {
                     .centered()
             }
             else if model.mentions.isEmpty {
-                ProgressView()
-                    .centered()
+                FeedLoadingPreview()
             }
             else {
                 List {

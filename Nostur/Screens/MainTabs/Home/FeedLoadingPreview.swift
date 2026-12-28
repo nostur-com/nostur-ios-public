@@ -3,61 +3,73 @@ import UIKit
 
 /// A lightweight first-load surface that is already present when an adjacent
 /// page is revealed. It does not instantiate posts or start feed requests.
-struct FeedLoadingPreview<Title: View>: View {
+struct FeedLoadingPreview: View {
     @Environment(\.theme) private var theme
     @Environment(\.feedPageIsExposed) private var isExposed
     @ObservedObject private var settings: SettingsStore = .shared
     private let fullWidthOverride: Bool?
-    private let title: Title
-    private let message: String?
 
-    init(message: String? = nil, fullWidth: Bool? = nil, @ViewBuilder title: () -> Title) {
-        self.message = message
+    init(fullWidth: Bool? = nil) {
         self.fullWidthOverride = fullWidth
-        self.title = title()
     }
 
     var body: some View {
         if isExposed {
             GeometryReader { geometry in
                 VStack(spacing: 0) {
-                    HStack(spacing: 12) {
-                        title
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Spacer(minLength: 8)
-                        ProgressView()
-                            .accessibilityLabel("Loading feed")
+                    ForEach(0..<6) { index in
+                        FeedLoadingPreviewRow(fullWidth: fullWidthOverride ?? settings.fullWidthImages,
+                                              lineCount: [3, 2, 4, 2, 3, 2][index],
+                                              showFooter: settings.rowFooterEnabled,
+                                              footerButtons: settings.footerButtons.map { String($0) })
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(16)
-
-                    if let message {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
-                    }
-
-                    VStack(spacing: 0) {
-                        ForEach(0..<5) { index in
-                            FeedLoadingPreviewRow(fullWidth: fullWidthOverride ?? settings.fullWidthImages,
-                                                  lineCount: [3, 2, 4, 2, 3][index],
-                                                  showFooter: settings.rowFooterEnabled,
-                                                  footerButtons: settings.footerButtons.map { String($0) })
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .accessibilityHidden(true)
                 }
+                .modifier(FeedLoadingShimmer())
                 .frame(width: geometry.size.width, alignment: .topLeading)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
             }
             .background(theme.listBackground)
             .clipped()
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading feed")
         } else {
             Color.clear
+        }
+    }
+}
+
+private struct FeedLoadingShimmer: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { context in
+                let cycle = 1.35
+                let phase = context.date.timeIntervalSinceReferenceDate
+                    .truncatingRemainder(dividingBy: cycle) / cycle
+                content
+                    .overlay {
+                        GeometryReader { geometry in
+                            LinearGradient(
+                                colors: [
+                                    .clear,
+                                    Color.white.opacity(colorScheme == .dark ? 0.16 : 0.55),
+                                    .clear
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: max(geometry.size.width * 0.42, 80))
+                            .offset(x: (CGFloat(phase) * 1.7 - 0.35) * geometry.size.width)
+                        }
+                        .allowsHitTesting(false)
+                    }
+            }
         }
     }
 }
