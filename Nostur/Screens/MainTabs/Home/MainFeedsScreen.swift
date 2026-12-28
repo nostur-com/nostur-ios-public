@@ -545,6 +545,7 @@ struct MainFeedsScreen: View {
                             }
                         }
                         .environment(\.availableWidth, geometry.size.width)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .overlay {
                             if selectedSubTab == feed.tab && discoveryFeedIsLoading(feed.tab) {
                                 FeedLoadingPreview()

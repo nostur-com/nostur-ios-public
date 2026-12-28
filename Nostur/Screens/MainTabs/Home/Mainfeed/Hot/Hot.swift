@@ -86,6 +86,7 @@ struct Hot: View {
                         }
                     FetchingAnimationView()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .ready:
                 List {
                     ForEach(hotVM.hotPosts) { nrPost in
@@ -152,6 +153,7 @@ struct Hot: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.listBackground)
         .overlay(alignment: .top) {
             LoadingBar(loadingBarViewState: $speedTest.loadingBarViewState)

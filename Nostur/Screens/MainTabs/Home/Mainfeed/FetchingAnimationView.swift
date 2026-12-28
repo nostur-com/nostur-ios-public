@@ -28,6 +28,7 @@ struct FetchingAnimationView: View {
                 ProgressView()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             let followingPfpUrls: [URL] = Array(la.followingCache.values).compactMap { $0.pfpURL }
             
@@ -61,8 +62,10 @@ struct CircleAnimationViews: View {
             blue: Double.random(in: 0...1)
         )
     }
-    private var distances: [CGFloat] = (0..<10).map { _ in CGFloat.random(in: 80...120) }
-    private var speeds: [Double] = (0..<10).map { _ in Double.random(in: 1.0...2.5) }
+    private let distances: [CGFloat] = (0..<10).map { _ in CGFloat.random(in: 80...120) }
+    private let speeds: [Double] = (0..<10).map { _ in Double.random(in: 1.0...2.5) }
+    private let startAngles: [Double] = (0..<10).map { _ in Double.random(in: 0...360) }
+    private let delays: [Double] = (0..<10).map { _ in Double.random(in: 0...0.5) }
     
     var body: some View {
         ZStack {
@@ -71,13 +74,13 @@ struct CircleAnimationViews: View {
                     .frame(width: 12, height: 12)
                     .foregroundColor(colors[index].opacity(isAnimating ? 0.0 : 0.7))
                     .offset(y: isAnimating ? 0 : -distances[index])
-                    .rotationEffect(.degrees(Double.random(in: 0...360))) // Random starting angle
-                    .rotationEffect(.degrees(isAnimating ? 180 : 0))
+                    .rotationEffect(.degrees(startAngles[index]), anchor: .center)
+                    .rotationEffect(.degrees(isAnimating ? 180 : 0), anchor: .center)
                     .scaleEffect(isAnimating ? 0.5 : 1.0)
                     .animation(
                         .easeIn(duration: speeds[index])
                             .repeatForever(autoreverses: false)
-                            .delay(Double.random(in: 0...0.5)), // Random delay for staggered effect
+                            .delay(delays[index]),
                         value: isAnimating
                     )
             }
@@ -103,7 +106,9 @@ struct CircleAnimationViews: View {
                     )
             }
         }
-        .onAppear {
+        .task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
             isAnimating = true
         }
     }
@@ -113,6 +118,8 @@ struct PfpAnimationViews: View {
     @Environment(\.theme) private var theme
     @EnvironmentObject private var la: LoggedInAccount
     @State private var isAnimating = false
+    @State private var startAngles: [Double]
+    @State private var delays: [Double]
 
     private let pfpUrls: [URL]
     private let animationDuration: Double = 2.0
@@ -123,6 +130,8 @@ struct PfpAnimationViews: View {
         self.pfpUrls = pfpUrls
         self.distances = distances
         self.speeds = speeds
+        _startAngles = State(initialValue: pfpUrls.map { _ in Double.random(in: 0...360) })
+        _delays = State(initialValue: pfpUrls.map { _ in Double.random(in: 0...0.5) })
     }
     
     var body: some View {
@@ -131,13 +140,13 @@ struct PfpAnimationViews: View {
                 TinyLoadingPFP(url: pfpUrls[index], size: 20)
                     .drawingGroup()
                     .offset(y: isAnimating ? 0 : -distances[index])
-                    .rotationEffect(.degrees(Double.random(in: 0...360))) // Random starting angle
-                    .rotationEffect(.degrees(isAnimating ? 180 : 0))
+                    .rotationEffect(.degrees(startAngles[index]), anchor: .center)
+                    .rotationEffect(.degrees(isAnimating ? 180 : 0), anchor: .center)
                     .scaleEffect(isAnimating ? 0.0 : 1.0)
                     .animation(
                         .easeIn(duration: speeds[index])
                             .repeatForever(autoreverses: false)
-                            .delay(Double.random(in: 0...0.5)), // Random delay for staggered effect
+                            .delay(delays[index]),
                         value: isAnimating
                     )
             }
@@ -163,7 +172,9 @@ struct PfpAnimationViews: View {
                     )
             }
         }
-        .onAppear {
+        .task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
             isAnimating = true
         }
     }

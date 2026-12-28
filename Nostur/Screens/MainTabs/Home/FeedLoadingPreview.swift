@@ -15,21 +15,17 @@ struct FeedLoadingPreview: View {
 
     var body: some View {
         if isExposed {
-            GeometryReader { geometry in
-                VStack(spacing: 0) {
-                    ForEach(0..<6) { index in
-                        FeedLoadingPreviewRow(fullWidth: fullWidthOverride ?? settings.fullWidthImages,
-                                              lineCount: [3, 2, 4, 2, 3, 2][index],
-                                              showFooter: settings.rowFooterEnabled,
-                                              footerButtons: settings.footerButtons.map { String($0) })
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+            VStack(spacing: 0) {
+                ForEach(0..<6) { index in
+                    FeedLoadingPreviewRow(fullWidth: fullWidthOverride ?? settings.fullWidthImages,
+                                          lineCount: [3, 2, 4, 2, 3, 2][index],
+                                          showFooter: settings.rowFooterEnabled,
+                                          footerButtons: settings.footerButtons.map { String($0) })
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .modifier(FeedLoadingShimmer())
-                .frame(width: geometry.size.width, alignment: .topLeading)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHidden(true)
             }
+            .modifier(FeedLoadingShimmer())
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(theme.listBackground)
             .clipped()
             .accessibilityElement(children: .ignore)
@@ -69,6 +65,7 @@ private struct FeedLoadingShimmer: ViewModifier {
                         }
                         .allowsHitTesting(false)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
     }
