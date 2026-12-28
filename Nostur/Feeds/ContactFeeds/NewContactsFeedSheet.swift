@@ -39,11 +39,12 @@ struct NewContactsFeedSheet: View {
     
     private var filteredContacts: [Contact] {
         let wot = WebOfTrust.shared
+        let showAll = contactFilter == "All" || npubSearch.state != .idle
         if WOT_FILTER_ENABLED() {
             return contacts
                 .filter {
                     // normal following/all filter
-                    contactFilter == "All" || followingPubkeys.contains($0.pubkey)
+                    showAll || followingPubkeys.contains($0.pubkey)
                 }
                 // WoT enabled, so put in-WoT before non-WoT
                 .sorted(by: { wot.isAllowed($0.pubkey) && !wot.isAllowed($1.pubkey) })
@@ -54,7 +55,7 @@ struct NewContactsFeedSheet: View {
             // WoT disabled, just normal following/all filter
             return contacts
                 .filter {
-                    contactFilter == "All" || followingPubkeys.contains($0.pubkey)
+                    showAll || followingPubkeys.contains($0.pubkey)
                 }
                 // Put following before non-following
                 .sorted(by: { followingPubkeys.contains($0.pubkey) && !followingPubkeys.contains($1.pubkey) })
@@ -67,8 +68,7 @@ struct NewContactsFeedSheet: View {
     }
     
     @StateObject var searchContext = SearchContext()
-    @State private var searching = false
-    @State private var searchText = ""
+    @StateObject private var npubSearch = NpubSearch()
     @State private var contactFilter = "All"
     @State private var followingPubkeys = Set<String>()
     
@@ -93,8 +93,14 @@ struct NewContactsFeedSheet: View {
                     .pickerStyle(.segmented)
                 }
                 
-                if (filteredContacts.isEmpty && searching) {
-                    ProgressView()
+                if npubSearch.state != .idle && filteredContacts.isEmpty {
+                    if npubSearch.state == .searching {
+                        ProgressView()
+                    }
+                    else {
+                        Text("No profile found")
+                            .foregroundColor(Color.secondary)
+                    }
                 }
                 else {
                     ForEach(filteredContacts) { contact in
@@ -192,11 +198,11 @@ struct NewContactsFeedSheet: View {
         }
     }
     
-    func search(_ query: String) {
+    private func search(_ query: String) {
+        npubSearch.cancel()
         let searchTrimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard searchTrimmed.count > 0 else {
-            searching = false
             contacts.nsPredicate = NSPredicate(value: false)
             return
         }
@@ -204,20 +210,19 @@ struct NewContactsFeedSheet: View {
         // try npub
         if (searchTrimmed.prefix(5) == "npub1") {
             do {
-                searching = true
                 let key = try NIP19(displayString: searchTrimmed)
                 contacts.nsPredicate = NSPredicate(format: "pubkey = %@", key.hexString)
+                npubSearch.start(key.hexString)
                 req(RM.getUserMetadata(pubkey: key.hexString), relayType: .READ)
                 req(RM.getUserMetadata(pubkey: key.hexString), relayType: .SEARCH_ONLY)
             }
             catch {
                 L.og.debug("npub1 search fail \(error)")
-                searching = false
+                contacts.nsPredicate = NSPredicate(value: false)
             }
         }
         // search in names/usernames
         else {
-            searching = false
             contacts.nsPredicate = NSPredicate(format: "name CONTAINS[cd] %@ OR display_name CONTAINS[cd] %@", searchTrimmed, searchTrimmed)
         }
     }
