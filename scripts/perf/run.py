@@ -167,7 +167,10 @@ def render(report, baseline):
 
 def save_report(directory, report, replace):
     # Earlier baseline.json runs used solid fallback circles. Preserve them.
-    name = "baseline-gif.json" if report["environment"]["scenario"] in MIXED else "baseline-social.json"
+    scenario = report["environment"]["scenario"]
+    name = "baseline-default.json" if scenario in MIXED else "baseline-social.json"
+    if scenario == "gif-stress":
+        name = "baseline-gif.json"
     if "opening" in report:
         name = "baseline.json"
     reference = directory.parent / name
@@ -221,6 +224,8 @@ def comparable(current, reference):
         } if scenario in MIXED else {
             "f0ba04fa5b17e6ae3ad301aee3c2ac56b04e29ee74f0d71100ec1dd2dc6995c4",
             "fdf6c98c2bea40a7e82de160081ab23c69deeaf4b37235bf86d025986a6bb923",
+            # Avatar defaults changed only for mixed feeds. Opening replay retains its override.
+            "4661ac60da9d95b5e7b2519b065efa28d8516423db0d6bdfb834ab489de7dc09",
         })
         if not scenario.startswith("opening-"):
             # Earlier feed builds before the opening-only route was added.
@@ -366,9 +371,9 @@ def decode_console(console):
 
 def autonomous_metrics(raw, stress, gif_heavy=False):
     playback = raw.get("gifPlayback", {})
-    minimum = 10 if gif_heavy else 1
-    if raw.get("gifHeavy") is not gif_heavy or any(
-            type(playback.get(role)) is not int or playback[role] < minimum for role in ("avatar", "post")):
+    avatar, post = playback.get("avatar"), playback.get("post")
+    if (raw.get("gifHeavy") is not gif_heavy or type(avatar) is not int or type(post) is not int
+            or (avatar < 10 or post < 10 if gif_heavy else avatar != 0 or post < 1)):
         raise ValueError("Wrong GIF workload or incomplete on-screen playback")
     if not 4 <= raw.get("avatars", 0) <= 12:
         raise ValueError("Missing or incomplete profile image coverage")
@@ -721,7 +726,10 @@ def compact(report, baseline, history=()):
             coverage.append(f'{report["imports"]} imports')
         if "gifPlayback" in report:
             gifs = report["gifPlayback"]
-            coverage.append(f'GIFs playing in {gifs["avatar"]} avatars and {gifs["post"]} posts')
+            if scenario == "gif-stress":
+                coverage.append(f'GIFs playing in {gifs["avatar"]} avatars and {gifs["post"]} posts')
+            else:
+                coverage.append(f'Static avatars · GIFs playing in {gifs["post"]} posts')
         lines.append(" · ".join(coverage))
     return "\n".join(lines)
 

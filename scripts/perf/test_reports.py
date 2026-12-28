@@ -68,4 +68,4 @@ class ReportTests(unittest.TestCase):
             self.assertIn("Elapsed (no build)", latest)
             self.assertIn("change +46", (folder / "details.txt").read_text())
             self.assertEqual(json.loads((folder / "report.json").read_text()), r)
-            self.assertEqual(json.loads((folder.parent / "baseline-gif.json").read_text()), result(1, 234))
+            self.assertEqual(json.loads((folder.parent / "baseline-default.json").read_text()), result(1, 234))

@@ -122,7 +122,7 @@ class RunnerTests(unittest.TestCase):
             self.assertIsNone(run.save_report(directory, report, False))
             self.assertEqual(run.save_report(directory, report, False), report)
             self.assertEqual(social.read_text(), "previous")
-            self.assertTrue((directory.parent / "baseline-gif.json").exists())
+            self.assertTrue((directory.parent / "baseline-default.json").exists())
             self.assertEqual(legacy.read_text(), "original")
             self.assertIn("12 distinct avatars", run.compact(report, None))
 
@@ -200,7 +200,7 @@ class RunnerTests(unittest.TestCase):
                 run.decode_console(bad)
 
     def test_autonomous_metrics_require_full_workload(self):
-        raw = dict(stress=False, gifHeavy=False, gifPlayback=dict(avatar=3, post=1), avatars=12, socialViews=["likes", "replies", "sats", "nested"],
+        raw = dict(stress=False, gifHeavy=False, gifPlayback=dict(avatar=0, post=1), avatars=12, socialViews=["likes", "replies", "sats", "nested"],
                    images=6, imports=48, jump=.4, cpu=2, peak=100000000,
                    phases=["unread", "scroll", "verify", "post", "back", "profile", "back", "note", "back"],
                    pushes=dict(post=.5, profile=.4, note=.3),
@@ -209,8 +209,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(metrics["callback.rate"]["median"], 100)
         self.assertEqual(metrics["stalls"]["median"], 1)
         self.assertEqual(metrics["slow"]["median"], 0)
-        for changes in [dict(gifHeavy=True), dict(gifPlayback={}), dict(gifPlayback=dict(avatar=1, post=0)),
-                        dict(gifPlayback=dict(avatar=0, post=1)), dict(socialViews=["likes", "replies", "sats"]), dict(avatars=3), dict(avatars=13), dict(imports=47), dict(images=1), dict(samples=[]), dict(samples=[[0, 10000, 1, 0]] * 800),
+        for changes in [dict(gifHeavy=True), dict(gifPlayback={}), dict(gifPlayback=dict(avatar=0, post=0)),
+                        dict(gifPlayback=dict(avatar=1, post=1)), dict(socialViews=["likes", "replies", "sats"]), dict(avatars=3), dict(avatars=13), dict(imports=47), dict(images=1), dict(samples=[]), dict(samples=[[0, 10000, 1, 0]] * 800),
                         dict(phases=[]), dict(jump=float("nan"))]:
             with self.assertRaises(ValueError):
                 run.autonomous_metrics(dict(raw, **changes), False)

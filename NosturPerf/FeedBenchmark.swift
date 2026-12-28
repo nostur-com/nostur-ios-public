@@ -24,7 +24,8 @@ struct PerformanceApp: App {
         defaults.removePersistentDomain(forName: "nostur.com.NosturPerf")
         if !selections.isEmpty { defaults.set(selections, forKey: "recorderSelections") }
         UserDefaults.standard.set(false, forKey: SettingsStore.Keys.appWideSeenTrackeriCloud)
-        if ReplayImageProtocol.mixed {
+        // Ordinary feeds inherit the app default. Preserve recorded-opening replay settings.
+        if ReplayImageProtocol.gifStress || OpeningReplay.enabled {
             UserDefaults.standard.set(true, forKey: SettingsStore.Keys.animatedPFPenabled)
         }
 #if NOSTUR_RECORD

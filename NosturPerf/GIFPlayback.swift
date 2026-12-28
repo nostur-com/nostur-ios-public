@@ -103,6 +103,9 @@ final class GIFPlayback {
     }
 
     var passed: Bool {
-        verified.values.allSatisfy { $0 >= (ReplayImageProtocol.gifStress ? 10 : 1) }
+        if ReplayImageProtocol.gifStress {
+            return verified.values.allSatisfy { $0 >= 10 }
+        }
+        return verified["avatar"] == 0 && verified["post", default: 0] > 0
     }
 }

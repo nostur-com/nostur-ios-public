@@ -33,11 +33,11 @@ These are screening rules. They cannot establish a cause or prove a visible hitc
 
 ## What these numbers cover
 
-Each scenario uses 12 signed author profiles with separate local URLs. Static pictures are 256, 512 or 768 pixel JPEGs. Mixed runs enable animated profile pictures in NosturPerf and use a looping 192×192 GIF for four profiles and a 480×300 GIF for one post per seven. GIF stress uses animated pictures for all profiles and GIFs for half the posts. Initial and incoming posts use the same mix. Each role reuses one synthetic 16-frame animation with a 60 ms frame delay. Encoding finishes before timing. The normal image pipelines handle fetching, decoding and caching. URLs change per launch and repeat within the run.
+Each scenario uses 12 signed author profiles with separate local URLs. Static pictures are 256, 512 or 768 pixel JPEGs. Quick and mixed runs use the app default of static avatars. Four profiles still supply 192×192 GIFs to exercise first-frame rendering. One post per seven plays a 480×300 GIF. GIF stress uses animated pictures for all profiles and GIFs for half the posts. Initial and incoming posts use the same mix. Each role reuses one synthetic 16-frame animation with a 60 ms frame delay. Encoding finishes before timing. The normal image pipelines handle fetching, decoding and caching. URLs change per launch and repeat within the run.
 
-Runs require at least four distinct loaded profile URLs to appear. During mixed scrolling the benchmark samples the center pixel of each playing Gifu view's backing layer while its center is inside the window. Three different colors on one view verify playback. Each role must pass on at least one view, or ten per role in GIF stress. Autonomous reports count verified view instances, which can include repeat visits. This check cannot measure compositor frame delivery or smoothness throughout an entire animation.
+Runs require at least four distinct loaded profile URLs to appear. During mixed scrolling the benchmark samples the center pixel of each playing Gifu view's backing layer while its center is inside the window. Three different colors on one view verify playback. Quick and mixed runs require at least one animated post and zero animated avatars. GIF stress requires ten of each. Autonomous reports count verified view instances, which can include repeat visits. This check cannot measure compositor frame delivery or smoothness throughout an entire animation.
 
-Use `baseline-gif.json` for mixed workloads and `baseline-social.json` for the other scenarios. Previous references stay in place.
+Use `baseline-default.json` for quick and mixed workloads, `baseline-gif.json` for GIF stress and `baseline-social.json` for the other scenarios. Previous references stay in place.
 
 The initial store includes 120 signed reactions and 40 branching conversations with two direct replies and one nested reply each. Every third root has cached zap totals. Runs check that nonzero like, reply and sat amounts appeared. Autonomous runs also require a nested reply to appear in post detail. This is a rendering workload. It does not send money, verify zap receipts or test live engagement updates. Signed interactions are seeded before timing and are separate from the 48 or 480 incoming feed events.
 
@@ -78,7 +78,7 @@ The original `--scenario quick` selects this same validation. iOS may require on
 
 Quick mode runs one measured sample after XCTest warm-up. In one app session it restores two unread posts, jumps to the next unread post, checks its ID and remaining count, then performs four faster drags through the mixed feed. It checks all seven content types across the session and verifies the 48 signed imports triggered by the first drag. App-wide metrics span navigation and scrolling.
 
-The first successful run creates `perf-results/quick/baseline-gif.json`. Read `perf-results/latest-quick.txt` for the latest successful comparison and elapsed time including device discovery, optional compilation and result export. One sample can flag a problem but cannot establish a trend. Confirm it with a full scenario.
+The first successful run creates `perf-results/quick/baseline-default.json`. Read `perf-results/latest-quick.txt` for the latest successful comparison and elapsed time including device discovery, optional compilation and result export. One sample can flag a problem but cannot establish a trend. Confirm it with a full scenario.
 
 ## Full XCTest measurements
 
