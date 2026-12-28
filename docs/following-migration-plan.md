@@ -44,6 +44,8 @@ Route all writers and kind 3 publication paths through the same checks. Audit Lo
 
 ## 2. Update feeds in place
 
+Commit `9fa127682` updates mounted columns for people changes. The focused simulator run passed 121 tests. Physical installation and launch succeeded. Manual import, viewport and second-device checks remain open.
+
 Separate membership changes from structural configuration in CloudAccountFeedChangeToken, NXColumnConfig, MainFeedsScreen, PhoneViewIsh and NXColumnView. Keep real account switches and feed settings changes working. Reuse NXColumnViewModel's realtime subscription path and OutboxLoader. Scope changes by account and feed source, coalesce rapid edits and ignore unchanged sets.
 
 - Update Following and follow-based Picture, Yak and Vine subscriptions without setting loading or reinitializing the view model. Leave unrelated lists, relay and discovery feeds alone. Check large-author relay limits and cover changes during subscription replacement.
@@ -53,6 +55,16 @@ Separate membership changes from structural configuration in CloudAccountFeedCha
 **Gate** — Test viewport and unread behavior, including follow packs and a second device. On iPhone during imports check feed switching, sparse pagination, tab switches, opening a notification post and returning, tap latency and sustained CPU/heat. Compare to the current build.
 
 ## 3. Add protected storage and copy in parallel
+
+### 3A. Offline preflight prototype
+
+`FollowingMigration` runs only in tests so far. Capture all rows for one account on their owning context before `CloudAccountBgFetchRequest.removeDuplicateAccounts` can merge or delete them. The current cleanup still runs unchanged. Never use cached getters for this capture because they discard malformed keys. The raw capture includes silent keys and must stay local. Only the public revision is eligible for the future Cloud store.
+
+- Defer missing public fields, invalid keys, public/private overlap, conflicting duplicate rows and changes during verification. A stored empty string represents an empty set. Missing data cannot establish that the account follows nobody.
+- The 1,000-key fixture uses 32,000 bytes for the packed keys and 64,999 bytes for the legacy string. Local keyed archives of the same prototype CKRecord measured about 35 KB and 68 KB respectively. Measure actual mirrored records in Development before deciding the representation.
+- Next, verify the existing Development schema, then add storage for immutable revisions and local progress. Integrate capture before duplicate cleanup, verify on a fresh context and recheck all source rows before advancing. Test interruptions and concurrent writers before enabling any migration. No schema changes or migration have been applied.
+
+### 3B. Storage and verification
 
 Keep the existing fields authoritative for this compatibility release. Add a dedicated CloudFollowingList per account in the Cloud store for the protected public set and hashtags. Prototype packed 32-byte keys, verify exact round trips and measure real record sizes before committing to the representation. Use separate immutable recovery revisions so overwriting a current record cannot destroy the previous list. Keep a durable local copy for offline use.
 
