@@ -9,6 +9,7 @@ struct NXAlreadySeenNewerPostCandidate: Hashable, Sendable {
     let id: String
     let createdAt: Int64
     var repostedID: String? = nil
+    var author: String? = nil
 }
 
 enum NXAlreadySeenNewerPosts {

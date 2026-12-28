@@ -147,6 +147,17 @@ public class CloudAccount: NSManagedObject {
 /// Value snapshot used to detect CloudKit changes to the parts of CloudAccount which drive
 /// account-backed feeds. NSManagedObject identity/equality cannot detect an in-place merge.
 struct CloudAccountFeedChangeToken: Equatable {
+    /// People change in place. Only these values require rebuilding a column.
+    struct Configuration: Equatable {
+        let objectID: NSManagedObjectID
+        let publicKey: String?
+        let followingHashtags: String?
+    }
+
+    var configuration: Configuration {
+        Configuration(objectID: objectID, publicKey: publicKey, followingHashtags: followingHashtags)
+    }
+
     let objectID: NSManagedObjectID
     let publicKey: String?
     let followingPubkeys: String?

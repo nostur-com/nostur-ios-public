@@ -10,7 +10,7 @@ import Foundation
 struct NXColumnConfig: Identifiable, Equatable {
 
     private var feedChangeToken: CloudFeedChangeToken?
-    private var accountFeedChangeToken: CloudAccountFeedChangeToken?
+    private var accountConfiguration: CloudAccountFeedChangeToken.Configuration?
 
     init(id: String, columnType: NXColumnType? = nil, accountPubkey: String? = nil, name: String) {
         self.id = id
@@ -18,13 +18,15 @@ struct NXColumnConfig: Identifiable, Equatable {
         self.accountPubkey = accountPubkey
         self.name = name
         self.feedChangeToken = columnType?.feed?.changeToken
-        self.accountFeedChangeToken = columnType?.feed?.account?.feedChangeToken
+        self.accountConfiguration = columnType?.feed?.account?.feedChangeToken.configuration
     }
     
     static func == (lhs: NXColumnConfig, rhs: NXColumnConfig) -> Bool {
         lhs.id == rhs.id
             && lhs.feedChangeToken == rhs.feedChangeToken
-            && lhs.accountFeedChangeToken == rhs.accountFeedChangeToken
+            // People are reconciled in place by the mounted column.
+            && lhs.accountPubkey == rhs.accountPubkey
+            && lhs.accountConfiguration == rhs.accountConfiguration
     }
     
     // Don't set id too long, because its also used for subscription ids and relays will fail if its too long

@@ -120,9 +120,10 @@ struct PhoneViewIsh: View {
             guard didCreate else { return }
             createFollowingFeed(la.account)
         }
-        .onChange(of: activeAccountFeedChangeToken) { _ in
+        .onValueChange(activeAccountFeedChangeToken) { previous, current in
             guard didCreate else { return }
             la.applyCloudAccountFeedChange()
+            guard previous?.configuration != current?.configuration else { return }
             createFollowingFeed(la.account)
         }
         .onReceive(receiveNotification(.navigateTo)) { notification in

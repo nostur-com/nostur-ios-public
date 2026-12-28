@@ -477,12 +477,17 @@ class NXColumnViewModel: ObservableObject {
                 let preservedWhileWaiting = currentPosts.count {
                     !oldIDs.contains($0.id) && !desiredIDs.contains($0.id)
                 }
-                let rebasedPosts = NXFeedUpdateRebaser.rebase(
+                var rebasedPosts = NXFeedUpdateRebaser.rebase(
                     old: oldPosts,
                     desired: desired,
                     current: currentPosts,
                     id: \.id
                 )
+                if let membership = self.membership {
+                    rebasedPosts.removeAll { post in
+                        !membership.authors.contains(post.pubkey) || (!oldIDs.contains(post.id) && !self.acceptsFollowPost(post))
+                    }
+                }
                 withTransaction(Transaction(animation: nil)) {
                     beforePublishing?()
                     self.viewState = .posts(rebasedPosts)
@@ -1457,7 +1462,6 @@ class NXColumnViewModel: ObservableObject {
         muteListUpdatedSub?.cancel()
         mutedWordsChangedSub?.cancel()
         blockListUpdatedSub?.cancel()
-        followsChangedSub?.cancel()
         explorePubkeysChangedSub?.cancel()
         resumeFeedSub?.cancel()
         pauseFeedSub?.cancel()
@@ -1490,6 +1494,7 @@ class NXColumnViewModel: ObservableObject {
         self.subscriptions.forEach { $0.cancel() }
         self.subscriptions.removeAll()
         self.config = config
+        listenForFollowsChanged(config)
         self.speedTest = speedTest
         listenForLateMediaUpdates(config)
         
@@ -1564,17 +1569,6 @@ class NXColumnViewModel: ObservableObject {
         saveLocalStateSub?.cancel()
         saveLocalStateSub = nil
         listenForSaveLocalFeedState(config)
-        
-        
-        // if config.columnType is .following / .picture / .vine / .yak
-        switch config.columnType {
-        case .following, .picture, .vine, .yak:
-            followsChangedSub?.cancel()
-            followsChangedSub = nil
-            if config.accountPubkey != EXPLORER_PUBKEY { listenForFollowsChanged(config) }
-        default:
-            break
-        }
         
         
         blockListUpdatedSub?.cancel()
@@ -1866,6 +1860,9 @@ class NXColumnViewModel: ObservableObject {
     }
     
     private var followsChangedSub: AnyCancellable?
+    private var membership: NXFollowMembership?
+    private var followRefresh: Task<Void, Never>?
+    private var followRefreshSince: Int?
     @MainActor
     private func pruneExplorePosts() {
         let allowed = AppState.shared.rawExplorePubkeys
@@ -1906,17 +1903,101 @@ class NXColumnViewModel: ObservableObject {
     }
     
     @MainActor
-    private func listenForFollowsChanged(_ config: NXColumnConfig) {
-        guard followsChangedSub == nil else { return }
-        followsChangedSub = receiveNotification(.followsChanged)
-            .debounce(for: .seconds(2.0), scheduler: RunLoop.main)
-            .throttle(for: .seconds(8.0), scheduler: RunLoop.main, latest: true)
-            .sink { [weak self] _ in
-                ConnectionPool.shared.closeSubscription(config.id)
-                self?.sendRealtimeReq(config)
-            }
+    func listenForFollowsChanged(_ config: NXColumnConfig) {
+        followsChangedSub?.cancel()
+        followRefresh?.cancel()
+        followRefreshSince = nil
+        membership = nil
+        switch config.columnType {
+        case .following: break
+        case .picture, .vine, .yak:
+            guard config.mediaFeedSourceSnapshot == .follows else { return }
+        default: return
+        }
+        guard let account = config.account, account.publicKey != EXPLORER_PUBKEY else { return }
+        membership = NXFollowMembership(.init(account))
+        // FollowingStore records changes on the main actor, including CloudKit
+        // merges. Legacy followsChanged notifications have no account identity.
+        followsChangedSub = FollowingGuardian.shared.followingStore.changes
+            .sink { [weak self] change in self?.applyMembership(change.snapshot) }
     }
-    
+
+    @MainActor
+    private func acceptsFollowPost(_ post: NRPost) -> Bool {
+        membership?.accepts(post.pubkey, createdAt: post.created_at) ?? true
+    }
+
+    @MainActor
+    private func acceptsCandidate(_ candidate: NXAlreadySeenNewerPostCandidate) -> Bool {
+        guard let author = candidate.author else { return true }
+        return membership?.accepts(author, createdAt: candidate.createdAt) ?? true
+    }
+
+    @MainActor
+    private func applyMembership(_ snapshot: FollowingStore.Snapshot) {
+        let now = Int(Date().timeIntervalSince1970)
+        guard var config, var updated = membership,
+              updated.update(snapshot, at: Int64(now),
+                             hasRows: !currentNRPostsOnScreen.isEmpty) else { return }
+        let gainedAuthors = !updated.authors.isSubset(of: membership?.authors ?? [])
+        membership = updated
+        if config.mediaFeedSourceSnapshot == .follows {
+            config.mediaAllowedPubkeysSnapshot = updated.authors
+            self.config = config
+            listenForLateMediaUpdates(config)
+        }
+        let allowed = updated.authors
+        if heldNewerPosts.contains(where: { !allowed.contains($0.pubkey) }) {
+            heldNewerPosts.removeAll { !allowed.contains($0.pubkey) }
+        }
+        alreadySeenNewerCandidates = alreadySeenNewerCandidates.filter { acceptsCandidate($0.value) }
+        reconcileUnreadPostIDs()
+        refreshAlreadySeenNewerPosts(for: currentNRPostsOnScreen)
+        if currentNRPostsOnScreen.contains(where: { !allowed.contains($0.pubkey) }) {
+            let generation = feedSessionGeneration
+            let apply: () -> [String] = { [weak self] in
+                guard let self else { return [] }
+                let posts = self.currentNRPostsOnScreen
+                guard generation == self.feedSessionGeneration, let current = self.membership else { return posts.map(\.id) }
+                let kept = posts.filter { current.authors.contains($0.pubkey) }
+                if kept.count != posts.count {
+                    if let anchor = self.vmInner.readingPostID, let index = posts.firstIndex(where: { $0.id == anchor }),
+                       !current.authors.contains(posts[index].pubkey) {
+                        let next = posts[index...].first { current.authors.contains($0.pubkey) }
+                        self.vmInner.readingPostID = (next ?? kept.last)?.id
+                    }
+                    withTransaction(Transaction(animation: nil)) { self.viewState = .posts(kept) }
+                    self.vmInner.updateIsAtTopSubject.send()
+                }
+                return kept.map(\.id)
+            }
+            if isVisible, let anchored = vmInner.performAnchoredFeedUpdate {
+                anchored(NXFeedViewport.unreadRemovalCoverReason, apply)
+            } else {
+                _ = apply()
+            }
+        }
+        followRefresh?.cancel()
+        if gainedAuthors, case .timeout = viewState { viewState = .posts([]) }
+        guard isVisible, !isPaused else { return }
+        let columnID = config.id
+        let since = followRefreshSince ?? now
+        followRefreshSince = since
+        followRefresh = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled, let self, self.isVisible, !self.isPaused,
+                  let live = self.config, live.id == columnID,
+                  !AppState.shared.appIsInBackground || IS_CATALYST else { return }
+            self.followRefreshSince = nil
+            if self.currentNRPostsOnScreen.isEmpty, let membership = self.membership, membership.authors.count > 1 {
+                self.loadLocal(live)
+                self.scheduleInitialRemoteFetch(live)
+            }
+            ConnectionPool.shared.closeSubscription(live.id)
+            self.sendRealtimeReq(live, sinceOverride: since)
+        }
+    }
+
     @MainActor
     private func listenForOwnNewPostSaved(_ config: NXColumnConfig) {
         guard newPostSavedSub == nil else { return }
@@ -2098,6 +2179,7 @@ class NXColumnViewModel: ObservableObject {
             && !currentNRPostsOnScreen.isEmpty
         mediaUpdatesAvailable = false
         self.config = config
+        listenForFollowsChanged(config)
         clearLatestFeedSession()
 #if DEBUG
         speedTest?.start(trigger: "reload", feedName: config.name)
@@ -2318,6 +2400,7 @@ class NXColumnViewModel: ObservableObject {
         var temporaryConfig = currentConfig
         refreshMediaSnapshots(in: &temporaryConfig, sourceOverride: source)
         config = temporaryConfig
+        listenForFollowsChanged(temporaryConfig)
         mediaSearchTimedOut = false
         mediaUpdatesAvailable = false
         listenForLateMediaUpdates(temporaryConfig)
@@ -2646,6 +2729,8 @@ class NXColumnViewModel: ObservableObject {
             lastBecameInactiveAt = Date()
         }
         self.realTimeReqTask?.cancel()
+        followRefresh?.cancel()
+        followRefreshSince = nil
         
         switch config.columnType {
         case .picture(_), .vine(_), .yak(_):
@@ -3169,6 +3254,13 @@ class NXColumnViewModel: ObservableObject {
     }
 
     @MainActor
+    private func currentMediaConfig(_ config: NXColumnConfig) -> NXColumnConfig {
+        guard config.mediaFeedSourceSnapshot == .follows, let live = self.config,
+              live.id == config.id, live.mediaFeedSourceSnapshot == .follows else { return config }
+        return live
+    }
+
+    @MainActor
     private func _loadLocal(
         _ config: NXColumnConfig,
         older: Bool = false,
@@ -3176,9 +3268,10 @@ class NXColumnViewModel: ObservableObject {
         requestedAt: Date,
         completion: (() -> Void)? = nil
     ) {
+        // Import and pagination callbacks can hold a pre-edit media snapshot.
+        let config = currentMediaConfig(config)
         let currentNRPostsOnScreen = self.currentNRPostsOnScreen
-        
-        
+
         let repliesEnabled = config.repliesEnabled
         
         if config.continue && !didLoadFirstLocalState && currentNRPostsOnScreen.isEmpty, let feedId = config.feed?.id?.uuidString { // very first load from local saved state
@@ -3226,7 +3319,7 @@ class NXColumnViewModel: ObservableObject {
                                 return
                             }
                             self.refreshSyncedUnreadEligibility()
-                            let nrPosts = self.postsForRestore(savedPosts, readingID: localFeedState.scrollToId, config: config)
+                            let nrPosts = self.postsForRestore(savedPosts.filter { self.acceptsFollowPost($0) }, readingID: localFeedState.scrollToId, config: config)
                             guard !nrPosts.isEmpty else {
                                 // Saved IDs can belong to a previously selected
                                 // media source. Fall back to the normal local query
@@ -3678,7 +3771,7 @@ class NXColumnViewModel: ObservableObject {
     }
 
     @MainActor
-    private func sendRealtimeReq(_ config: NXColumnConfig) {
+    private func sendRealtimeReq(_ config: NXColumnConfig, sinceOverride: Int? = nil) {
         if config.accountPubkey == EXPLORER_PUBKEY { ExploreDiscovery.shared.refreshIfNeeded() }
         switch config.columnType {
         case .following(let feed):
@@ -3694,6 +3787,7 @@ class NXColumnViewModel: ObservableObject {
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
+            else if let membership { membership.realtimeAuthors() }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
             }
@@ -3714,7 +3808,7 @@ class NXColumnViewModel: ObservableObject {
                 QUERY_FOLLOWING_KINDS_WITH_REPLIES.subtracting(removeSeperateFeedKinds).subtracting( !feed.repliesEnabled ? REPLY_KINDS : [])
             }
             
-            let filters = followingReqFilters(pubkeys, since: NTimestamp(date: Date.now).timestamp, kinds: kinds)
+            let filters = followingReqFilters(pubkeys, since: sinceOverride ?? NTimestamp(date: Date.now).timestamp, kinds: kinds)
             
             outboxReq(NostrEssentials.ClientMessage(type: .REQ, subscriptionId: config.id, filters: filters), activeSubscriptionId: config.id)
         case .picture(let feed), .vine(let feed), .yak(let feed):
@@ -3740,6 +3834,7 @@ class NXColumnViewModel: ObservableObject {
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
+            else if let membership { membership.realtimeAuthors() }
             else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
                 Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
             }
@@ -3757,15 +3852,15 @@ class NXColumnViewModel: ObservableObject {
             
             let filters = switch config.columnType {
                 case .vine(_):
-                pubkeyOrHashtagReqFilters(pubkeys, hashtags: hashtags, since: NTimestamp(date: Date.now).timestamp, kinds: [34236,5])
+                pubkeyOrHashtagReqFilters(pubkeys, hashtags: hashtags, since: sinceOverride ?? NTimestamp(date: Date.now).timestamp, kinds: [34236,5])
                 case .yak(_):
-                pubkeyOrHashtagReqFilters(pubkeys, hashtags: hashtags, since: NTimestamp(date: Date.now).timestamp, kinds: [1222,1244,5])
+                pubkeyOrHashtagReqFilters(pubkeys, hashtags: hashtags, since: sinceOverride ?? NTimestamp(date: Date.now).timestamp, kinds: [1222,1244,5])
                 default: // .picture: // kind:20 + hashtags + kind:1-k20-tag
-                pubkeyOrHashtagReqFilters(pubkeys, hashtags: hashtags, since: NTimestamp(date: Date.now).timestamp, kinds: [20,5]) + [Filters(
+                pubkeyOrHashtagReqFilters(pubkeys, hashtags: hashtags, since: sinceOverride ?? NTimestamp(date: Date.now).timestamp, kinds: [20,5]) + [Filters(
                     authors: pubkeys,
                     kinds: [1],
                     tagFilter: TagFilter(tag: "k", values: ["20"]),
-                    since: NTimestamp(date: Date.now).timestamp
+                    since: sinceOverride ?? NTimestamp(date: Date.now).timestamp
                 )]
             }
             
@@ -4549,7 +4644,7 @@ class NXColumnViewModel: ObservableObject {
     @MainActor
     private func recordAlreadySeenNewerCandidates(_ candidates: [NXAlreadySeenNewerPostCandidate]) {
         guard !candidates.isEmpty else { return }
-        for candidate in candidates {
+        for candidate in candidates where acceptsCandidate(candidate) {
             alreadySeenNewerCandidates[candidate.id] = candidate
         }
 
@@ -5363,7 +5458,8 @@ extension NXColumnViewModel {
                 NXAlreadySeenNewerPostCandidate(
                     id: $0.id,
                     createdAt: $0.created_at,
-                    repostedID: ($0.kind == 6 || $0.kind == 16) ? $0.firstQuoteId : nil
+                    repostedID: ($0.kind == 6 || $0.kind == 16) ? $0.firstQuoteId : nil,
+                    author: $0.pubkey
                 )
             }
         let candidateEvents = NXFeedPage.candidates(
@@ -5620,9 +5716,10 @@ extension NXColumnViewModel {
 
     @MainActor
     public func putOnScreen(_ addedPosts: [NRPost], config: NXColumnConfig, insertAtEnd: Bool = false, revealAtTop: Bool = false, revealAsUnread: Bool = false, completion: (() -> Void)? = nil) {
+        let eligiblePosts = membership == nil ? addedPosts : addedPosts.filter { acceptsFollowPost($0) }
         let addedPosts = config.accountPubkey == EXPLORER_PUBKEY
             ? addedPosts.filter { AppState.shared.rawExplorePubkeys.contains($0.pubkey) }
-            : addedPosts
+            : eligiblePosts
 
         if isViewPaused, case .posts = viewState {
             needsCatchUpOnViewResume = true
@@ -5907,7 +6004,7 @@ extension NXColumnViewModel {
                         return currentPosts.map(\.id)
                     }
                     let currentIDs = Set(currentPosts.map(\.id))
-                    let actualPostsToAppend = postsToAppend.filter { !currentIDs.contains($0.id) }
+                    let actualPostsToAppend = postsToAppend.filter { !currentIDs.contains($0.id) && self.acceptsFollowPost($0) }
                     guard !actualPostsToAppend.isEmpty else {
                         completion?()
                         self.didFinish()
