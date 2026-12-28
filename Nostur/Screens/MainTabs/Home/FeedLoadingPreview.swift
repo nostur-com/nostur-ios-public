@@ -3,18 +3,14 @@ import UIKit
 
 /// A lightweight first-load surface that is already present when an adjacent
 /// page is revealed. It does not instantiate posts or start feed requests.
-struct FeedLoadingPreview<Title: View>: View {
+struct FeedLoadingPreview: View {
     @Environment(\.theme) private var theme
     @Environment(\.feedPageIsExposed) private var isExposed
     @ObservedObject private var settings: SettingsStore = .shared
     private let fullWidthOverride: Bool?
-    private let title: Title
-    private let message: String?
 
-    init(message: String? = nil, fullWidth: Bool? = nil, @ViewBuilder title: () -> Title) {
-        self.message = message
+    init(fullWidth: Bool? = nil) {
         self.fullWidthOverride = fullWidth
-        self.title = title()
     }
 
     var body: some View {
@@ -22,22 +18,11 @@ struct FeedLoadingPreview<Title: View>: View {
             GeometryReader { geometry in
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
-                        title
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Spacer(minLength: 8)
                         ProgressView()
                             .accessibilityLabel("Loading feed")
+                        Spacer(minLength: 8)
                     }
                     .padding(16)
-
-                    if let message {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
-                    }
 
                     VStack(spacing: 0) {
                         ForEach(0..<5) { index in

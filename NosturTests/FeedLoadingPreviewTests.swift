@@ -14,9 +14,7 @@ final class FeedLoadingPreviewTests: XCTestCase {
             theme.background = theme.listBackground
             theme.lineColor = theme.listBackground
             theme.primary = dark ? .white : .black
-            let content = FeedLoadingPreview(fullWidth: fullWidth) {
-                Label("Photos", systemImage: "photo")
-            }
+            let content = FeedLoadingPreview(fullWidth: fullWidth)
             .environment(\.theme, theme)
             .environment(\.colorScheme, dark ? .dark : .light)
             let host = UIHostingController(rootView: content)
@@ -39,8 +37,8 @@ final class FeedLoadingPreviewTests: XCTestCase {
             attachment.name = "Feed loading preview \(dark ? "dark" : "light") \(fullWidth ? "full width" : "compact")"
             attachment.lifetime = .keepAlways
             add(attachment)
-            // The incoming page's leading strip is visible before its central
-            // spinner/title. It must contain feed-shaped content, not a blank panel.
+            // The incoming page's leading strip is visible before its spinner.
+            // It must contain feed-shaped content, not a blank panel.
             XCTAssertGreaterThan(try visibleLeadingEdgePixels(in: image, dark: dark), 500)
         }
     }

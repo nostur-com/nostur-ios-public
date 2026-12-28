@@ -502,13 +502,11 @@ struct MainFeedsScreen: View {
                         DiscoverLists().environmentObject(discoverListsVM)
                             .overlay {
                                 if discoveryFeedIsLoading("DiscoverLists") {
-                                    FeedLoadingPreview { FeedMenuLabel(feed: .init(tab: "DiscoverLists")) }
+                                    FeedLoadingPreview()
                                 }
                             }
                     } else {
-                        FeedLoadingPreview {
-                            FeedMenuLabel(feed: .init(tab: "DiscoverLists"))
-                        }
+                        FeedLoadingPreview()
                     }
                 }
                 .modifier(FeedPagePosition(relativeIndex: pagePosition(.init(tab: "DiscoverLists")), motion: feedSwipeMotion))
@@ -518,19 +516,17 @@ struct MainFeedsScreen: View {
                         Streams().environmentObject(streamsVM)
                             .overlay {
                                 if discoveryFeedIsLoading("Streams") {
-                                    FeedLoadingPreview { FeedMenuLabel(feed: .init(tab: "Streams")) }
+                                    FeedLoadingPreview()
                                 }
                             }
                     } else {
-                        FeedLoadingPreview {
-                            FeedMenuLabel(feed: .init(tab: "Streams"))
-                        }
+                        FeedLoadingPreview()
                     }
                 }
                 .modifier(FeedPagePosition(relativeIndex: pagePosition(.init(tab: "Streams")), motion: feedSwipeMotion))
 
                 // Only instantiate discovery content after selection, as before.
-                // An inactive page previews its name without starting network work.
+                // An inactive page shows placeholder rows without starting network work.
                 ForEach(discoveryFeeds) { feed in
                     GeometryReader { geometry in
                         Group {
@@ -545,15 +541,13 @@ struct MainFeedsScreen: View {
                                 default: EmptyView()
                                 }
                             } else {
-                                FeedLoadingPreview {
-                                    FeedMenuLabel(feed: feed)
-                                }
+                                FeedLoadingPreview()
                             }
                         }
                         .environment(\.availableWidth, geometry.size.width)
                         .overlay {
                             if selectedSubTab == feed.tab && discoveryFeedIsLoading(feed.tab) {
-                                FeedLoadingPreview { FeedMenuLabel(feed: feed) }
+                                FeedLoadingPreview()
                             }
                         }
                     }
