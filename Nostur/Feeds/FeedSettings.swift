@@ -54,8 +54,13 @@ final class FeedSettingsDraft: ObservableObject {
         }
         UserDefaults.standard.set(vineAutoplayAudio, forKey: "vine_autoplay_audio_enabled")
         if followingHashtags != originalFollowingHashtags, let account = feed.account {
-            account.followingHashtags = followingHashtags
-            account.publishNewContactList()
+            let added = followingHashtags.subtracting(originalFollowingHashtags)
+            let removed = originalFollowingHashtags.subtracting(followingHashtags)
+            FollowingGuardian.shared.changeFollows(of: account) {
+                // Apply only the changes. The list can load after this draft was made.
+                account.followingHashtags = account.followingHashtags.union(added).subtracting(removed)
+                account.publishNewContactList()
+            }
         }
         feed.markUserEdited()
         DataProvider.shared().saveToDiskNow(.viewContext)

@@ -14,6 +14,8 @@ struct FollowButton: View {
     // To lock FollowButton to this account (instead of current active account) (TODO)
 //    public var forAccountPubkey: String? = nil
 //    @State private var forAccount: CloudAccount? = nil
+
+    @State private var showStartNewList: Bool = false
     
     @ObservedObject private var fg: FollowingGuardian = .shared
     
@@ -26,6 +28,8 @@ struct FollowButton: View {
             guard isFullAccount() else { showReadOnlyMessage(); return }
             guard let la = AccountsState.shared.loggedInAccount else { return }
             
+            guard fg.didReceiveContactListThisSession else { showStartNewList = true; return }
+
             if la.isFollowing(pubkey: pubkey) {
                 if !isPrivateFollowing(pubkey) {
                     followState = .privateFollowing
@@ -43,16 +47,35 @@ struct FollowButton: View {
         } label: {
             FollowButtonInner(isFollowing: followState == .following || followState == .privateFollowing, isPrivateFollowing: followState == .privateFollowing)
         }
-        .disabled(!fg.didReceiveContactListThisSession)
+        .disabled(disabled || (!fg.didReceiveContactListThisSession && !canStartNewList))
+        // Not a confirmationDialog: iOS 26 hides its Cancel button
+        .alert("No following list found. Start a new one?", isPresented: $showStartNewList) {
+            Button("Start new list") {
+                guard let la = AccountsState.shared.loggedInAccount else { return }
+                disabled = true
+                Task { @MainActor in
+                    defer { disabled = false }
+                    guard await fg.startContactList(for: la.account) else { return }
+                    followState = .following
+                    la.follow(pubkey, privateFollow: false)
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("If you already follow people in another app, the new list can replace that list.")
+        }
         
         .onAppear {
             guard let la = AccountsState.shared.loggedInAccount else { return }
             followState = getFollowState(la.account, pubkey: pubkey)
+            Task { await fg.searchContactList(for: la.account) }
         }
         
         .onReceive(receiveNotification(.activeAccountChanged)) { notification in
             let account = notification.object as! CloudAccount
+            showStartNewList = false
             followState = getFollowState(account, pubkey: pubkey)
+            Task { await fg.searchContactList(for: account) }
         }
         
         // TODO: Should also pass and check account on .followsChanged
@@ -74,6 +97,11 @@ struct FollowButton: View {
         else {
             return .unfollowed
         }
+    }
+
+    private var canStartNewList: Bool {
+        guard let la = AccountsState.shared.loggedInAccount else { return false }
+        return fg.canStartContactList(for: la.account)
     }
 }
 

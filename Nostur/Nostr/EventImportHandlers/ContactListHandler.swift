@@ -14,12 +14,9 @@ func handleContactList(_ event: NEvent, subscriptionId: String?) {
         if ExploreAuthors.seeds.contains(event.publicKey) {
             Task { @MainActor in ExploreDiscovery.shared.receive(event) }
         }
-        if event.publicKey == AccountsState.shared.activeAccountPublicKey { // To enable Follow button we need to have received a contact list
+        if AccountsState.shared.bgAccountPubkeys.contains(event.publicKey) {
             DispatchQueue.main.async {
-                FollowingGuardian.shared.didReceiveContactListThisSession = true
-#if DEBUG
-                L.og.info("🙂🙂 FollowingGuardian.didReceiveContactListThisSession")
-#endif
+                FollowingGuardian.shared.receivedNewContactList(event)
             }
         }
 

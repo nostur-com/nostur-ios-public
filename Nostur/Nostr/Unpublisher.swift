@@ -54,6 +54,11 @@ class Unpublisher {
         return cancellationId
     }
     
+    @MainActor
+    func queuedContactList(of pubkey: String) -> NEvent? {
+        queue.last { $0.type == .contactList && $0.nEvent.publicKey == pubkey }?.nEvent
+    }
+
     func publish(_ nEvent: NEvent, cancellationId: UUID? = nil, lockToThisRelay: RelayData? = nil) -> UUID {
         // if an event with the same id is already in the queue, replace it and reset the timer
         if queue.first(where: { $0.nEvent.id == nEvent.id }) != nil {

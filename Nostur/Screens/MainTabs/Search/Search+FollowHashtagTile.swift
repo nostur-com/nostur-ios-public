@@ -38,13 +38,17 @@ struct FollowHashtagTile: View {
     }
     
     func follow(_ hashtag:String) {
-        account.followingHashtags.insert(hashtag)
-        account.publishNewContactList()
+        FollowingGuardian.shared.changeFollows(of: account) {
+            account.followingHashtags.insert(hashtag)
+            account.publishNewContactList()
+        }
     }
-    
+
     func unfollow(_ hashtag:String) {
-        account.followingHashtags.remove(hashtag)
-        account.publishNewContactList()
+        FollowingGuardian.shared.changeFollows(of: account) {
+            account.followingHashtags.remove(hashtag)
+            account.publishNewContactList()
+        }
     }
 }
 

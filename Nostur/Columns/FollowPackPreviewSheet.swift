@@ -30,8 +30,10 @@ struct FollowPackPreviewSheet: View {
             NXColumnView(config: config, isVisible: true, header: {
                 if let la = AccountsState.shared.loggedInAccount, !didFollow && la.account.isFullAccount && config.pubkeys.count > 1 {
                     Button("Follow all \(config.pubkeys.count) people on this list") {
-                        la.multiFollow(config.pubkeys)
-                        didFollow = true
+                        FollowingGuardian.shared.changeFollows(of: la.account) {
+                            la.multiFollow(config.pubkeys)
+                            didFollow = true
+                        }
                     }
                     .frame(height: 40)
                     .frame(maxWidth: .infinity, alignment: .center) // Make toolbar background fill full width

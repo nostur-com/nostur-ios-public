@@ -278,16 +278,19 @@ extension NRContact {
     }
     
     @MainActor public func follow(privateFollow: Bool = false, la laOrNil: LoggedInAccount? = nil) {
-        self.couldBeImposter = 0
-        self.similarToPubkey = nil
-        
         guard let la = (laOrNil ?? AccountsState.shared.loggedInAccount) else { return }
-        la.follow(pubkey, privateFollow: privateFollow)
+        FollowingGuardian.shared.changeFollows(of: la.account) {
+            self.couldBeImposter = 0
+            self.similarToPubkey = nil
+            la.follow(self.pubkey, privateFollow: privateFollow)
+        }
     }
-    
+
     @MainActor public func unfollow(_ laOrNil: LoggedInAccount? = nil) {
         guard let la = (laOrNil ?? AccountsState.shared.loggedInAccount) else { return }
-        la.unfollow(pubkey)
+        FollowingGuardian.shared.changeFollows(of: la.account) {
+            la.unfollow(self.pubkey)
+        }
     }
     
     
