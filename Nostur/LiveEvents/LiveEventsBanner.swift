@@ -92,6 +92,8 @@ struct LiveEventsBanner: View {
                     }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
+                    // Bordered glass is see-through; the feed reply icon sits behind this control.
+                    .background(theme.listBackground, in: Capsule())
                     .accessibilityLabel("Undo hide")
                     .transition(.move(edge: .leading).combined(with: .opacity))
                     .task(id: undoID) {
