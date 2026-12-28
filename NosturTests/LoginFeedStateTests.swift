@@ -130,8 +130,11 @@ final class LoginFeedStateTests: XCTestCase {
         vm.viewState = .timeout
         let refreshed = expectation(description: "Explore refreshes after contact list import")
         vm.onLocalRefresh = { refreshed.fulfill() }
-        AppState.shared.rawExplorePubkeys = [String(repeating: "d", count: 64)]
+        let expectedAuthors: Set<String> = [String(repeating: "d", count: 64)]
+        AppState.shared.rawExplorePubkeys = expectedAuthors
         await fulfillment(of: [refreshed], timeout: 1.0)
+        XCTAssertTrue(AppState.shared.rawExplorePubkeys == expectedAuthors,
+                      "Expected only the test author after refresh, found \(AppState.shared.rawExplorePubkeys.count) authors")
         guard case .timeout = vm.viewState else {
             return XCTFail("Contact discovery must refresh incrementally without resetting the feed")
         }
