@@ -1664,6 +1664,12 @@ class NXColumnViewModel: ObservableObject {
             }
     }
     
+    /// Tests override this, because discovery replaces the shared Explore authors.
+    @MainActor
+    func openExploreDiscovery() {
+        ExploreDiscovery.shared.open()
+    }
+
     @MainActor
     private func firstLoad(_ config: NXColumnConfig) {
         let resumeWhereLeftOff = config.continue
@@ -1676,7 +1682,7 @@ class NXColumnViewModel: ObservableObject {
         scheduleInitialFeedTimeout(for: config)
         scheduleSelectedRelayRecovery(for: config)
         if config.accountPubkey == EXPLORER_PUBKEY, isVisible {
-            ExploreDiscovery.shared.open()
+            openExploreDiscovery()
             // The author-change listener starts the first load once the cache is ready.
             // Avoid consuming the one-shot saved position against an empty author set.
             guard !AppState.shared.rawExplorePubkeys.isEmpty else { return }
