@@ -26,28 +26,35 @@ struct NXUnreadCounterView: View {
                     NXUnreadCounterView15(unreadCount: unreadState.unreadCount)
                 }
             }
-            .offset(x: offsetX + dragOffset.width,
-                    y: offsetY + dragOffset.height)
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
-                        dragOffset = value.translation
-                    }
-                    .onEnded { value in
-                        let newX = offsetX + value.translation.width
-                        let newY = offsetY + value.translation.height
+            .offset(x: IS_CATALYST ? 0 : offsetX + dragOffset.width,
+                    y: IS_CATALYST ? 0 : offsetY + dragOffset.height)
+            .modifier { view in
+                if IS_CATALYST {
+                    view
+                }
+                else {
+                    view.gesture(
+                        DragGesture()
+                            .onChanged { value in
+                                dragOffset = value.translation
+                            }
+                            .onEnded { value in
+                                let newX = offsetX + value.translation.width
+                                let newY = offsetY + value.translation.height
 
-                        // Constrain position within screen bounds with padding
-                        let minX: CGFloat = -(ScreenSpace.shared.mainTabSize.width - 91)
-                        let minY: CGFloat = 0
-                        let maxX: CGFloat = 0
-                        let maxY: CGFloat = ScreenSpace.shared.mainTabSize.height - 296
+                                // Constrain position within screen bounds with padding
+                                let minX: CGFloat = -(ScreenSpace.shared.mainTabSize.width - 91)
+                                let minY: CGFloat = 0
+                                let maxX: CGFloat = 0
+                                let maxY: CGFloat = ScreenSpace.shared.mainTabSize.height - 296
 
-                        offsetX = min(max(newX, minX), maxX)
-                        offsetY = min(max(newY, minY), maxY)
-                        dragOffset = .zero
-                    }
-            )
+                                offsetX = min(max(newX, minX), maxX)
+                                offsetY = min(max(newY, minY), maxY)
+                                dragOffset = .zero
+                            }
+                    )
+                }
+            }
             .onTapGesture(perform: onTap)
 #if NOSTUR_PERF
             .accessibilityElement(children: .ignore)
