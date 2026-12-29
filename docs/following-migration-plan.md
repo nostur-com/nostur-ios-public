@@ -190,7 +190,13 @@ Use the shared follow button to unfollow public accounts in one tap. Stop creati
 
 **4B visibility checks.** All 81 focused simulator tests passed, including owner mismatch, conflicting copies, an unrelated list with the same name, background refresh and the 1,000-follow wipe and restore. Simulator build `85ffcfd3` launched and Mac Catalyst built. Manual account switching and cross-device behavior remain unverified. Automatic migration is off.
 
-Before enabling live silent-list copies, handle late additions, out-of-order imports, concurrent creation and deletion. Connect the quiet notice and switch verified accounts to public-only Following on iOS, iPadOS and Mac Catalyst together. The public recovery writer's enrollment flag must not decide who receives this migration.
+**4B reconciliation in isolated stores.** The receipt now holds a sorted set of owner-specific SHA-256 fingerprints, one per copied key, with a checksum. This replaces the single fingerprint used only in 4A tests. It grows by about 43 KB per 1,000 people in CloudTask. A retry adds only previously unseen legacy members to the current private feed. Removing someone from the feed, renaming it and unpinning it survive retries. A missing feed with an existing receipt stays missing. New additions in that case remain in legacy storage for later reconciliation. A receipt alone is not proof that this device can switch to public-only Following.
+
+Matching private copies keep the earliest record and combine read progress. Matching receipts also keep the earliest record. Ambiguous creation dates, divergent edits, invalid receipts or conflicting ownership defer migration. No device-local Core Data IDs decide which record survives.
+
+**4B reconciliation checks.** All 84 focused simulator tests passed. New coverage includes matching and conflicting copies, a late addition after manual removals, a damaged receipt and a missing list. Simulator build `58bcbaac` launched and Mac Catalyst built. No real accounts were migrated.
+
+Before enabling automatic copies, test out-of-order imports and edits across devices, including a deletion during migration. Connect the quiet notice and switch verified accounts to public-only Following on iOS, iPadOS and Mac Catalyst together. The public recovery writer's enrollment flag must not decide who receives this migration.
 
 Use a normal private CloudFeed of type pubkeys with sharing off and no public list identifier. Scope ownership and visibility to the originating account, checking list pickers and desktop columns too. Pin it initially. Give migration a stable account-specific identity independent of the display name. Never merge by name or reuse a public list.
 

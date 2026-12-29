@@ -453,3 +453,105 @@ extension FollowingMigrationTests {
         XCTAssertNotEqual(CloudFeed.silentFollowsID(owner: owner), CloudFeed.silentFollowsID(owner: jim))
     }
 }
+
+extension FollowingMigrationTests {
+    func testLateSilentAdditionDoesNotReplayRemovedPeopleOrOverwriteEdits() async throws {
+        let row = account(jim)
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let feed = try XCTUnwrap(context.fetch(CloudFeed.fetchRequest()).first)
+        let manual = String(repeating: "d", count: 64)
+        let late = String(repeating: "e", count: 64)
+        feed.contactPubkeys = [manual]
+        feed.name = "My reading"
+        feed.showAsTab = false
+        row.privateFollowingPubkeys_ = silent + " " + late
+        try context.save()
+        let original = LegacyFollowingRow(row)
+        let queued = Unpublisher.shared.queue.map { $0.nEvent.id }
+        let result = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let id = CloudFeed.silentFollowsID(owner: owner)
+        XCTAssertEqual(result, .verified(id, count: 2))
+        context.refresh(feed, mergeChanges: false)
+        XCTAssertEqual(feed.contactPubkeys, [manual, late])
+        XCTAssertEqual(feed.name, "My reading")
+        XCTAssertFalse(feed.showAsTab)
+        context.refresh(row, mergeChanges: false)
+        XCTAssertEqual(LegacyFollowingRow(row), original)
+        XCTAssertEqual(queued, Unpublisher.shared.queue.map { $0.nEvent.id })
+        feed.contactPubkeys = [manual]
+        try context.save()
+        let retry = try await SilentFollowMigration.copy(owner: owner, in: container)
+        XCTAssertEqual(retry, .previouslyCopied(id))
+        context.refresh(feed, mergeChanges: false)
+        XCTAssertEqual(feed.contactPubkeys, [manual])
+        XCTAssertEqual(try context.count(for: CloudTask.fetchRequest()), 1)
+    }
+
+    func testConcurrentPrivateCopiesConvergeOnlyWhenEquivalent() async throws {
+        _ = account(jim)
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let feed = try XCTUnwrap(context.fetch(CloudFeed.fetchRequest()).first)
+        let marker = try XCTUnwrap(context.fetch(CloudTask.fetchRequest()).first)
+        let duplicate = CloudFeed(context: context)
+        duplicate.id = feed.id
+        duplicate.type = feed.type
+        duplicate.accountPubkey = owner
+        duplicate.name = feed.name
+        duplicate.createdAt = try XCTUnwrap(feed.createdAt).addingTimeInterval(60)
+        duplicate.showAsTab = feed.showAsTab
+        duplicate.continue = feed.continue
+        duplicate.wotEnabled = feed.wotEnabled
+        duplicate.contactPubkeys = [jim]
+        duplicate.lastRead = ["read-on-phone"]
+        let other = CloudTask(context: context)
+        other.type = .silentFollowsCopied
+        other.accountPubkey_ = owner
+        other.value = marker.value
+        other.createdAt = marker.createdAt.addingTimeInterval(60)
+        try context.save()
+        do {
+            _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+            XCTFail("Divergent edits must be preserved")
+        } catch FollowingMigration.Failure.conflictingRows {}
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 2)
+        XCTAssertEqual(try context.count(for: CloudTask.fetchRequest()), 2)
+        duplicate.contactPubkeys = [silent]
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let fresh = container.viewContext
+        let feeds = try fresh.fetch(CloudFeed.fetchRequest())
+        XCTAssertEqual(feeds.map(\.objectID), [feed.objectID])
+        XCTAssertEqual(feeds.first?.lastRead, ["read-on-phone"])
+        XCTAssertEqual(try fresh.fetch(CloudTask.fetchRequest()).map(\.objectID), [marker.objectID])
+    }
+
+    func testMissingPrivateListAndCorruptReceiptDeferLateAddition() async throws {
+        let row = account(jim)
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let feed = try XCTUnwrap(context.fetch(CloudFeed.fetchRequest()).first)
+        let marker = try XCTUnwrap(context.fetch(CloudTask.fetchRequest()).first)
+        let intact = marker.value
+        marker.value = String(intact.dropLast(4))
+        row.privateFollowingPubkeys_ = silent + " " + String(repeating: "d", count: 64)
+        try context.save()
+        do {
+            _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+            XCTFail("Corrupt receipts must not replay old members")
+        } catch FollowingMigration.Failure.invalidRevision {}
+        context.refresh(feed, mergeChanges: false)
+        XCTAssertEqual(feed.contactPubkeys, [silent])
+        marker.value = intact
+        context.delete(feed)
+        try context.save()
+        do {
+            _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+            XCTFail("A missing list must not be recreated")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 0)
+        context.refresh(marker, mergeChanges: false)
+        XCTAssertEqual(marker.value, intact)
+    }
+}

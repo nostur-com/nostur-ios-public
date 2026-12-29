@@ -293,6 +293,32 @@ extension CloudFeed {
         return score
     }
 
+    /// Called only by private migration on an isolated context. Core Data
+    /// object IDs differ across devices, so never use them to break ties.
+    static func reconcilePrivateCopies(_ feeds: [CloudFeed], owner: String, in context: NSManagedObjectContext) throws -> CloudFeed? {
+        guard feeds.allSatisfy({ $0.isSilentFollowsList && $0.isVisible(to: owner) }) else {
+            throw FollowingMigration.Failure.privacyConflict
+        }
+        guard feeds.count > 1 else { return feeds.first }
+        let sorted = feeds.sorted { ($0.createdAt ?? .distantFuture) < ($1.createdAt ?? .distantFuture) }
+        let first = sorted[0]
+        guard let created = first.createdAt, first.pubkeys != nil,
+              sorted.dropFirst().allSatisfy({ copy in
+                  guard let date = copy.createdAt, date > created, copy.pubkeys != nil else { return false }
+                  return copy.contactPubkeys == first.contactPubkeys && copy.name == first.name
+                      && copy.showAsTab == first.showAsTab && copy.order == first.order
+                      && copy.wotEnabled == first.wotEnabled && copy.useOutbox == first.useOutbox
+                      && copy.continue == first.continue && copy.repliesEnabled == first.repliesEnabled
+                      && copy.kinds_ == first.kinds_ && copy.relays == first.relays
+                      && copy.followingHashtags_ == first.followingHashtags_
+              }) else { throw FollowingMigration.Failure.conflictingRows }
+        for copy in sorted.dropFirst() {
+            mergeSyncState(from: copy, into: first)
+            context.delete(copy)
+        }
+        return first
+    }
+
     private static func mergeSyncState(from source: CloudFeed, into destination: CloudFeed) {
         // lastRead is newest-first. Start with the record whose read watermark is newest so the
         // 700-item cap discards the least useful history rather than whichever duplicate lost.

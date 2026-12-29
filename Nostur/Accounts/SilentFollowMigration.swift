@@ -18,28 +18,62 @@ enum SilentFollowMigration {
         return FollowingMigration(owner: owner, rows: rows.map(LegacyFollowingRow.init))
     }
 
+    // Keep only owner-scoped fingerprints. The legacy list may still contain
+    // someone the user explicitly removed from the editable private feed.
+    private struct Receipt {
+        var seen: Set<Data>
+
+        static func token(_ key: String, owner: String) -> Data {
+            Data(SHA256.hash(data: Data("private-follows:\(owner):\(key)".utf8)))
+        }
+
+        func encoded(owner: String) -> String {
+            var packed = Data()
+            for hash in seen.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
+                packed.append(hash)
+            }
+            packed.append(contentsOf: SHA256.hash(data: Data(owner.utf8) + packed))
+            return "v2:" + packed.base64EncodedString()
+        }
+
+        init(seen: Set<Data>) { self.seen = seen }
+
+        init(value: String, owner: String) throws {
+            guard value.hasPrefix("v2:"), let data = Data(base64Encoded: String(value.dropFirst(3))),
+                  data.count >= 64, data.count.isMultiple(of: 32),
+                  data.suffix(32).elementsEqual(SHA256.hash(data: Data(owner.utf8) + data.dropLast(32))) else {
+                throw Failure.invalidRevision
+            }
+            seen = []
+            for offset in stride(from: 0, to: data.count - 32, by: 32) {
+                guard seen.insert(data.subdata(in: offset..<(offset + 32))).inserted else {
+                    throw Failure.invalidRevision
+                }
+            }
+        }
+    }
+
     private static func list(_ id: UUID, owner: String, in context: NSManagedObjectContext) throws -> CloudFeed? {
         let request = CloudFeed.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", id as NSUUID)
-        request.fetchLimit = 2
-        let matches = try context.fetch(request)
-        guard let feed = matches.first else { return nil }
-        guard matches.count == 1, feed.isVisible(to: owner) else { throw Failure.privacyConflict }
-        return feed
+        return try CloudFeed.reconcilePrivateCopies(context.fetch(request), owner: owner, in: context)
     }
 
     private static func receipt(_ owner: String, in context: NSManagedObjectContext) throws -> CloudTask? {
         let request = CloudTask.fetchRequest()
         request.predicate = NSPredicate(format: "accountPubkey_ == %@ AND type_ == %@", owner,
                                         CloudTask.CloudTaskType.silentFollowsCopied.rawValue)
-        request.fetchLimit = 2
+        request.sortDescriptors = [NSSortDescriptor(keyPath: \CloudTask.createdAt_, ascending: true)]
         let rows = try context.fetch(request)
-        guard rows.count <= 1 else { throw Failure.conflictingRows }
-        return rows.first
+        guard rows.count > 1 else { return rows.first }
+        let first = rows[0]
+        guard let created = first.createdAt_, rows.dropFirst().allSatisfy({
+            $0.createdAt > created && $0.value == first.value && $0.date_ == first.date_
+        }) else { throw Failure.conflictingRows }
+        for duplicate in rows.dropFirst() { context.delete(duplicate) }
+        return first
     }
 
-    /// The receipt survives an intentional deletion. A changed legacy set
-    /// requires reconciliation, never an unconditional replay of old members.
     static func copy(owner: String, in container: NSPersistentContainer) async throws -> Result {
         guard owner != GUEST_ACCOUNT_PUBKEY, owner.utf8.count == 64, isValidPubkey(owner) else { throw Failure.wrongAccount }
         let id = CloudFeed.silentFollowsID(owner: owner)
@@ -47,49 +81,67 @@ enum SilentFollowMigration {
         let input = try await writer.perform { try source(owner, in: writer) }
         let keys = try input.membership().silent
         guard !keys.isEmpty else { return .empty }
-        let packed = keys.sorted().joined(separator: " ")
-        let fingerprint = Data(SHA256.hash(data: Data(packed.utf8))).hexEncodedString2
-        let created = try await writer.perform {
+        let tokens = Dictionary(uniqueKeysWithValues: keys.map { ($0, Receipt.token($0, owner: owner)) })
+        let pending = try await writer.perform { () -> (expected: Set<String>, prior: String?, next: String)? in
             let existing = try list(id, owner: owner, in: writer)
-            if let prior = try receipt(owner, in: writer) {
-                guard prior.value == fingerprint else { throw Failure.sourceChanged }
-                return false
+            let marker = try receipt(owner, in: writer)
+            var receipt = try marker.map { try Receipt(value: $0.value, owner: owner) } ?? Receipt(seen: [])
+            let additions = Set(tokens.compactMap { receipt.seen.contains($0.value) ? nil : $0.key })
+            if additions.isEmpty {
+                // A receipt can arrive before the list, or survive deletion.
+                // Neither is permission to recreate it.
+                if writer.hasChanges { try writer.save() }
+                return nil
             }
+
+            let expected: Set<String>
             if let existing {
-                guard existing.contactPubkeys == keys else { throw Failure.sourceChanged }
+                if marker == nil {
+                    // Interrupted initial copy, or a feed imported before its receipt.
+                    guard existing.contactPubkeys == keys else { throw Failure.sourceChanged }
+                }
+                expected = existing.contactPubkeys.union(additions)
+                if expected != existing.contactPubkeys { existing.contactPubkeys = expected }
             } else {
+                guard marker == nil else { throw Failure.sourceChanged }
+                expected = keys
                 let feed = CloudFeed(context: writer)
                 feed.id = id
                 feed.accountPubkey = owner
                 feed.name = String(localized: "Private Follows", comment: "Private list created for previously silent follows")
                 feed.type = CloudFeedType.pubkeys.rawValue
                 feed.createdAt = Date()
-                feed.pubkeys = packed
+                feed.pubkeys = keys.sorted().joined(separator: " ")
                 feed.sharedList = false
                 feed.showAsTab = true
                 feed.continue = true
                 feed.wotEnabled = false
             }
+            receipt.seen.formUnion(tokens.values)
             try writer.save()
-            return true
+            return (expected, marker?.value, receipt.encoded(owner: owner))
         }
-        guard created else { return .previouslyCopied(id) }
+        guard let pending else { return .previouslyCopied(id) }
 
         let reader = container.newBackgroundContext()
         return try await reader.perform {
             try reader.setQueryGenerationFrom(.current)
             guard try source(owner, in: reader).rows == input.rows,
-                  let feed = try list(id, owner: owner, in: reader), feed.contactPubkeys == keys
+                  let feed = try list(id, owner: owner, in: reader), feed.contactPubkeys == pending.expected
             else { throw Failure.sourceChanged }
-            if let existing = try receipt(owner, in: reader) {
-                guard existing.value == fingerprint else { throw Failure.sourceChanged }
+            let existing = try receipt(owner, in: reader)
+            if existing?.value == pending.next {
+                if reader.hasChanges { try reader.save() }
                 return .previouslyCopied(id)
             }
-            let marker = CloudTask(context: reader)
-            marker.type = .silentFollowsCopied
-            marker.accountPubkey_ = owner
-            marker.createdAt = Date()
-            marker.value = fingerprint
+            guard existing?.value == pending.prior else { throw Failure.sourceChanged }
+            let marker = existing ?? CloudTask(context: reader)
+            if existing == nil {
+                marker.type = .silentFollowsCopied
+                marker.accountPubkey_ = owner
+                marker.createdAt = Date()
+            }
+            marker.value = pending.next
             try reader.save()
             return .verified(id, count: keys.count)
         }
