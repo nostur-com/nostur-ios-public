@@ -95,6 +95,11 @@ struct FollowingSyncTestApp: App {
                     else { continuation.resume() }
                 }
             }
+            if let flag = args.firstIndex(of: "--prune-test") {
+                try await runPruning(id, mode: mode, directory: directory, arguments: Array(args.dropFirst(flag + 1)),
+                    container: container, database: CKContainer(identifier: identifier).privateCloudDatabase, report: report)
+                return
+            }
             if let flag = args.firstIndex(of: "--merge-test") {
                 try await runMerge(id, mode: mode, directory: directory, arguments: Array(args.dropFirst(flag + 1)),
                                    container: container, database: CKContainer(identifier: identifier).privateCloudDatabase,
@@ -275,5 +280,88 @@ struct FollowingSyncTestApp: App {
         }
         report("Timed out waiting for sync")
     }
+    @MainActor
+    private func runPruning(_ run: UUID, mode: CloudFollowingStorage.ProbeMode, directory: URL,
+                            arguments: [String], container: NSPersistentCloudKitContainer, database: CKDatabase,
+                            report: (String) -> Void) async throws {
+        typealias Storage = CloudFollowingStorage
+        if mode == .read {
+            guard let encoded = arguments.first, let data = Data(base64Encoded: encoded)
+            else { throw FollowingMigration.Failure.invalidRevision }
+            let receipt = try JSONDecoder().decode(Storage.PruneReceipt.self, from: data)
+            #if !targetEnvironment(macCatalyst)
+            UIApplication.shared.isIdleTimerDisabled = true
+            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            #endif
+            var imported = false
+            for attempt in 0..<240 {
+                let server = try await receipt.check(run, database: database)
+                let local = try await Storage.localPruneCount(run, receipt: receipt, in: container)
+                if local > 0 { imported = true }
+                report("Verified records · iCloud \(server) · local \(local) · \(attempt * 10)s")
+                if server == 0 && local == 0 && imported { return }
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+            }
+            return
+        }
+        guard mode == .write else { throw FollowingMigration.Failure.invalidRevision }
+        let owner: String
+        if let existing = arguments.first {
+            owner = existing
+        } else {
+            let (key, _, local) = try await FollowingRecoveryDrill.merge(run, directory: directory,
+                retention: true, beforeFinalPrune: true)
+            owner = key
+            guard let state = try FollowingRecoveryBuffer.savedHistory(owner: key, directory: directory)
+            else { throw FollowingMigration.Failure.missingSource }
+            print("PruneOwner " + key)
+            fflush(stdout)
+            try await Storage.seedPruneProbe(run, state: state, from: local, in: container)
+            report("Saved six revisions and a head")
+        }
+        guard let state = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory)
+        else { throw FollowingMigration.Failure.missingSource }
+        try await Storage.attachProbeLegacy(state, directory: directory, in: container)
+        if arguments.contains("--finish") {
+            guard let encoded = arguments.last, let data = Data(base64Encoded: encoded) else { throw FollowingMigration.Failure.invalidRevision }
+            let receipt = try JSONDecoder().decode(Storage.PruneReceipt.self, from: data)
+            guard receipt.owner == owner, receipt.head == state.current.revision.id,
+                  try await receipt.check(run, database: database) == 7,
+                  try await Storage.localPruneCount(run, receipt: receipt, in: container) == 7
+            else { throw FollowingMigration.Failure.sourceChanged }
+            let buffer = try await FollowingRecoveryBuffer.open(directory: directory, verified: state.current.revision)
+            try await buffer.prune(required: [], in: container)
+            guard await buffer.snapshot().earlier.count == 2,
+                  try await Storage.localPruneCount(run, receipt: receipt, in: container) == 4
+            else { throw FollowingMigration.Failure.sourceChanged }
+            report("Pruned three revisions locally")
+            for _ in 0..<120 {
+                if try await receipt.check(run, database: database) == 4 {
+                    report("iCloud verified three deletions and four retained records")
+                    return
+                }
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+            report("Awaiting deletion export")
+            return
+        }
+        for attempt in 0..<120 {
+            do {
+                guard let proof = try await Storage.confirmPrune(state, required: [], in: container, source: .privateCloud)
+                else { throw FollowingMigration.Failure.invalidRevision }
+                let receipt = try Storage.pruneReceipt(run, proof: proof, state: state, in: container)
+                guard try await receipt.check(run, database: database) == 7 else { throw FollowingMigration.Failure.invalidRevision }
+                print("PruneReceipt " + (try JSONEncoder().encode(receipt)).base64EncodedString())
+                report("Verified seven records before pruning")
+                return
+            } catch let error as CKError where error.code == .unknownItem {
+            } catch FollowingMigration.Failure.sourceChanged {
+            } catch FollowingMigration.Failure.missingSource {
+            }
+            report("Waiting for seven exact records · \(attempt * 10)s")
+            try await Task.sleep(nanoseconds: 10_000_000_000)
+        }
+    }
+
 }
 #endif

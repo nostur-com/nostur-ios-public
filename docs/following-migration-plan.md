@@ -148,9 +148,13 @@ Allow follow edits and new reviews during verification. Before deleting, recheck
 
 All 69 focused simulator tests passed and build `1cf92fc7` launched. The simulator used isolated stores and simulated CloudKit responses. The tests covered interrupted cleanup, offline and incomplete responses, stale checkpoint bytes, duplicate records, wrong owners, changed heads, a concurrent review, a changed legacy account and a successful retry. No live CloudKit pruning has been tested.
 
-**Resume Phase 3B with a disposable server confirmation test and publication dispatch.**
+**Two-step pruning verified against private Production iCloud.** The Mac staged a version 6 checkpoint for a disposable 1,000-follow account. Only the head and six public revisions entered the mirrored store. Both devices fetched and validated all seven server records. After reopening, the Mac rechecked the server and local history, pruned three obsolete revisions and reopened the retained history. Both devices verified the exact four surviving server records, including the three retained copies and two hashtags. After cleanup both devices confirmed no test records remained. Both temporary caches were removed.
 
-1. Exercise the new two-step sequence on Mac and iPhone with a disposable history. Verify the checkpoint on the server while old records still exist, then verify only the intended deletions. The prior physical run used an already pruned version 5 set. A server read and a later Core Data deletion are separate operations. Test concurrent writers and mixed client versions before enabling automatic cleanup.
+The iPhone verified the sequence through direct CloudKit reads. Its cold Core Data import had not reached the test records before cleanup, so this run did not verify local deletion propagation on the phone. All 15 focused storage tests passed and simulator build `7426bc57` launched.
+
+**Resume Phase 3B with publication dispatch.**
+
+1. Exercise independent concurrent writers, mixed client versions and delayed phone imports before enabling automatic cleanup. Server reads and local deletions are separate operations.
 2. Connect ordinary approved edits to dispatch separately from relay acknowledgement. Exercise interrupted outgoing restores and retry without automatic republication. Verify real reinstall and independent editing on two devices.
 3. Keep automatic migration and pruning disabled. Normal startup does not register the Debug check.
 

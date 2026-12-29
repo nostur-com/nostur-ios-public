@@ -952,3 +952,42 @@ extension CloudFollowingStorageTests {
     }
 }
 #endif
+
+#if DEBUG
+extension CloudFollowingStorageTests {
+    func testDisposablePruneStagesSevenRecordsWithoutMirroringLegacyAccount() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let run = UUID()
+        let (owner, head, local) = try await FollowingRecoveryDrill.merge(run, directory: root, retention: true, beforeFinalPrune: true)
+        let state = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        let url = root.appendingPathComponent("mirror.sqlite")
+        let writer = try open(31, at: url)
+        try await CloudFollowingStorage.seedPruneProbe(run, state: state, from: local, in: writer)
+        try close(local)
+        try await CloudFollowingStorage.attachProbeLegacy(state, directory: root, in: writer)
+        let staged = try await CloudFollowingStorage.confirmPrune(state, required: [], in: writer, source: .isolated { records in
+            XCTAssertEqual(records.count, 7)
+            return records
+        })
+        XCTAssertNotNil(staged)
+        try close(writer)
+        let restarted = try open(31, at: url)
+        let context = restarted.newBackgroundContext()
+        try await context.perform {
+            XCTAssertEqual(try context.count(for: CloudAccount.fetchRequest()), 0)
+            XCTAssertEqual(try context.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 6)
+        }
+        try await CloudFollowingStorage.attachProbeLegacy(state, directory: root, in: restarted)
+        let buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: state.current.revision)
+        try await buffer.prune(required: [], in: restarted, source: .isolated { $0 })
+        let result = try await CloudFollowingStorage.exportMerge(run, owner: owner, head: head, in: restarted)
+        try close(restarted)
+        let reader = try open(31, at: url)
+        defer { try? close(reader) }
+        let verified = try await CloudFollowingStorage.mergeProbe(run, owner: owner, head: head, digest: result.digest, in: reader)
+        XCTAssertEqual(verified, .verified)
+    }
+}
+#endif

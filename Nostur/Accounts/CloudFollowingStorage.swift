@@ -1051,3 +1051,181 @@ extension CloudFollowingStorage {
     }
 }
 #endif
+
+#if DEBUG
+extension CloudFollowingStorage {
+    /// Public test identity and hashes only. Record order is head, kept, retiring.
+    struct PruneReceipt: Codable, Sendable {
+        let owner: String
+        let head: UUID
+        let zone: String
+        let names: [String]
+        let full: String
+        let retained: String
+
+        var ids: [CKRecord.ID] {
+            let zoneID = CKRecordZone.ID(zoneName: zone, ownerName: CKCurrentUserDefaultName)
+            return names.map { CKRecord.ID(recordName: $0, zoneID: zoneID) }
+        }
+
+        func check(_ run: UUID, database: CKDatabase) async throws -> Int {
+            let keys = ids
+            guard keys.count == 7, Set(keys).count == 7 else { throw FollowingMigration.Failure.invalidRevision }
+            let fetched = try await database.records(for: keys)
+            var bytes = [String: Data]()
+            var present = Set<Int>()
+            for (index, key) in keys.enumerated() {
+                guard let result = fetched[key] else { throw FollowingMigration.Failure.missingSource }
+                switch result {
+                case .failure(let error):
+                    guard (error as? CKError)?.code == .unknownItem else { throw error }
+                case .success(let record):
+                    guard record.recordID == key, record["CD_ownerPubkey"] as? String == owner,
+                          record.recordType == (index == 0 ? "CD_CloudFollowingList" : "CD_CloudFollowingRevision"),
+                          let id = record["CD_revisionID"] as? String else { throw FollowingMigration.Failure.invalidRevision }
+                    if index == 0 {
+                        guard id == head.uuidString else { throw FollowingMigration.Failure.sourceChanged }
+                    } else {
+                        guard let data = record["CD_payload"] as? Data, bytes.updateValue(data, forKey: id) == nil
+                        else { throw FollowingMigration.Failure.invalidRevision }
+                    }
+                    present.insert(index)
+                }
+            }
+            if present.isEmpty { return 0 }
+            guard present == Set(0..<7) || present == Set(0..<4) else { return -1 }
+            try validate(run, bytes: bytes)
+            return present.count
+        }
+
+        func validate(_ run: UUID, bytes: [String: Data]) throws {
+            let bundle = MergeProbe(owner: owner, head: head, payloads: bytes)
+            guard let raw = bytes[head.uuidString], let marker = try Retention.decode(raw).retention,
+                  let retiring = marker.retiring, retiring.count == 3,
+                  bundle.digest == (bytes.count == 6 ? full : retained) else { throw FollowingMigration.Failure.sourceChanged }
+            if bytes.count == 6 {
+                for (id, hash) in retiring {
+                    guard let data = bytes[id.uuidString], Data(SHA256.hash(data: data)) == hash
+                    else { throw FollowingMigration.Failure.invalidRevision }
+                }
+            }
+            let kept = Set(marker.ids.map(\.uuidString))
+            let result = MergeProbe(owner: owner, head: head, payloads: bytes.filter { kept.contains($0.key) })
+            guard result.digest == retained else { throw FollowingMigration.Failure.invalidRevision }
+            try result.validate(run)
+        }
+    }
+
+    /// The legacy row is created in an independent local database. Attach
+    /// without mirroring. Query generations need writable SQLite metadata.
+    static func attachProbeLegacy(_ state: FollowingRecoveryHistory, directory: URL,
+                                  in store: NSPersistentContainer) async throws {
+        let url = directory.appendingPathComponent("Legacy.sqlite")
+        let current = state.current.revision
+        if !FileManager.default.fileExists(atPath: url.path) {
+            let local = NSPersistentContainer(name: "NosturCloud", managedObjectModel: store.managedObjectModel)
+            let coordinator = local.persistentStoreCoordinator
+            let disk = try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: "Cloud", at: url)
+            let context = local.newBackgroundContext()
+            try await context.perform {
+                let row = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+                row.publicKey = current.owner
+                row.followingPubkeys = try current.unpack()
+                row.followingHashtags = Set(current.hashtags)
+                row.privateFollowingPubkeys = [String(repeating: "b", count: 64)]
+                try context.save()
+            }
+            try coordinator.remove(disk)
+        }
+        _ = try store.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: url)
+    }
+
+    static func seedPruneProbe(_ run: UUID, state: FollowingRecoveryHistory, from local: NSPersistentContainer,
+                               in store: NSPersistentContainer) async throws {
+        let current = state.current.revision
+        let original = try fixture(run).unpack()
+        let reader = local.newBackgroundContext()
+        let payloads = try await reader.perform {
+            let (head, rows) = try readLineage(state, context: reader)
+            guard head.revisionID == current.id.uuidString, rows.count == 6, state.retainedIDs.count == 3,
+                  state.pruningCandidates(required: []).count == 3 else { throw FollowingMigration.Failure.invalidRevision }
+            for entry in state.earlier + [state.current] {
+                guard try entry.revision.unpack() == original else { throw FollowingMigration.Failure.privacyConflict }
+            }
+            return rows.compactMapValues { $0.payload }
+        }
+        let writer = store.newBackgroundContext()
+        try await writer.perform {
+            let (lists, rows) = try probeRows(owner: current.owner, context: writer)
+            let accounts = CloudAccount.fetchRequest()
+            accounts.predicate = NSPredicate(format: "publicKey_ == %@", current.owner)
+            guard lists.isEmpty, rows.isEmpty, try writer.count(for: accounts) == 0,
+                  store.persistentStoreCoordinator.persistentStores.count == 1 else { throw FollowingMigration.Failure.conflictingRows }
+            let list = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingList", into: writer) as! CloudFollowingList
+            list.ownerPubkey = current.owner
+            list.revisionID = current.id.uuidString
+            for (id, data) in payloads {
+                let row = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingRevision", into: writer) as! CloudFollowingRevision
+                row.ownerPubkey = current.owner
+                row.revisionID = id.uuidString
+                row.payload = data
+            }
+            try writer.save()
+        }
+    }
+
+    static func pruneReceipt(_ run: UUID, proof: ConfirmedPrune, state: FollowingRecoveryHistory,
+                             in store: NSPersistentCloudKitContainer) throws -> PruneReceipt {
+        let current = state.current.revision
+        let rows = proof.records.sorted { a, b in
+            func rank(_ row: ExpectedRecord) -> Int {
+                row.payload == nil ? 0 : (proof.obsolete.contains(row.revision) ? 2 : 1)
+            }
+            return rank(a.value) < rank(b.value)
+        }
+        let mapping = store.recordIDs(for: rows.map(\.key))
+        let ids = rows.compactMap { mapping[$0.key] }
+        guard ids.count == 7, Set(ids).count == 7, let zone = ids.first?.zoneID,
+              ids.allSatisfy({ $0.zoneID == zone }) else { throw FollowingMigration.Failure.missingSource }
+        var bytes = [String: Data]()
+        for (_, row) in rows { bytes[row.revision.uuidString] = row.payload }
+        let kept = Set(proof.kept.map(\.uuidString))
+        let receipt = PruneReceipt(owner: current.owner, head: current.id, zone: zone.zoneName,
+            names: ids.map(\.recordName), full: MergeProbe(owner: current.owner, head: current.id, payloads: bytes).digest,
+            retained: MergeProbe(owner: current.owner, head: current.id, payloads: bytes.filter { kept.contains($0.key) }).digest)
+        try receipt.validate(run, bytes: bytes)
+        return receipt
+    }
+}
+#endif
+
+#if DEBUG
+extension CloudFollowingStorage {
+    static func localPruneCount(_ run: UUID, receipt: PruneReceipt, in store: NSPersistentContainer) async throws -> Int {
+        let context = store.newBackgroundContext()
+        return try await context.perform {
+            try context.setQueryGenerationFrom(.current)
+            let lists = NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")
+            lists.predicate = NSPredicate(format: "ownerPubkey == %@", receipt.owner)
+            let rows = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+            rows.predicate = lists.predicate
+            let heads = try context.fetch(lists)
+            let copies = try context.fetch(rows)
+            if heads.isEmpty && copies.isEmpty { return 0 }
+            guard heads.count == 1, heads.first?.revisionID == receipt.head.uuidString,
+                  copies.count == 6 || copies.count == 3 else { return -1 }
+            var bytes = [String: Data]()
+            for row in copies {
+                guard let id = row.revisionID, let data = row.payload, bytes.updateValue(data, forKey: id) == nil else { return -1 }
+            }
+            guard MergeProbe(owner: receipt.owner, head: receipt.head, payloads: bytes).digest ==
+                    (copies.count == 6 ? receipt.full : receipt.retained) else { return -1 }
+            try receipt.validate(run, bytes: bytes)
+            let chain = try importedChain(owner: receipt.owner, head: receipt.head, context: context)
+            guard chain.count == 3 else { throw FollowingMigration.Failure.invalidRevision }
+            return 1 + copies.count
+        }
+    }
+}
+#endif

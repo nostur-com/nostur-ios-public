@@ -19,7 +19,7 @@ enum FollowingRecoveryDrill {
 
     /// Two independently authorized edits on a disposable account. The
     /// signer, legacy row, silent follow and both edit buffers stay local.
-    static func merge(_ run: UUID, directory: URL, retention: Bool = false) async throws -> (String, UUID, NSPersistentContainer) {
+    static func merge(_ run: UUID, directory: URL, retention: Bool = false, beforeFinalPrune: Bool = false) async throws -> (String, UUID, NSPersistentContainer) {
         let keys = try Keys.newKeys()
         let owner = keys.publicKeyHex
         let people = try CloudFollowingStorage.fixture(run).unpack()
@@ -65,6 +65,7 @@ enum FollowingRecoveryDrill {
                 }
                 let state = await buffer.snapshot()
                 try await CloudFollowingStorage.append(state, in: store)
+                if day == 2 && beforeFinalPrune { return (owner, state.current.revision.id, store) }
                 try await buffer.prune(required: [], in: store, source: .isolated { $0 })
             }
             let retained = await buffer.snapshot()
