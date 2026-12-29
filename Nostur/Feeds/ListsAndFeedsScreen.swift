@@ -15,7 +15,8 @@ struct ListsAndFeedsScreen: View {
     @Environment(\.managedObjectContext) var viewContext
     
     @FetchRequest(sortDescriptors: [SortDescriptor(\CloudFeed.order, order: .forward)], predicate: NSPredicate(format: "NOT type IN %@ OR type = nil", ["following", "picture", "yak", "vine"]))
-    var lists: FetchedResults<CloudFeed>
+    private var fetchedLists: FetchedResults<CloudFeed>
+    private var lists: [CloudFeed] { CloudFeed.visibleFeeds(fetchedLists, for: la.account.publicKey) }
 
     @State var newContactsFeedSheet = false
     @State var newRelayFeedSheet = false

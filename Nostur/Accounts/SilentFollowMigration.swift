@@ -24,8 +24,7 @@ enum SilentFollowMigration {
         request.fetchLimit = 2
         let matches = try context.fetch(request)
         guard let feed = matches.first else { return nil }
-        guard matches.count == 1, feed.accountPubkey == owner, feed.type == CloudFeedType.pubkeys.rawValue,
-              !feed.sharedList, feed.listId == nil, feed.sharedTitle == nil else { throw Failure.privacyConflict }
+        guard matches.count == 1, feed.isVisible(to: owner) else { throw Failure.privacyConflict }
         return feed
     }
 
@@ -62,7 +61,7 @@ enum SilentFollowMigration {
                 let feed = CloudFeed(context: writer)
                 feed.id = id
                 feed.accountPubkey = owner
-                feed.name = String(localized: "Silent follows", comment: "Private list created for previously silent follows")
+                feed.name = String(localized: "Private Follows", comment: "Private list created for previously silent follows")
                 feed.type = CloudFeedType.pubkeys.rawValue
                 feed.createdAt = Date()
                 feed.pubkeys = packed

@@ -19,7 +19,9 @@ struct AddContactsToListSheet: View {
         sortDescriptors: [NSSortDescriptor(keyPath: \CloudFeed.createdAt, ascending: false)],
         predicate: NSPredicate(format: "type == %@ OR type == nil", CloudFeedType.pubkeys.rawValue),
         animation: .none)
-    var lists: FetchedResults<CloudFeed>
+    private var fetchedLists: FetchedResults<CloudFeed>
+    @AppStorage("activeAccountPublicKey") private var activeOwner = ""
+    private var lists: [CloudFeed] { CloudFeed.visibleFeeds(fetchedLists, for: activeOwner) }
     
     @StateObject private var vm = FetchVM<[NRContact]>(timeout: 3.5, debounceTime: 0.15)
     @State private var selectedContactPubkeys: Set<String> = []
@@ -118,6 +120,13 @@ struct AddContactsToListSheet: View {
                         }
                     }
                 }
+            }
+        }
+        .onChange(of: activeOwner) { _ in
+            if selectedList?.isSilentFollowsList == true {
+                selectedList = nil
+                listName = ""
+                showChooseListView = true
             }
         }
         .navigationTitle(selectedList == nil && !showChooseListView ? "Add to new list" : "Add to existing list")
@@ -224,7 +233,7 @@ struct AddContactsToListSheet: View {
     }
     
     private func add() {
-        guard formIsValid else { return }
+        guard formIsValid, selectedList?.isVisible(to: activeOwner) != false else { return }
         rootDismiss?()
         // New list or existing list?
         let list = selectedList ?? CloudFeed(context: viewContext())

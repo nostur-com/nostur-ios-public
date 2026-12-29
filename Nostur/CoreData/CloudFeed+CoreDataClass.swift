@@ -226,6 +226,8 @@ extension CloudFeed {
         }
 
         for duplicates in groups.values where duplicates.count > 1 {
+            // Independently edited private copies need membership reconciliation.
+            guard !duplicates.contains(where: \.isSilentFollowsList) else { continue }
             let sorted = duplicates.sorted(by: canonicalFeedComesFirst)
             guard let canonical = sorted.first else { continue }
             for duplicate in sorted.dropFirst() {
@@ -328,12 +330,37 @@ extension CloudFeed {
     }
 
     static func silentFollowsID(owner: String) -> UUID {
-        stableFeedID("nostur-silent-follows-v1:\(owner)")
+        // Reserve a custom UUIDv8 namespace before rollout so even a row
+        // missing its owner during sync cannot become a shareable list.
+        var bytes = stableFeedID("nostur-silent-follows-v1:\(owner)").uuid
+        bytes.6 = 0x8f
+        bytes.7 = 0x50
+        return UUID(uuid: bytes)
     }
 
     var isSilentFollowsList: Bool {
-        guard let accountPubkey else { return false }
-        return id == Self.silentFollowsID(owner: accountPubkey)
+        guard let bytes = id?.uuid else { return false }
+        return bytes.6 == 0x8f && bytes.7 == 0x50
+    }
+
+    func isVisible(to owner: String) -> Bool {
+        guard isSilentFollowsList else { return true }
+        return !owner.isEmpty && accountPubkey == owner && id == Self.silentFollowsID(owner: owner)
+            && type == CloudFeedType.pubkeys.rawValue && !sharedList && listId == nil && sharedTitle == nil
+    }
+
+    static func visibleFeeds(_ feeds: some Sequence<CloudFeed>, for owner: String) -> [CloudFeed] {
+        // Never pick an arbitrary copy for editing while imports disagree.
+        var seen = Set<UUID>()
+        var conflicts = Set<UUID>()
+        let visible = feeds.filter { feed in
+            if feed.isSilentFollowsList, let id = feed.id, !seen.insert(id).inserted {
+                conflicts.insert(id)
+            }
+            return feed.isVisible(to: owner)
+        }
+        guard !conflicts.isEmpty else { return visible }
+        return visible.filter { $0.id.map(conflicts.contains) != true }
     }
 
     private static func stableFeedID(_ identity: String) -> UUID {

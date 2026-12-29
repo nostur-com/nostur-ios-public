@@ -6,7 +6,7 @@ Proposed implementation and release gates. Each phase can ship separately once i
 
 - Follow and Following are the only button states. Tapping Following unfollows. Add to list stays independent, including for people already followed.
 - Following someone keeps the current feed in place. New posts arrive normally. Older posts can appear on intentional refresh. Unfollowing removes posts that no longer qualify without moving the reader to the top.
-- Existing silent follows move to a private, editable list called **Silent follows**. Only affected accounts get a notification with **View list**. No public follows change as a result.
+- Existing silent follows move to an editable feed called **Private Follows**, pinned in Home for the originating account. Only affected accounts get a notification with **View list**. No public follows change as a result.
 - Routine external unfollows appear quietly in Notifications. Tap to see the people, follow individually or confirm **Refollow all**. Potential wipes still require a decision. No push, backup settings or database management UI.
 
 ## 1. Establish the safety boundary
@@ -186,7 +186,11 @@ Use the shared follow button to unfollow public accounts in one tap. Stop creati
 
 ### 4B. Account visibility, notification and activation
 
-Before enabling live silent-list copies, check account filtering in Home, list pickers, media sources and desktop columns. Handle late additions, out-of-order imports, concurrent creation and deletion. Connect the quiet notice and switch verified accounts to public-only Following on iOS, iPadOS and Mac Catalyst together. The public recovery writer's enrollment flag must not decide who receives this migration.
+**4B in progress.** Home, saved columns, list settings and pickers, background refresh and Outbox use the same owner check. A custom UUIDv8 marker identifies migrated lists even when an import lacks the owner field. This replaces the isolated 4A test identifier before rollout. Ordinary lists with the same name keep their existing behavior. An inaccessible Home selection falls back to Following. A saved column keeps its configuration while the list is hidden. Generic duplicate cleanup leaves conflicting private copies intact for reconciliation.
+
+**4B visibility checks.** All 81 focused simulator tests passed, including owner mismatch, conflicting copies, an unrelated list with the same name, background refresh and the 1,000-follow wipe and restore. Simulator build `85ffcfd3` launched and Mac Catalyst built. Manual account switching and cross-device behavior remain unverified. Automatic migration is off.
+
+Before enabling live silent-list copies, handle late additions, out-of-order imports, concurrent creation and deletion. Connect the quiet notice and switch verified accounts to public-only Following on iOS, iPadOS and Mac Catalyst together. The public recovery writer's enrollment flag must not decide who receives this migration.
 
 Use a normal private CloudFeed of type pubkeys with sharing off and no public list identifier. Scope ownership and visibility to the originating account, checking list pickers and desktop columns too. Pin it initially. Give migration a stable account-specific identity independent of the display name. Never merge by name or reuse a public list.
 

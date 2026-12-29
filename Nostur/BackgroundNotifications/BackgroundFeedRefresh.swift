@@ -86,8 +86,9 @@ struct BackgroundFeedRefresh: Codable, Equatable {
         return await context.perform(schedule: .enqueued) {
             let request = CloudFeed.fetchRequest()
             request.predicate = NSPredicate(format: "id == %@", list.id as NSUUID)
-            request.fetchLimit = 1
-            guard let feed = try? context.fetch(request).first, feed.showAsTab,
+            request.fetchLimit = 2
+            guard let feeds = try? context.fetch(request), feeds.count == 1,
+                  let feed = feeds.first, feed.isVisible(to: self.account), feed.showAsTab,
                   feed.subscriptionId == list.subscriptionID, case .pubkeys = feed.feedType else { return nil }
             let current = feed.kinds.isEmpty ? FETCH_FOLLOWING_FEED_KINDS_WITH_REPLIES : feed.kinds
             guard Self.postKinds(current, replies: feed.repliesEnabled) == self.kinds else { return nil }

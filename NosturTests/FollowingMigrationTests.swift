@@ -348,7 +348,7 @@ extension FollowingMigrationTests {
         row.privateFollowingPubkeys_ = keys.sorted().joined(separator: " ")
         let namesake = CloudFeed(context: context)
         namesake.id = UUID()
-        namesake.name = "Silent follows"
+        namesake.name = "Private Follows"
         namesake.accountPubkey = owner
         namesake.sharedList = true
         namesake.contactPubkeys = [jim]
@@ -362,6 +362,9 @@ extension FollowingMigrationTests {
         XCTAssertEqual(feeds.count, 2)
         let feed = try XCTUnwrap(feeds.first(where: { $0.id == id }))
         XCTAssertTrue(feed.isSilentFollowsList)
+        XCTAssertEqual(feed.name, String(localized: "Private Follows"))
+        XCTAssertEqual(CloudFeed.visibleFeeds(feeds, for: jim), [namesake])
+        XCTAssertEqual(CloudFeed.visibleFeeds(feeds, for: owner).count, 2)
         XCTAssertEqual(feed.accountPubkey, owner)
         XCTAssertEqual(feed.type, "pubkeys")
         XCTAssertTrue(feed.showAsTab)
@@ -388,6 +391,40 @@ extension FollowingMigrationTests {
         context.refresh(row, mergeChanges: false)
         XCTAssertEqual(LegacyFollowingRow(row), original)
         XCTAssertEqual(Unpublisher.shared.queue.map { $0.nEvent.id }, queued)
+    }
+
+    func testPrivateListRequiresExactOwnerAndPreservesConflictingCopies() throws {
+        let feed = CloudFeed(context: context)
+        feed.id = CloudFeed.silentFollowsID(owner: owner)
+        feed.type = "pubkeys"
+        feed.contactPubkeys = [jim]
+        XCTAssertTrue(feed.isSilentFollowsList)
+        XCTAssertFalse(feed.isVisible(to: owner))
+        feed.accountPubkey = jim
+        XCTAssertFalse(feed.isVisible(to: jim))
+        feed.accountPubkey = owner
+        feed.name = "Renamed"
+        XCTAssertTrue(feed.isVisible(to: owner))
+        XCTAssertFalse(feed.isVisible(to: jim))
+        feed.sharedList = true
+        XCTAssertFalse(feed.isVisible(to: owner))
+        feed.sharedList = false
+        feed.listId = "public"
+        XCTAssertFalse(feed.isVisible(to: owner))
+        feed.listId = nil
+
+        let other = CloudFeed(context: context)
+        other.id = feed.id
+        other.accountPubkey = owner
+        other.type = "pubkeys"
+        other.contactPubkeys = [silent]
+        try context.save()
+        XCTAssertFalse(CloudFeed.reconcileDuplicates(in: context))
+        XCTAssertTrue(CloudFeed.visibleFeeds([feed, other], for: owner).isEmpty)
+        XCTAssertFalse(other.isDeleted)
+        XCTAssertFalse(feed.isDeleted)
+        XCTAssertEqual(feed.contactPubkeys, [jim])
+        XCTAssertEqual(other.contactPubkeys, [silent])
     }
 
     func testSilentCopySkipsEmptyAndRejectsSharedOrForeignDestinations() async throws {

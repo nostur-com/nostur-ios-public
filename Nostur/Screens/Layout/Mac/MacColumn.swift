@@ -28,19 +28,27 @@ struct MacColumn: View {
     var onWindowChange: ((MacColumnConfig) -> Void)? = nil
     
     @State private var columnType = MacColumnType.unconfigured // use instead of config.type
+    @AppStorage("activeAccountPublicKey") private var activeOwner = ""
+    private var visibleFeeds: [CloudFeed] { CloudFeed.visibleFeeds(vm.availableFeeds, for: activeOwner) }
+
     private var selectedFeed: CloudFeed? {
         if case .cloudFeed(let cloudFeedId) = columnType {
-            return vm.availableFeeds.first(where: { $0.id?.uuidString == cloudFeedId })
+            return visibleFeeds.first(where: { $0.id?.uuidString == cloudFeedId })
         }
         return nil
     }
     
+    private var hiddenList: Bool {
+        guard case .cloudFeed(let id) = columnType else { return false }
+        return selectedFeed == nil && vm.availableFeeds.contains { $0.id?.uuidString == id }
+    }
+
     private var selectedTitle: String {
         switch columnType {
         case .unconfigured:
             return "Select Feed"
-        case .cloudFeed(let cloudFeedId):
-            return vm.availableFeeds.first(where: { $0.id?.uuidString == cloudFeedId })?.feedTitle() ?? "(Untitled)"
+        case .cloudFeed:
+            return selectedFeed?.feedTitle() ?? "(Untitled)"
         case .hot:
             return String(localized: "For You", comment: "Feed title")
         case .thisDay:
@@ -138,6 +146,9 @@ struct MacColumn: View {
                     if let selectedFeed {
                         CloudFeedColumn(feed: selectedFeed)
                     }
+                    else if hiddenList {
+                        Text("This list is unavailable for this account.")
+                    }
                     else {
                         ProgressView()
                     }
@@ -212,7 +223,7 @@ struct MacColumn: View {
                 }
             }
             .environment(\.macColumnScrollEdgeEffectEnabled, true)
-            .withColumnConfigToolbarMenu(feeds: vm.availableFeeds, columnType: $columnType, title: selectedTitle, columnTitle: config.title)
+            .withColumnConfigToolbarMenu(feeds: visibleFeeds, columnType: $columnType, title: selectedTitle, columnTitle: hiddenList ? nil : config.title)
             
             .onAppear {
                 columnType = config.type
@@ -230,8 +241,8 @@ struct MacColumn: View {
             })
             
             .onChange(of: vm.availableFeeds) { newValue in
-                guard case .cloudFeed(_) = columnType else { return }
-                if !newValue.contains(where: { $0.id == selectedFeed?.id }) {
+                guard case .cloudFeed(let id) = columnType else { return }
+                if !newValue.contains(where: { $0.id?.uuidString == id }) {
                     columnType = .unconfigured
                 }
             }

@@ -47,6 +47,12 @@ struct ContactFeedSettings: View {
     }
     
     var body: some View {
+        if feed.isVisible(to: la.account.publicKey) {
+            settings
+        }
+    }
+
+    private var settings: some View {
         NXForm {
             // Managed by someone else, with toggle subscribe on/off (switchs between "pubkeys" and "30000"/"39089")
             if !isOwnList, let aTag = feed.aTag {

@@ -120,8 +120,19 @@ final class BackgroundFeedRefreshTests: XCTestCase {
         feed.type = "relays"
         let unsupported = await list.listAuthors(in: context)
         XCTAssertNil(unsupported)
+        feed.type = "pubkeys"
+        feed.accountPubkey = author
+        let reserved = CloudFeed.silentFollowsID(owner: author)
+        feed.id = reserved
+        list.list = .init(id: reserved, subscriptionID: feed.subscriptionId)
+        let foreign = await list.listAuthors(in: context)
+        XCTAssertNil(foreign)
+        var owned = BackgroundFeedRefresh(account: author, since: 500, kinds: list.kinds)
+        owned.list = list.list
+        let ownMembers = await owned.listAuthors(in: context)
+        XCTAssertEqual(ownMembers, [author])
         context.delete(feed)
-        let deleted = await list.listAuthors(in: context)
+        let deleted = await owned.listAuthors(in: context)
         XCTAssertNil(deleted)
     }
 }

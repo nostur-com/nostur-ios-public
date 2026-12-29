@@ -49,7 +49,9 @@ struct MainFeedsScreen: View {
     // participate in reconciliation even though only pinned feeds are rendered as list tabs.
     @FetchRequest(sortDescriptors: [SortDescriptor(\CloudFeed.order, order: .forward)])
     private var cloudFeeds: FetchedResults<CloudFeed>
-    private var lists: [CloudFeed] { cloudFeeds.filter(\.showAsTab) }
+    private var lists: [CloudFeed] {
+        CloudFeed.visibleFeeds(cloudFeeds, for: la.account.publicKey).filter(\.showAsTab)
+    }
     private var cloudFeedChangeTokens: [CloudFeedChangeToken] { cloudFeeds.map(\.changeToken) }
 
     @FetchRequest(sortDescriptors: []) private var cloudAccounts: FetchedResults<CloudAccount>
@@ -184,6 +186,7 @@ struct MainFeedsScreen: View {
     
     var body: some View {
         // Decode/sort once per screen update, never once per page or pan sample.
+        let visibleListIDs = Set(lists.map(\.subscriptionId))
         let feedOrder = orderedFeeds
         let selection = selectedFeed
         let selectedIndex = feedOrder.firstIndex(of: selection)
@@ -475,7 +478,7 @@ struct MainFeedsScreen: View {
                 }
                 
                 // LISTS
-                ForEach(columnConfigs) { config in
+                ForEach(columnConfigs.filter { visibleListIDs.contains($0.id) }) { config in
                     let isActiveList = selectedTab == "Main" && selectedSubTab == "List" && selectedList?.subscriptionId == config.id
                     AvailableWidthContainer {
                         NXColumnView(config: config, isVisible: isActiveList, showLoadingPreview: true)
@@ -621,14 +624,7 @@ struct MainFeedsScreen: View {
 
         .onAppear {
             ScreenSpace.shared.mainTabSize = CGSize(width: availableWidth, height: ScreenSpace.shared.screenSize.height)
-            if selectedSubTab == "List" {
-                if let list = lists.first(where: { $0.subscriptionId == selectedListId }) {
-                    selectedList = list
-                }
-                else {
-                    selectedList = lists.first
-                }
-            }
+            restoreListSelection()
             
             guard !didCreate else { return }
             didCreate = true
@@ -657,12 +653,14 @@ struct MainFeedsScreen: View {
             if SettingsStore.shared.appWideSeenTracker {
                 Deduplicator.shared.onScreenSeen = []
             }
+            loadColumnConfigs()
+            restoreListSelection()
             createFollowingFeed(newAccount)
             createPictureFeed(newAccount)
             createYakFeed(newAccount)
             createVineFeed(newAccount)
         }
-        .navigationTitle(homeTabNavigationTitle(self.selectedList))
+        .navigationTitle(homeTabNavigationTitle(selectedList.flatMap { visibleListIDs.contains($0.subscriptionId) ? $0 : nil }))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: cloudFeedChangeTokens) { _ in
             guard didCreate else { return }
@@ -749,14 +747,7 @@ struct MainFeedsScreen: View {
         createVineFeed(la.account)
         createExploreFeed()
 
-        if let list = lists.first(where: { $0.subscriptionId == selectedListId }) {
-            selectedList = list
-        }
-        else if selectedSubTab == "List" {
-            selectedList = lists.first
-            selectedListId = selectedList?.subscriptionId ?? ""
-            if selectedList == nil { selectedSubTab = "Following" }
-        }
+        restoreListSelection()
 
         if didReconcile {
 #if DEBUG
@@ -766,6 +757,14 @@ struct MainFeedsScreen: View {
         }
     }
     
+    private func restoreListSelection() {
+        selectedList = lists.first { $0.subscriptionId == selectedListId }
+        if selectedSubTab == "List", selectedList == nil {
+            selectedListId = ""
+            selectedSubTab = "Following"
+        }
+    }
+
     private func loadColumnConfigs() {
         columnConfigs = lists
             .filter {
