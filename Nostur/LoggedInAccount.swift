@@ -114,8 +114,18 @@ extension LoggedInAccount {
     }
     
     @MainActor
-    public func follow(_ pubkey: String, privateFollow: Bool = false) {
-        guard FollowingGuardian.shared.followingStore.edit(account, adding: privateFollow ? [] : [pubkey], silent: privateFollow ? [pubkey] : []) else { return }
+    func toggleFollow(_ pubkey: String) {
+        // Use the owning account, even if a feed cache has not refreshed yet.
+        if account.followingPubkeys.contains(pubkey) || account.privateFollowingPubkeys.contains(pubkey) {
+            unfollow(pubkey)
+        } else {
+            follow(pubkey)
+        }
+    }
+
+    @MainActor
+    public func follow(_ pubkey: String) {
+        guard FollowingGuardian.shared.followingStore.edit(account, adding: [pubkey]) else { return }
         viewFollowingPublicKeys.insert(pubkey)
 
         let viewFollowingPublicKeys = viewFollowingPublicKeys

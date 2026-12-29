@@ -199,7 +199,7 @@ struct ContactFeedSettings: View {
                 }
                 
                 // SHARE LIST
-                if !accounts.isEmpty { // Only show if we have full accounts
+                if !accounts.isEmpty && !feed.isSilentFollowsList { // Only show if we have full accounts
                     Section(header: Text("Share list", comment: "Header of Feed/List sharing settings")) {
                         
                         VStack(alignment: .leading) {
@@ -393,6 +393,7 @@ struct ContactFeedSettings: View {
 // Helpers
 
 func publishList(_ feed: CloudFeed, account: CloudAccount) {
+    guard !feed.isSilentFollowsList else { return }
     var nEvent = NEvent(content: "")
     // Share as .followPack if unknown
     // else share as whatever it was before (.followPack or .followSet)

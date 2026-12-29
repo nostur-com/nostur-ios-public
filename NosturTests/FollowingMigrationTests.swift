@@ -340,3 +340,79 @@ extension FollowingMigrationTests {
         XCTAssertEqual(try DuplicateAccountCleanup.fetch(owner, context: context).count, 2)
     }
 }
+
+extension FollowingMigrationTests {
+    func testSilentCopyPreservesRawAccountAndListEditsAcrossRetries() async throws {
+        let row = account(jim)
+        let keys = Set((1...1000).map { String(format: "%064x", $0) })
+        row.privateFollowingPubkeys_ = keys.sorted().joined(separator: " ")
+        let namesake = CloudFeed(context: context)
+        namesake.id = UUID()
+        namesake.name = "Silent follows"
+        namesake.accountPubkey = owner
+        namesake.sharedList = true
+        namesake.contactPubkeys = [jim]
+        try context.save()
+        let original = LegacyFollowingRow(row)
+        let queued = Unpublisher.shared.queue.map { $0.nEvent.id }
+        let id = CloudFeed.silentFollowsID(owner: owner)
+        let result = try await SilentFollowMigration.copy(owner: owner, in: container)
+        XCTAssertEqual(result, .verified(id, count: keys.count))
+        let feeds = try context.fetch(CloudFeed.fetchRequest())
+        XCTAssertEqual(feeds.count, 2)
+        let feed = try XCTUnwrap(feeds.first(where: { $0.id == id }))
+        XCTAssertTrue(feed.isSilentFollowsList)
+        XCTAssertEqual(feed.accountPubkey, owner)
+        XCTAssertEqual(feed.type, "pubkeys")
+        XCTAssertTrue(feed.showAsTab)
+        XCTAssertFalse(feed.sharedList)
+        XCTAssertNil(feed.listId)
+        XCTAssertEqual(feed.contactPubkeys, keys)
+        XCTAssertEqual(namesake.contactPubkeys, [jim])
+        feed.name = "Mine"
+        feed.showAsTab = false
+        feed.contactPubkeys.remove(try XCTUnwrap(keys.first))
+        try context.save()
+        let retry = try await SilentFollowMigration.copy(owner: owner, in: container)
+        XCTAssertEqual(retry, .previouslyCopied(id))
+        context.refresh(feed, mergeChanges: false)
+        XCTAssertEqual(feed.name, "Mine")
+        XCTAssertFalse(feed.showAsTab)
+        XCTAssertEqual(feed.contactPubkeys.count, 999)
+        context.delete(feed)
+        try context.save()
+        let deleted = try await SilentFollowMigration.copy(owner: owner, in: container)
+        XCTAssertEqual(deleted, .previouslyCopied(id))
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: CloudTask.fetchRequest()), 1)
+        context.refresh(row, mergeChanges: false)
+        XCTAssertEqual(LegacyFollowingRow(row), original)
+        XCTAssertEqual(Unpublisher.shared.queue.map { $0.nEvent.id }, queued)
+    }
+
+    func testSilentCopySkipsEmptyAndRejectsSharedOrForeignDestinations() async throws {
+        let row = account(jim)
+        row.privateFollowingPubkeys_ = nil
+        try context.save()
+        let empty = try await SilentFollowMigration.copy(owner: owner, in: container)
+        XCTAssertEqual(empty, .empty)
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: CloudTask.fetchRequest()), 0)
+        row.privateFollowingPubkeys_ = silent
+        let reserved = CloudFeed(context: context)
+        reserved.type = "pubkeys"
+        reserved.id = CloudFeed.silentFollowsID(owner: owner)
+        reserved.contactPubkeys = [silent]
+        for (key, shared) in [(owner, true), (jim, false)] {
+            reserved.accountPubkey = key
+            reserved.sharedList = shared
+            try context.save()
+            do {
+                _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+                XCTFail("An unsafe destination must not be used")
+            } catch FollowingMigration.Failure.privacyConflict {}
+        }
+        XCTAssertEqual(try context.count(for: CloudTask.fetchRequest()), 0)
+        XCTAssertNotEqual(CloudFeed.silentFollowsID(owner: owner), CloudFeed.silentFollowsID(owner: jim))
+    }
+}

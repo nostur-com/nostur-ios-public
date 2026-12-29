@@ -1104,3 +1104,27 @@ extension FollowListProtectionTests {
     }
 }
 #endif
+
+extension FollowListProtectionTests {
+    func testFollowingButtonUnfollowsDirectlyAndNeverCreatesSilentFollows() async throws {
+        let account = try makeAccount()
+        let person = pubkey(), keep = pubkey(), hidden = pubkey()
+        account.followingPubkeys = [person, keep]
+        account.privateFollowingPubkeys = [hidden]
+        account.followingHashtags = ["swift"]
+        try testContext.save()
+        await logIn(account)
+        let loggedIn = LoggedInAccount(account)
+        guardian.didReceiveContactListThisSession = true
+        loggedIn.toggleFollow(person)
+        XCTAssertEqual(account.followingPubkeys, [keep])
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+        XCTAssertEqual(try XCTUnwrap(publishedList(of: account)).pTags(), [keep])
+        loggedIn.toggleFollow(person)
+        XCTAssertEqual(account.followingPubkeys, [person, keep])
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+        let event = try XCTUnwrap(publishedList(of: account))
+        XCTAssertEqual(Set(event.pTags()), [person, keep])
+        XCTAssertEqual(event.tTags(), ["swift"])
+    }
+}

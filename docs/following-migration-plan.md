@@ -152,13 +152,15 @@ All 69 focused simulator tests passed and build `1cf92fc7` launched. The simulat
 
 The iPhone verified the sequence through direct CloudKit reads. Its cold Core Data import had not reached the test records before cleanup, so this run did not verify local deletion propagation on the phone. All 15 focused storage tests passed and simulator build `7426bc57` launched.
 
+**Platform rollout.** iPhone, iPad and Mac Catalyst use the same migration, follow controls and recovery logic. The first real-account verification enrolled one Mac through the shared Debug launch argument `--following-parallel-copy`. Enrollment is local to that installation. It is a temporary test setting, not a Mac dependency. An iPhone or iPad can be the first writer without a Mac. Before general rollout, make startup automatic on all three platforms, adopt matching imported histories and test simultaneous first copies. Keep CloudAccount authoritative on all devices through Phase 4.
+
 **Phase 3B scope agreed December 29.** Start with one enrolled installation. CloudAccount remains authoritative for reading, publishing and Guardian. The parallel writer copies eligible accounts, tracks approved changes, and compares public membership and hashtags exactly on a fresh context. Keep silent follows and the raw journal local to this recovery path. Never sign, publish, prune or write back to CloudAccount during migration. Defer missing fields, malformed values, duplicates, reviews and unexplained differences without blocking other accounts.
 
-The explicit Mac copy command uses the existing store without launching the relay client. It enables the parallel writer on that installation after a successful local comparison and checks the corresponding private server records separately. Normal startup and foreground refresh retry comparisons. Accepted edits go to the local group immediately. An actual dispatch can attach its verified signed event ID and explicit edits. Dispatch does not prove relay acceptance. A timer or background transition flushes grouped changes. The writer compares the persisted account again before advancing the recovery head. A late legacy replacement alone cannot authorize a removal.
+The explicit copy command uses the existing store without launching the relay client. It enables the parallel writer on that installation after a successful local comparison and checks the corresponding private server records separately. Normal startup and foreground refresh retry comparisons. Accepted edits go to the local group immediately. An actual dispatch can attach its verified signed event ID and explicit edits. Dispatch does not prove relay acceptance. A timer or background transition flushes grouped changes. The writer compares the persisted account again before advancing the recovery head. A late legacy replacement alone cannot authorize a removal.
 
 **Phase 3B complete for the enrolled Mac.** The first attempt deferred during an active import. Once it settled, every eligible list matched on a fresh context and all corresponding private CloudKit records verified. Reopening the Mac copy mode repeated both checks successfully. A missing public field was skipped and stays eligible for a later retry. The run did not publish events, edit the original fields or prune data. Real account totals stay out of source control. The simulator covered accepted edits, dispatch evidence, restart and a later one-person replacement against a 1,000-follow account. All 71 focused tests passed and simulator build `8ca56bb5` launched.
 
-**Next is Phase 4.** Keep Guardian, public reads and legacy writes unchanged. Leave automatic pruning off. Move the remaining distributed sync and recovery stress tests to the Phase 5 gate. Keep the original raw journal until the migration and rollback checks pass.
+**Phase 4 handoff.** Keep Guardian, public reads and legacy writes unchanged. Leave automatic pruning off. Move the remaining distributed sync and recovery stress tests to the Phase 5 gate. Keep the original raw journal until the migration and rollback checks pass.
 
 **Local capture active.** Duplicate cleanup uses the capture step of `FollowingRecoveryJournal`. It saves the complete source before parsing, a separate public revision, then a verification receipt after reopening both and fetching every matching CloudAccount on a fresh context. The source fingerprint identifies a repeat of identical input, including private fields and row identities. It cannot establish edit order or parentage. The journal keeps conflicting inputs and older copies. A verified receipt only attests to that local comparison. Recheck the live source before any subsequent action.
 
@@ -175,6 +177,16 @@ Keep the existing fields authoritative for this compatibility release. Add a ded
 **Gate** — Verify exact equality for each copied account, preserve any deferred source and confirm that migration publishes nothing. Recheck schema parity if the model changes.
 
 ## 4. Move silent follows and simplify the controls
+
+### 4A. Direct unfollow and a verified private copy
+
+Use the shared follow button to unfollow public accounts in one tap. Stop creating new silent follows. Preserve the existing privacy indicator and legacy reads for people already followed silently until their private list is ready. Test copying into a normal CloudFeed on isolated stores without changing any CloudAccount fields. The reserved feed ID comes from the owner key. A separate account-scoped CloudTask receipt stores a fingerprint of the original set, so a retry does not overwrite edits or recreate a deleted list. No new schema is needed.
+
+**4A verification.** All 74 focused simulator tests passed, including a direct unfollow and refollow, a 1,000-person private copy, retry after list edits and deletion, empty input, and conflicting destinations. Simulator build `eed8deec` launched and the Mac Catalyst build succeeded. The copy has no live startup hook yet. No real silent follows were moved.
+
+### 4B. Account visibility, notification and activation
+
+Before enabling live silent-list copies, check account filtering in Home, list pickers, media sources and desktop columns. Handle late additions, out-of-order imports, concurrent creation and deletion. Connect the quiet notice and switch verified accounts to public-only Following on iOS, iPadOS and Mac Catalyst together. The public recovery writer's enrollment flag must not decide who receives this migration.
 
 Use a normal private CloudFeed of type pubkeys with sharing off and no public list identifier. Scope ownership and visibility to the originating account, checking list pickers and desktop columns too. Pin it initially. Give migration a stable account-specific identity independent of the display name. Never merge by name or reuse a public list.
 

@@ -277,12 +277,12 @@ extension NRContact {
         }
     }
     
-    @MainActor public func follow(privateFollow: Bool = false, la laOrNil: LoggedInAccount? = nil) {
+    @MainActor public func follow(la laOrNil: LoggedInAccount? = nil) {
         guard let la = (laOrNil ?? AccountsState.shared.loggedInAccount) else { return }
         FollowingGuardian.shared.changeFollows(of: la.account) {
             self.couldBeImposter = 0
             self.similarToPubkey = nil
-            la.follow(self.pubkey, privateFollow: privateFollow)
+            la.follow(self.pubkey)
         }
     }
 

@@ -39,20 +39,8 @@ struct FollowButton: View {
                 return
             }
 
-            if la.isFollowing(pubkey: pubkey) {
-                if !isPrivateFollowing(pubkey) {
-                    followState = .privateFollowing
-                    la.follow(pubkey, privateFollow: true)
-                }
-                else {
-                    followState = .unfollowed
-                    la.unfollow(pubkey)
-                }
-            }
-            else {
-                followState = .following
-                la.follow(pubkey, privateFollow: false)
-            }
+            la.toggleFollow(pubkey)
+            followState = getFollowState(la.account, pubkey: pubkey)
         } label: {
             FollowButtonInner(isFollowing: followState == .following || followState == .privateFollowing, isPrivateFollowing: followState == .privateFollowing)
         }
@@ -70,7 +58,7 @@ struct FollowButton: View {
                         return
                     }
                     followState = .following
-                    la.follow(pubkey, privateFollow: false)
+                    la.follow(pubkey)
                 }
             }
             Button("Cancel", role: .cancel) { }
@@ -97,18 +85,6 @@ struct FollowButton: View {
             
             guard let la = AccountsState.shared.loggedInAccount else { return }
             followState = getFollowState(la.account, pubkey: pubkey)
-        }
-    }
-    
-    private func getFollowState(_ account: CloudAccount, pubkey: String) -> FollowState {
-        if account.privateFollowingPubkeys.contains(pubkey) {
-            return .privateFollowing
-        }
-        else if (account.followingPubkeys.contains(pubkey)) {
-            return .following
-        }
-        else {
-            return .unfollowed
         }
     }
 
@@ -172,7 +148,7 @@ struct FollowLink: View {
                             followState = .following
                             didFollow = true
                         }
-                        la.follow(pubkey, privateFollow: false)
+                        la.follow(pubkey)
                     })
             }
         }
@@ -197,18 +173,13 @@ struct FollowLink: View {
             followState = getFollowState(la.account, pubkey: pubkey)
         }
     }
-    
-    private func getFollowState(_ account: CloudAccount, pubkey: String) -> FollowState {
-        if account.privateFollowingPubkeys.contains(pubkey) {
-            return .privateFollowing
-        }
-        else if (account.followingPubkeys.contains(pubkey)) {
-            return .following
-        }
-        else {
-            return .unfollowed
-        }
-    }
+}
+
+// Keep the legacy privacy indicator until the account has a verified
+// private list. There is no longer an action that enters this state.
+private func getFollowState(_ account: CloudAccount, pubkey: String) -> FollowState {
+    if account.privateFollowingPubkeys.contains(pubkey) { return .privateFollowing }
+    return account.followingPubkeys.contains(pubkey) ? .following : .unfollowed
 }
 
 enum FollowState {

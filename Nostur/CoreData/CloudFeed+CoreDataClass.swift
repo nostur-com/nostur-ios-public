@@ -324,7 +324,20 @@ extension CloudFeed {
     }
 
     private static func deterministicAccountFeedID(type: CloudFeedType, accountPubkey: String) -> UUID {
-        let digest = SHA256.hash(data: Data("nostur-account-feed:\(type.rawValue):\(accountPubkey)".utf8))
+        stableFeedID("nostur-account-feed:\(type.rawValue):\(accountPubkey)")
+    }
+
+    static func silentFollowsID(owner: String) -> UUID {
+        stableFeedID("nostur-silent-follows-v1:\(owner)")
+    }
+
+    var isSilentFollowsList: Bool {
+        guard let accountPubkey else { return false }
+        return id == Self.silentFollowsID(owner: accountPubkey)
+    }
+
+    private static func stableFeedID(_ identity: String) -> UUID {
+        let digest = SHA256.hash(data: Data(identity.utf8))
         var bytes = Array(digest.prefix(16))
         bytes[6] = (bytes[6] & 0x0f) | 0x50 // UUID v5-style stable identifier
         bytes[8] = (bytes[8] & 0x3f) | 0x80
