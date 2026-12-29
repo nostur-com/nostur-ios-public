@@ -71,7 +71,8 @@ public class CloudAccount: NSManagedObject {
     public func publishNewContactList(_ safeMode: Bool = false, restoring: Bool = false,
                                       removing people: Set<String> = [], removingHashtags: Set<String> = []) {
         // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
-        guard FollowingGuardian.shared.followingStore.reviews[publicKey] == nil,
+        guard !FollowingGuardian.shared.followingStore.awaitingStartup(publicKey),
+              FollowingGuardian.shared.followingStore.reviews[publicKey] == nil,
               restoring || FollowingGuardian.shared.canPublishContactList(for: self) else {
             L.og.error("🔴🔴 The contact list did not load yet, not publishing a new one")
             return

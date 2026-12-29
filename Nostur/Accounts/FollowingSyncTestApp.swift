@@ -60,9 +60,18 @@ struct FollowingSyncTestApp: App {
         }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            if mode == .write, args.contains("--local-only") {
-                _ = try await FollowingRecoveryDrill.migrate(id, directory: directory)
-                report("Local migration, history and signed restore verified")
+            if args.contains("--local-only") {
+                if mode == .write {
+                    let pause = args.contains("--pause-review")
+                    _ = try await FollowingRecoveryDrill.migrate(id, directory: directory, pauseForRestart: pause)
+                    report(pause ? "Pending review saved" : "Local migration, history and signed restore verified")
+                } else if mode == .read {
+                    let approve = args.contains("--simulate-restore")
+                    try await FollowingRecoveryDrill.resume(id, directory: directory, approve: approve)
+                    report(approve ? "Review reopened and choice saved" : "Restart verified · 1,001 public, 1 silent, 3 hashtags")
+                } else {
+                    report("Invalid local mode")
+                }
                 return
             }
             report("Checking iCloud")
@@ -85,6 +94,12 @@ struct FollowingSyncTestApp: App {
                     if let error { continuation.resume(throwing: error) }
                     else { continuation.resume() }
                 }
+            }
+            if let flag = args.firstIndex(of: "--merge-test") {
+                try await runMerge(id, mode: mode, directory: directory, arguments: Array(args.dropFirst(flag + 1)),
+                                   container: container, database: CKContainer(identifier: identifier).privateCloudDatabase,
+                                   report: report)
+                return
             }
             var receipt: CloudFollowingStorage.ProbeReceipt?
             var migrated: FollowingMigration.Revision?
@@ -164,6 +179,68 @@ struct FollowingSyncTestApp: App {
             let error = error as NSError
             report("Failed · \(error.domain) \(error.code)")
         }
+    }
+
+    @MainActor
+    private func runMerge(_ run: UUID, mode: CloudFollowingStorage.ProbeMode, directory: URL,
+                          arguments: [String], container: NSPersistentCloudKitContainer, database: CKDatabase,
+                          report: (String) -> Void) async throws {
+        typealias Storage = CloudFollowingStorage
+        if mode == .write {
+            let (owner, head, store) = try await FollowingRecoveryDrill.merge(run, directory: directory)
+            let probe = try await Storage.exportMerge(run, owner: owner, head: head, in: store)
+            print("MergeReceipt \(owner) \(head.uuidString) \(probe.digest)")
+            fflush(stdout)
+            _ = try await Storage.mergeProbe(run, owner: owner, head: head, digest: probe.digest, write: probe, in: container)
+            guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: probe.digest, in: container) == .verified
+            else { throw FollowingMigration.Failure.invalidRevision }
+            report("Verified four local records · 999 follows and 2 hashtags")
+            return
+        }
+        guard arguments.count >= 3, isValidPubkey(arguments[0]), let head = UUID(uuidString: arguments[1]),
+              arguments[2].utf8.count == 64 else { throw FollowingMigration.Failure.invalidRevision }
+        let owner = arguments[0], digest = arguments[2]
+        if mode == .cleanup || arguments.contains("--check-server") {
+            guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, in: container) == .verified
+            else { throw FollowingMigration.Failure.missingSource }
+            let ids = try await Storage.mergeRecordIDs(owner: owner, in: container)
+            guard try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
+                ids: ids, database: database, deleted: false) else { throw FollowingMigration.Failure.sourceChanged }
+            report("Private iCloud verified all four records")
+            guard mode == .cleanup else { return }
+            guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, cleanup: true, in: container) == .removed
+            else { throw FollowingMigration.Failure.sourceChanged }
+            report("Four test records removed locally")
+            for _ in 0..<36 {
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+                if try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
+                    ids: ids, database: database, deleted: true) {
+                    report("All four deletions confirmed by private iCloud")
+                    return
+                }
+            }
+            report("Deletion not yet confirmed")
+            return
+        }
+        #if !targetEnvironment(macCatalyst)
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        #endif
+        var verified = false
+        for attempt in 0..<900 {
+            let result = try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, in: container)
+            if result == .verified && !verified {
+                verified = true
+                report("Verified both branches · 999 follows and 2 hashtags · " + head.uuidString)
+            } else if verified && result == .absent {
+                report("All four test records removed on receiver")
+                return
+            } else if !verified && attempt.isMultiple(of: 15) {
+                report("Waiting for private iCloud · \(attempt * 2) seconds")
+            }
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        report("Timed out waiting for sync")
     }
 }
 #endif

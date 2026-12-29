@@ -7,6 +7,20 @@ final class FollowingStore {
     @MainActor private var snapshots: [String: Snapshot] = [:]
     @MainActor let changes = PassthroughSubject<Change, Never>()
     @MainActor var latest: [String: NEvent] = [:]
+    #if DEBUG
+    @MainActor var publicationBatches: [String: FollowingPublicationBatch] = [:]
+    @MainActor var startupChecks: [String: FollowingStartupCheck] = [:]
+    #endif
+
+    @MainActor
+    func awaitingStartup(_ owner: String) -> Bool {
+        #if DEBUG
+        return startupChecks[owner]?.blocked == true
+        #else
+        return false
+        #endif
+    }
+
     @MainActor var reviews: [String: RemovedPubkeys] = [:]
 
     private struct Entry {
@@ -103,6 +117,9 @@ extension FollowingStore {
 
     @MainActor
     func canSend(_ event: NEvent) -> Bool {
+        #if DEBUG
+        if let check = startupChecks[event.publicKey], check.blocked, !check.permitsQueuedRestore(event) { return false }
+        #endif
         guard event.kind == .contactList, !DataProvider.shared().hasActiveCloudKitImport,
               reviews[event.publicKey] == nil, signing[event.publicKey] == nil else { return false }
         let rows = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == event.publicKey }
@@ -114,6 +131,10 @@ extension FollowingStore {
 
     @MainActor
     func forget(_ key: String) {
+        #if DEBUG
+        publicationBatches[key] = nil
+        startupChecks[key] = nil
+        #endif
         entries[key] = nil
         latest[key] = nil
         snapshots[key] = nil
@@ -169,6 +190,9 @@ extension FollowingStore {
             if hidden != previous.silent { row.privateFollowingPubkeys = hidden }
             if tags != previous.hashtags { row.followingHashtags = tags }
         }
+        #if DEBUG
+        publicationBatches[previous.key]?.record(from: previous, to: Snapshot(account))
+        #endif
         record(account, origin: .local)
         if account.isFullAccount {
             account.publishNewContactList(removing: removing.union(silent), removingHashtags: removeTags)

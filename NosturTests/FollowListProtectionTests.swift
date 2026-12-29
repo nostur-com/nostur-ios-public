@@ -808,6 +808,7 @@ final class FollowListProtectionTests: XCTestCase {
     }
 }
 
+#if DEBUG
 extension FollowListProtectionTests {
     func testMigratedRevisionProtectsDisposableAccountThroughSignedWipeAndRestore() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -837,23 +838,81 @@ extension FollowListProtectionTests {
         account.followingHashtags = ["new"]
         try context.save()
         account.invalidateFollowingCaches()
-        let copy = try await CloudFollowingStorage.initialRecoveryCopy(owner: owner, id: capture.id, in: store)
-        try source.verify(copy, expectedID: capture.id, current: source)
-        let protected = try copy.unpack()
-        XCTAssertTrue(protected.isDisjoint(with: account.privateFollowingPubkeys))
-        account.followingPubkeys.formUnion(protected)
-        account.followingHashtags.formUnion(copy.hashtags)
+        let verified = try await journal.verifiedCopies(for: owner)
+        XCTAssertEqual(verified.count, 1)
+        let copy = try XCTUnwrap(verified.first)
+        let revision = try XCTUnwrap(context.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")).first)
+        let encoded = try XCTUnwrap(revision.payload)
+        revision.payload = nil
+        try context.save()
+        let check = FollowingStartupCheck(directory: root, container: store)
+        guardian.followingStore.startupChecks[owner] = check
+        defer { guardian.followingStore.forget(owner) }
         await logIn(account)
         XCTAssertNil(publishedList(of: account))
         let wipe = try list(of: account, follows: [newcomer], hashtags: ["new"], content: oldRelays)
         try await receive(wipe, from: "wss://wipe.example.invalid")
+        XCTAssertEqual(account.followingPubkeys, [newcomer])
+        let event = try XCTUnwrap(guardian.followingStore.latest[owner])
+        try await waitUntil { check.decision == .waiting }
+        XCTAssertEqual(check.decision, .waiting)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+        XCTAssertFalse(guardian.followingStore.canSend(event))
+        account.publishNewContactList(restoring: true)
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertNil(guardian.followingStore.reviews[owner])
+        revision.payload = encoded
+        try context.save()
+        try await waitUntil { self.guardian.followingStore.reviews[owner] != nil }
+        let decision = try XCTUnwrap(check.decision)
+        guard case .review(let candidate) = decision else { return XCTFail("Expected review") }
+        XCTAssertEqual(candidate.revisionID, capture.id)
+        XCTAssertEqual(candidate.hashtags, ["kept"])
+        // An edited event and a row changed after assessment are both stale.
+        var tampered = event
+        tampered.content += " "
+        let invalid = try await CloudFollowingStorage.assessStartup(owner: owner, event: tampered, in: store)
+        XCTAssertEqual(invalid, .conflict)
+        XCTAssertEqual(account.followingPubkeys, [newcomer])
+        XCTAssertEqual(account.followingHashtags, ["new"])
         let review = try XCTUnwrap(guardian.followingStore.reviews[owner])
         XCTAssertEqual(review.pubkeys, original)
         XCTAssertFalse(guardian.canPublishContactList(for: account))
         XCTAssertNil(publishedList(of: account))
+        account.privateFollowingPubkeys = [hidden, try XCTUnwrap(original.first)]
         guardian.resolve(review, on: account, action: .restore)
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertEqual(account.followingPubkeys, [newcomer])
+        XCTAssertEqual(guardian.followingStore.reviews[owner]?.id, review.id)
+        account.privateFollowingPubkeys = [hidden]
+        // A competing import while the review is displayed invalidates approval.
+        let otherHead = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingList", into: context) as! CloudFollowingList
+        otherHead.ownerPubkey = owner
+        otherHead.revisionID = UUID().uuidString
+        try context.save()
+        try await waitUntil { check.decision == .conflict }
+        XCTAssertEqual(check.decision, .conflict)
+        XCTAssertNil(guardian.followingStore.reviews[owner])
+        guardian.resolve(review, on: account, action: .restore)
+        XCTAssertEqual(check.decision, .conflict)
+        XCTAssertNil(publishedList(of: account))
+        context.delete(otherHead)
+        try context.save()
+        try await waitUntil { check.decision == decision }
+        let fresh = try XCTUnwrap(guardian.followingStore.reviews[owner])
+        XCTAssertNotEqual(fresh.id, review.id)
+        guardian.resolve(review, on: account, action: .restore)
+        XCTAssertEqual(check.decision, decision)
+        XCTAssertNil(publishedList(of: account))
+        guardian.resolve(fresh, on: account, action: .restore)
+        try await waitUntil { self.publishedList(of: account) != nil }
         let restored = try XCTUnwrap(publishedList(of: account))
-        // Remove the signed event synchronously, before yielding to the send timer.
+        try context.save()
+        try await waitUntil { check.decision != nil }
+        guard case .awaitingRelay = check.decision else { return XCTFail("Expected pending relay acknowledgement") }
+        XCTAssertTrue(guardian.followingStore.canSend(restored))
+        XCTAssertFalse(guardian.followingStore.canSend(event))
+        // Remove the signed event well before the nine-second send timer.
         let count = Unpublisher.shared.queue.filter { $0.nEvent.publicKey == owner }.count
         Unpublisher.shared.queue.removeAll { $0.nEvent.publicKey == owner }
         XCTAssertEqual(count, 1)
@@ -871,5 +930,177 @@ extension FollowListProtectionTests {
         XCTAssertEqual(try persisted.unpack(), Set(restored.pTags()))
         let reopened = try await CloudFollowingStorage.initialRecoveryCopy(owner: owner, id: capture.id, in: store)
         XCTAssertEqual(reopened, copy)
+        guardian.receivedNewContactList(restored)
+        try await waitUntil { !check.blocked }
+        XCTAssertFalse(check.blocked)
+        XCTAssertNil(publishedList(of: account))
+    }
+
+    func testRestartRequiresFreshReviewAndPreservesAcceptedRemoval() async throws {
+        try await checkRestart(choice: .remove)
+    }
+
+    func testInterruptedRestoreRepairsLocallyWithoutSigningAgain() async throws {
+        try await checkRestart(choice: .restore)
+    }
+
+    func testInterruptedIgnoreKeepsFollowsLocalWithoutRepublishing() async throws {
+        try await checkRestart(choice: .ignore)
+    }
+
+    private func checkRestart(choice: FollowingRecoveryHistory.Resolution.Choice) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = NSPersistentContainer(name: "Restart", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        try store.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: root.appendingPathComponent("Restart.sqlite"))
+        let context = store.viewContext
+        let account = try makeAccount(context: context)
+        let owner = account.publicKey
+        defer { guardian.followingStore.forget(owner) }
+        let lost = pubkey(), retained = pubkey(), hidden = pubkey()
+        account.followingPubkeys = [lost, retained]
+        account.followingHashtags = ["before"]
+        account.privateFollowingPubkeys = [hidden]
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let source = FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)])
+        let capture = try await journal.capture(source)
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        account.followingPubkeys = [retained]
+        account.followingHashtags = ["after"]
+        try context.save()
+        let signed = try list(of: account, follows: [retained], hashtags: ["after"])
+        let event = try JSONDecoder().decode(NEvent.self, from: Data(signed.utf8))
+
+        func restart() async throws -> FollowingStartupCheck {
+            guardian.followingStore.forget(owner)
+            context.refresh(account, mergeChanges: false)
+            account.invalidateFollowingCaches()
+            let check = FollowingStartupCheck(directory: root, container: store)
+            guardian.followingStore.startupChecks[owner] = check
+            await logIn(account)
+            XCTAssertFalse(guardian.canPublishContactList(for: account))
+            guardian.receivedNewContactList(event)
+            try await waitUntil { check.decision != nil }
+            XCTAssertNil(publishedList(of: account))
+            return check
+        }
+
+        let first = try await restart()
+        guard case .review(let candidate) = first.decision else { return XCTFail("Expected initial review") }
+        let old = try XCTUnwrap(guardian.followingStore.reviews[owner])
+        let persisted = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root)?.review)
+        XCTAssertEqual(persisted.eventID, event.id)
+        let waiting = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: root, in: store)
+        XCTAssertEqual(waiting, .pendingReview(persisted.id))
+        let replacement = try list(of: account, follows: [retained], hashtags: ["after"], content: "other")
+        let unrelated = try JSONDecoder().decode(NEvent.self, from: Data(replacement.utf8))
+        let changed = try await CloudFollowingStorage.startup(owner: owner, event: unrelated, directory: root, in: store)
+        XCTAssertEqual(changed, .conflict)
+        let resumed = try await restart()
+        XCTAssertEqual(resumed.decision, .review(candidate))
+        let review = try XCTUnwrap(guardian.followingStore.reviews[owner])
+        XCTAssertNotEqual(review.id, old.id)
+        guardian.resolve(old, on: account, action: .restore)
+        XCTAssertTrue(resumed.blocked)
+        XCTAssertNil(publishedList(of: account))
+
+        if choice == .remove {
+            guardian.resolve(review, on: account, action: .remove)
+            try await waitUntil { !resumed.blocked }
+            XCTAssertFalse(resumed.blocked)
+            try context.save()
+        } else {
+            // Simulate process termination just after the atomic decision,
+            // before Guardian updates the legacy account or signs anything.
+            let writer = try await FollowingRecoveryBuffer.hold(candidate, directory: root)
+            try await writer.accept(candidate, choice: choice)
+            do {
+                try await writer.accept(candidate, choice: choice)
+                XCTFail("A consumed approval must be single-use")
+            } catch FollowingMigration.Failure.sourceChanged {}
+        }
+        let saved = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        XCTAssertNil(saved.review)
+        XCTAssertEqual(saved.resolution?.choice, choice)
+        XCTAssertEqual(saved.resolution?.eventID, event.id)
+        let expected: Set<String> = choice == .remove ? [retained] : [lost, retained]
+        XCTAssertEqual(try saved.current.revision.unpack(), expected)
+        let after = try await restart()
+        if choice == .remove {
+            XCTAssertEqual(after.decision, .resolved(saved.current.revision.id))
+            XCTAssertTrue(guardian.canPublishContactList(for: account))
+            // A delayed client republishes the pre-removal list with a newer timestamp.
+            let stale = try list(of: account, follows: [lost, retained], hashtags: ["before"], createdAt: 1_700_000_001)
+            guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(stale.utf8)))
+            try await waitUntil { after.decision == .conflict }
+            XCTAssertEqual(after.decision, .conflict)
+            XCTAssertFalse(guardian.canPublishContactList(for: account))
+        } else {
+            XCTAssertTrue(after.blocked)
+            XCTAssertEqual(account.followingPubkeys, expected)
+            try context.save()
+            let replay = try await restart()
+            XCTAssertEqual(replay.decision, .awaitingRelay(saved.current.revision.id))
+            XCTAssertTrue(replay.blocked)
+        }
+        XCTAssertEqual(account.followingPubkeys, expected)
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+        XCTAssertEqual(account.followingHashtags, choice == .restore ? ["before", "after"] : ["after"])
+        XCTAssertNil(guardian.followingStore.reviews[owner])
+        XCTAssertNil(publishedList(of: account))
     }
 }
+#endif
+
+#if DEBUG
+extension FollowListProtectionTests {
+    func testOnlyFinalSignedListFromRapidLocalEditsEntersHistory() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let account = try makeAccount()
+        let owner = account.publicKey
+        let store = guardian.followingStore
+        defer { store.forget(owner) }
+        let removed = pubkey(), retained = pubkey(), added = pubkey(), hidden = pubkey()
+        account.followingPubkeys = [removed, retained]
+        account.privateFollowingPubkeys = [hidden]
+        account.followingHashtags = ["before"]
+        try testContext.save()
+        await logIn(account)
+        let json = try list(of: account, follows: [removed, retained], hashtags: ["before"])
+        guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(json.utf8)))
+        let base = try FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)]).prepare()
+        let buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: base)
+        store.publicationBatches[owner] = FollowingPublicationBatch(start: .init(account))
+        XCTAssertTrue(store.edit(account, adding: [added, hidden], addTags: ["after"]))
+        let superseded = try XCTUnwrap(publishedList(of: account))
+        XCTAssertTrue(store.edit(account, removing: [removed], removeTags: ["before"]))
+        let final = try XCTUnwrap(publishedList(of: account))
+        // Simulate handoff without letting either event reach the network.
+        Unpublisher.shared.queue.removeAll { $0.nEvent.publicKey == owner }
+        XCTAssertFalse(store.canSend(superseded))
+        XCTAssertTrue(store.canSend(final))
+        let batch = try XCTUnwrap(store.publicationBatches[owner])
+        let row = LegacyFollowingRow(account)
+        do {
+            try await batch.dispatched(superseded, row: row, to: buffer)
+            XCTFail("A superseded signature cannot be attributed to the final edit")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        try await batch.dispatched(final, row: row, to: buffer)
+        try await buffer.background()
+        let saved = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        XCTAssertEqual(saved.current.publications?.map(\.eventID), [final.id])
+        XCTAssertEqual(saved.current.publications?.first?.edits,
+                       .init(added: [added], removed: [removed], followedTags: ["after"], unfollowedTags: ["before"]))
+        XCTAssertEqual(try saved.current.revision.unpack(), [retained, added])
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+        try FollowingRecoveryHistory.validatePublications(saved.earlier + [saved.current])
+        var corrupted = saved.current
+        corrupted.publications = [.init(eventID: final.id, edits: .init(added: [added]))]
+        XCTAssertThrowsError(try FollowingRecoveryHistory.validatePublications(saved.earlier + [corrupted]))
+    }
+}
+#endif

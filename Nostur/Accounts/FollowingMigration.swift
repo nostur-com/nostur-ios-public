@@ -43,7 +43,7 @@ struct FollowingMigration: Codable, Sendable {
         }
     }
 
-    private struct Membership: Equatable {
+    struct Membership: Equatable, Sendable {
         let people: Set<String>
         let silent: Set<String>
         let hashtags: Set<String>
@@ -67,7 +67,7 @@ struct FollowingMigration: Codable, Sendable {
         key.utf8.count == 64 && isValidPubkey(key)
     }
 
-    private func membership() throws -> Membership {
+    func membership() throws -> Membership {
         guard validKey(owner) else { throw Failure.wrongAccount }
         var agreed: Membership?
         for row in rows {
@@ -91,13 +91,19 @@ struct FollowingMigration: Codable, Sendable {
     }
 
     func prepare(id: UUID = UUID()) throws -> Revision {
+        try prepare(id: id, restoring: [], hashtags: [])
+    }
+
+    func prepare(id: UUID = UUID(), restoring: Set<String>, hashtags: Set<String>) throws -> Revision {
         let source = try membership()
-        var packed = Data(capacity: source.people.count * 32)
-        for key in source.people.sorted() {
+        guard restoring.isDisjoint(with: source.silent) else { throw Failure.privacyConflict }
+        let people = source.people.union(restoring)
+        var packed = Data(capacity: people.count * 32)
+        for key in people.sorted() {
             let bytes: Data = try key.hexa()
             packed.append(bytes)
         }
-        return Revision(id: id, owner: owner, packedKeys: packed, hashtags: source.hashtags.sorted())
+        return Revision(id: id, owner: owner, packedKeys: packed, hashtags: source.hashtags.union(hashtags).sorted())
     }
 
     /// Compare a reopened copy against the original capture and a fresh fetch.

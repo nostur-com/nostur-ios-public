@@ -506,6 +506,9 @@ struct ShareableWeblink: Identifiable {
 }
 
 struct RemovedPubkeys: Identifiable {
+    #if DEBUG
+    var startup: CloudFollowingStorage.StartupReview? = nil
+    #endif
     let accountPubkey: String
     let pubkeys:Set<String>
     let id = UUID()

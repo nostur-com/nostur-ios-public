@@ -91,11 +91,51 @@ class FollowingGuardian: ObservableObject {
         }
     }
 
+    #if DEBUG
+    // Isolated startup tests only. Never replace a live review or cancel an edit.
+    @MainActor
+    fileprivate func stillMatches(_ candidate: CloudFollowingStorage.StartupReview, on account: CloudAccount) -> Bool {
+        let key = candidate.owner
+        let rows = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == key }
+        return rows.count == 1 && rows.first === account && account.isFullAccount
+            && AccountsState.shared.activeAccountPublicKey == key && accountPubkey == key
+            && didReceiveContactListThisSession && followingStore.latest[key]?.id == candidate.eventID
+            && followingStore.signing[key] == nil && Unpublisher.shared.queuedContactList(of: key) == nil
+            && LegacyFollowingRow(account) == candidate.row
+    }
+
+    @MainActor
+    fileprivate func holdStartupReview(_ candidate: CloudFollowingStorage.StartupReview, on account: CloudAccount) {
+        if let existing = followingStore.reviews[candidate.owner], existing.startup == nil { return }
+        guard stillMatches(candidate, on: account) else { return }
+        if followingStore.reviews[candidate.owner]?.startup == candidate { return }
+        holdForReview(candidate.missing, key: candidate.owner)
+        followingStore.reviews[candidate.owner]?.startup = candidate
+    }
+    #endif
+
     @MainActor
     func resolve(_ review: RemovedPubkeys, on account: CloudAccount, action: ReviewAction) {
+        #if DEBUG
+        if review.startup != nil || followingStore.awaitingStartup(account.publicKey) {
+            followingStore.startupChecks[account.publicKey]?.resolve(review, on: account, action: action, guardian: self)
+            return
+        }
+        #endif
+        applyResolution(review, on: account, action: action)
+    }
+
+    @MainActor
+    fileprivate func applyResolution(_ review: RemovedPubkeys, on account: CloudAccount, action: ReviewAction) {
         let key = account.publicKey
         guard key == review.accountPubkey, key == AccountsState.shared.activeAccountPublicKey,
               followingStore.reviews[key]?.id == review.id else { return }
+        #if DEBUG
+        if let candidate = followingStore.reviews[key]?.startup {
+            guard stillMatches(candidate, on: account), candidate.missing == review.pubkeys else { return }
+            if action == .restore { account.followingHashtags.formUnion(candidate.hashtags) }
+        }
+        #endif
         followingStore.reviews[key] = nil
         switch action {
         case .remove: removeFollowing(review.pubkeys, on: account)
@@ -195,6 +235,9 @@ extension FollowingGuardian {
     // A cached copy can seed the display but cannot prove a relay was checked.
     @MainActor
     func mergeCachedList(_ list: NEvent) {
+        #if DEBUG
+        guard followingStore.startupChecks[list.publicKey] == nil else { return }
+        #endif
         guard let la = AccountsState.shared.loggedInAccount, la.pubkey == list.publicKey,
               la.account.publicKey == list.publicKey, !didReceiveContactListThisSession else { return }
         merge(list, into: la.account)
@@ -210,6 +253,17 @@ extension FollowingGuardian {
         guard list.kind == .contactList, list.createdAt.timestamp < Int.max else { return }
         if let previous, previous.createdAt.timestamp > list.createdAt.timestamp ||
             (previous.createdAt.timestamp == list.createdAt.timestamp && previous.id < list.id) { return }
+        #if DEBUG
+        if let check = followingStore.startupChecks[key] {
+            // A previously accepted removal can be undone by merging before
+            // the stored decision is read. Hold the candidate separately.
+            accounts.forEach { $0.invalidateFollowingCaches() }
+            followingStore.latest[key] = list
+            if key == accountPubkey { didReceiveContactListThisSession = true }
+            check.retry(on: account, guardian: self)
+            return
+        }
+        #endif
         let queued = Unpublisher.shared.queuedContactList(of: key)
         let pending = followingStore.pendingRemovals(for: key)
         accounts.forEach { $0.invalidateFollowingCaches() }
@@ -314,11 +368,14 @@ extension FollowingGuardian {
         accountPubkey = account.publicKey
         // A brand new account has no list. For the others, wait for kind 3 from a relay.
         didReceiveContactListThisSession = followingStore.activate(account)
+        #if DEBUG
+        followingStore.startupChecks[account.publicKey]?.retry(on: account, guardian: self)
+        #endif
     }
 
     @MainActor
     func canPublishContactList(for account: CloudAccount) -> Bool {
-        guard !account.isDeleted, !DataProvider.shared().hasActiveCloudKitImport,
+        guard !account.isDeleted, !followingStore.awaitingStartup(account.publicKey), !DataProvider.shared().hasActiveCloudKitImport,
               followingStore.isConsistent(account),
               followingStore.reviews[account.publicKey] == nil else { return false }
         if account.publicKey == accountPubkey { return didReceiveContactListThisSession }
@@ -420,7 +477,7 @@ extension FollowingGuardian {
 
     @MainActor
     func canStartContactList(for account: CloudAccount) -> Bool {
-        pubkeyWithoutContactList == account.publicKey && account.followingPubkeys.isEmpty
+        !followingStore.awaitingStartup(account.publicKey) && pubkeyWithoutContactList == account.publicKey && account.followingPubkeys.isEmpty
             && !DataProvider.shared().hasActiveCloudKitImport && followingStore.reviews[account.publicKey] == nil
     }
 
@@ -561,3 +618,143 @@ extension FollowingGuardian {
         return !answers.isEmpty && answers.allSatisfy { $0.page?.hasMore == false }
     }
 }
+
+#if DEBUG
+/// Installed explicitly on disposable accounts before login. No normal
+/// startup path registers a check or opens a recovery directory.
+@MainActor
+final class FollowingStartupCheck {
+    private let directory: URL
+    private let container: NSPersistentContainer
+    private var generation = UUID()
+    private var subscriptions = Set<AnyCancellable>()
+    private var held: FollowingRecoveryBuffer?
+    private var authorizedRestoreID: String?
+
+    func permitsQueuedRestore(_ event: NEvent) -> Bool {
+        guard case .awaitingRelay = decision else { return false }
+        return event.id == authorizedRestoreID
+    }
+    private(set) var blocked = true
+    private(set) var decision: CloudFollowingStorage.StartupDecision?
+
+    init(directory: URL, container: NSPersistentContainer) {
+        self.directory = directory
+        self.container = container
+    }
+
+    func retry(on account: CloudAccount, guardian: FollowingGuardian) {
+        let owner = account.publicKey
+        if subscriptions.isEmpty {
+            let coordinator = container.persistentStoreCoordinator
+            NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange, object: coordinator)
+                .map { _ in () }
+                .merge(with: NotificationCenter.default.publisher(for: NSManagedObjectContext.didSaveObjectsNotification)
+                    .filter { ($0.object as? NSManagedObjectContext)?.persistentStoreCoordinator === coordinator }
+                    .map { _ in () })
+                .sink { [weak self, weak guardian] in
+                    Task { @MainActor in
+                        guard let self, let guardian,
+                              let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == owner }),
+                              guardian.followingStore.startupChecks[owner] === self else { return }
+                        self.retry(on: account, guardian: guardian)
+                    }
+                }.store(in: &subscriptions)
+        }
+        assess(on: account, guardian: guardian, approval: nil)
+    }
+
+    func resolve(_ review: RemovedPubkeys, on account: CloudAccount,
+                 action: FollowingGuardian.ReviewAction, guardian: FollowingGuardian) {
+        guard let candidate = review.startup, guardian.stillMatches(candidate, on: account),
+              guardian.followingStore.reviews[candidate.owner]?.id == review.id else { return }
+        assess(on: account, guardian: guardian, approval: (review, action))
+    }
+
+    private func assess(on account: CloudAccount, guardian: FollowingGuardian,
+                        approval: (RemovedPubkeys, FollowingGuardian.ReviewAction)?) {
+        blocked = true
+        decision = nil
+        let token = UUID()
+        generation = token
+        let owner = account.publicKey
+        let event = guardian.followingStore.latest[owner]
+        let row = LegacyFollowingRow(account)
+        guard guardian.accountPubkey == owner, guardian.didReceiveContactListThisSession, let event else { return }
+        Task { @MainActor [weak account, weak guardian] in
+            let result = try? await CloudFollowingStorage.startup(owner: owner, event: event,
+                                                                  directory: directory, in: container)
+            guard generation == token, let account, !account.isDeleted, let guardian,
+                  guardian.followingStore.startupChecks[owner] === self,
+                  guardian.accountPubkey == owner, AccountsState.shared.activeAccountPublicKey == owner,
+                  guardian.followingStore.latest[owner]?.id == event.id,
+                  LegacyFollowingRow(account) == row else { return }
+            if let previous = guardian.followingStore.reviews[owner]?.startup, result != .review(previous) {
+                guardian.followingStore.reviews[owner] = nil
+                held = nil
+            }
+            switch result {
+            case .current, .resolved:
+                guard FollowingStore.Snapshot(account).matches(event) else { return }
+                guardian.followingStore.merged(account)
+                blocked = false
+                authorizedRestoreID = nil
+            case .resumeMerge(let id):
+                do {
+                    try await FollowingRecoveryBuffer.resumeMerge(id: id, owner: owner, directory: directory, in: container)
+                } catch {
+                    decision = .conflict
+                    return
+                }
+                guard generation == token, !account.isDeleted,
+                      guardian.followingStore.startupChecks[owner] === self else { return }
+                retry(on: account, guardian: guardian)
+                return
+            case .finishLocalRestore(let saved, let people, let hashtags):
+                guard saved == row, account.isFullAccount,
+                      guardian.followingStore.reviews[owner] == nil,
+                      guardian.followingStore.signing[owner] == nil,
+                      Unpublisher.shared.queuedContactList(of: owner) == nil,
+                      !DataProvider.shared().hasActiveCloudKitImport else { return }
+                account.followingHashtags = hashtags
+                guardian.restoreFollowing(on: account, removed: people, republish: false)
+            case .review(let candidate):
+                guard guardian.stillMatches(candidate, on: account) else { return }
+                if let (review, action) = approval, review.startup == candidate,
+                   guardian.followingStore.reviews[owner]?.id == review.id,
+                   review.pubkeys == candidate.missing, !DataProvider.shared().hasActiveCloudKitImport,
+                   let held {
+                    let choice: FollowingRecoveryHistory.Resolution.Choice
+                    switch action {
+                    case .remove: choice = .remove
+                    case .restore: choice = .restore
+                    case .ignore: choice = .ignore
+                    }
+                    do { try await held.accept(candidate, choice: choice) }
+                    catch { return }
+                    guard generation == token, guardian.followingStore.startupChecks[owner] === self,
+                          !account.isDeleted, guardian.stillMatches(candidate, on: account),
+                          guardian.followingStore.reviews[owner]?.id == review.id,
+                          !DataProvider.shared().hasActiveCloudKitImport else { return }
+                    self.held = nil
+                    blocked = false
+                    guardian.applyResolution(review, on: account, action: action)
+                    if action == .restore {
+                        authorizedRestoreID = Unpublisher.shared.queuedContactList(of: owner)?.id
+                    }
+                    return
+                } else {
+                    guard let buffer = try? await FollowingRecoveryBuffer.hold(candidate, directory: directory),
+                          generation == token, guardian.followingStore.startupChecks[owner] === self,
+                          !account.isDeleted, guardian.stillMatches(candidate, on: account) else { return }
+                    held = buffer
+                    guardian.holdStartupReview(candidate, on: account)
+                }
+            default:
+                break
+            }
+            decision = result
+        }
+    }
+}
+#endif

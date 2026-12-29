@@ -108,10 +108,12 @@ actor FollowingRecoveryJournal {
     /// Offline recovery returns every locally verified candidate, without
     /// selecting one by directory order, date or list size. Missing storage
     /// and unreadable files must not masquerade as an empty following list.
-    func verifiedCopies(for owner: String) throws -> [FollowingMigration.Revision] {
+    func verifiedCopies(for owner: String, startup: Bool = false) throws -> [FollowingMigration.Revision] {
         guard owner.utf8.count == 64, isValidPubkey(owner) else { throw FollowingMigration.Failure.wrongAccount }
         let account = root.appendingPathComponent(owner, isDirectory: true)
-        let folders = try FileManager.default.contentsOfDirectory(at: account, includingPropertiesForKeys: nil)
+        let folders: [URL]
+        do { folders = try FileManager.default.contentsOfDirectory(at: account, includingPropertiesForKeys: nil) }
+        catch CocoaError.fileReadNoSuchFile where startup { return [] }
         let decoder = PropertyListDecoder()
         var copies: [FollowingMigration.Revision] = []
         for folder in folders {
@@ -119,6 +121,8 @@ actor FollowingRecoveryJournal {
             do {
                 receipt = try decoder.decode(Receipt.self, from: Data(contentsOf: folder.appendingPathComponent("verified")))
             } catch CocoaError.fileReadNoSuchFile {
+                // An interrupted capture may contain the only surviving copy.
+                if startup { throw FollowingMigration.Failure.missingSource }
                 continue
             }
             let saved = try decoder.decode(Capture.self, from: Data(contentsOf: folder.appendingPathComponent("source")))

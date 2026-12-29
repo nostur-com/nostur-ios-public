@@ -12,26 +12,50 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         let parentID: UUID?
         let day: Int
         let stableID: UUID?
+        var publications: [Publication]?
+        var merge: Merge?
     }
 
     struct Pending: Codable, Sendable {
         let first: Date
         let last: Date
         let revision: Revision
+        var publications: [Publication]?
         var deadline: Date { min(first.addingTimeInterval(300), last.addingTimeInterval(60)) }
     }
 
     struct Review: Codable, Sendable {
         let id: UUID
         let protected: Revision
+        let eventID: String?
     }
 
+    struct Resolution: Codable, Sendable {
+        enum Choice: String, Codable, Sendable { case restore, remove, ignore }
+        let choice: Choice
+        let eventID: String
+        let revisionID: UUID
+    }
+
+    // Keep the journal identity across pruning without retaining its payload.
+    private(set) var initialID: UUID?
     private(set) var current: Entry
     private(set) var earlier: [Entry] = []
     private(set) var pending: Pending?
     private(set) var review: Review?
+    private(set) var resolution: Resolution?
+
+    init(imported entries: [Entry]) throws {
+        guard let first = entries.first, first.parentID == nil, let last = entries.last else {
+            throw FollowingMigration.Failure.invalidRevision
+        }
+        initialID = first.revision.id
+        earlier = Array(entries.dropLast())
+        current = last
+    }
 
     init(verified: Revision, at date: Date) {
+        initialID = verified.id
         current = Entry(revision: verified, parentID: nil, day: Self.day(date), stableID: nil)
     }
 
@@ -45,6 +69,35 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         Set([current.revision.id, current.parentID, current.stableID, review?.protected.id].compactMap { $0 })
     }
 
+    /// The caller attests that Nostur published this exact signed change.
+    /// A valid signature alone cannot establish that the user approved it.
+    mutating func recordPublication(_ publication: NEvent, edits: Edits, source: FollowingMigration, at date: Date) throws {
+        guard review == nil, source.owner == current.revision.owner, publication.publicKey == source.owner,
+              publication.kind == .contactList, (try? publication.verified(logInvalidID: false)) == true
+        else { throw FollowingMigration.Failure.invalidRevision }
+        let accepted = try source.prepare()
+        let visible = pending?.revision ?? current.revision
+        let people = try accepted.unpack()
+        guard Set(publication.pTags()) == people, Set(publication.tTags()) == Set(accepted.hashtags)
+        else { throw FollowingMigration.Failure.sourceChanged }
+        let proof = Publication(eventID: publication.id, edits: edits)
+        let previous = pending?.publications ?? current.publications
+        if previous?.last == proof, visible.packedKeys == accepted.packedKeys,
+           visible.hashtags == accepted.hashtags { return }
+        guard !(earlier + [current]).contains(where: { $0.publications?.contains { $0.eventID == publication.id } == true }),
+              pending?.publications?.contains(where: { $0.eventID == publication.id }) != true
+        else { throw FollowingMigration.Failure.conflictingRows }
+        var expected = try visible.unpack()
+        var tags = Set(visible.hashtags)
+        try edits.apply(to: &expected, tags: &tags)
+        guard expected == people, tags.sorted() == accepted.hashtags else { throw FollowingMigration.Failure.sourceChanged }
+        flush(at: date)
+        // Do not attribute an earlier untracked edit to this publication.
+        if pending != nil && pending?.publications == nil { flush(at: date, background: true) }
+        pending = Pending(first: pending?.first ?? date, last: date, revision: accepted,
+                          publications: (pending?.publications ?? []) + [proof])
+    }
+
     mutating func record(_ revision: Revision, at date: Date) throws {
         guard revision.owner == current.revision.owner else { throw FollowingMigration.Failure.wrongAccount }
         guard review == nil else { throw FollowingMigration.Failure.conflictingRows }
@@ -52,6 +105,7 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         flush(at: date)
         let visible = pending?.revision ?? current.revision
         guard visible.packedKeys != revision.packedKeys || visible.hashtags != revision.hashtags else { return }
+        if pending?.publications != nil { flush(at: date, background: true) }
         if revision.packedKeys == current.revision.packedKeys && revision.hashtags == current.revision.hashtags {
             pending = nil
         } else {
@@ -64,19 +118,42 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         let day = max(current.day, Self.day(background ? min(date, pending.deadline) : pending.deadline))
         earlier.append(current)
         current = Entry(revision: pending.revision, parentID: current.revision.id, day: day,
-                        stableID: day > current.day ? current.revision.id : (current.stableID ?? current.revision.id))
+                        stableID: day > current.day ? current.revision.id : (current.stableID ?? current.revision.id),
+                        publications: pending.publications)
         self.pending = nil
     }
 
-    mutating func protect(reviewID: UUID) {
+    mutating func protect(reviewID: UUID, eventID: String? = nil) {
         guard review == nil else { return }
-        review = Review(id: reviewID, protected: pending?.revision ?? current.revision)
+        review = Review(id: reviewID, protected: pending?.revision ?? current.revision, eventID: eventID)
     }
 
     mutating func resolve(reviewID: UUID, at date: Date) throws {
-        guard review?.id == reviewID else { throw FollowingMigration.Failure.conflictingRows }
+        guard review?.id == reviewID, review?.eventID == nil else { throw FollowingMigration.Failure.conflictingRows }
         review = nil
         flush(at: date)
+    }
+
+    /// One durable transition. A restart can discover the result without
+    /// repeating the signing or publication side effects of a user action.
+    mutating func accept(_ candidate: CloudFollowingStorage.StartupReview, choice: Resolution.Choice,
+                         at date: Date) throws {
+        guard let review, review.eventID == candidate.eventID,
+              review.protected == current.revision, current.revision.id == candidate.revisionID,
+              candidate.owner == current.revision.owner, pending == nil else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        let source = FollowingMigration(owner: candidate.owner, rows: [candidate.row])
+        let legacy = try source.membership()
+        guard try review.protected.unpack().subtracting(legacy.people) == candidate.missing,
+              Set(review.protected.hashtags).subtracting(legacy.hashtags) == candidate.hashtags
+        else { throw FollowingMigration.Failure.sourceChanged }
+        let accepted = try source.prepare(restoring: choice == .remove ? [] : candidate.missing,
+                                          hashtags: choice == .restore ? candidate.hashtags : [])
+        self.review = nil
+        try record(accepted, at: date)
+        flush(at: date, background: true)
+        resolution = Resolution(choice: choice, eventID: candidate.eventID, revisionID: current.revision.id)
     }
 
     /// The caller must attest to these exact revisions on the server. Never
@@ -108,7 +185,25 @@ actor FollowingRecoveryBuffer {
         self.history = history
     }
 
+    /// Inspect a saved group without starting a timer or flushing overdue edits.
+    static func savedHistory(owner: String, directory: URL) throws -> History? {
+        guard owner.utf8.count == 64, isValidPubkey(owner) else { throw FollowingMigration.Failure.wrongAccount }
+        let file = directory.appendingPathComponent("FollowingEdits-v1", isDirectory: true).appendingPathComponent(owner)
+        guard let bytes = try read(file) else { return nil }
+        let state = try PropertyListDecoder().decode(History.self, from: bytes)
+        guard state.current.revision.owner == owner,
+              state.pending.map({ $0.revision.owner == owner }) ?? true,
+              state.review.map({ $0.protected == (state.pending?.revision ?? state.current.revision) }) ?? true
+        else { throw FollowingMigration.Failure.invalidRevision }
+        return state
+    }
+
     static func open(directory: URL, verified: FollowingMigration.Revision, now: Date = Date()) async throws -> FollowingRecoveryBuffer {
+        try await open(directory: directory, seed: History(verified: verified, at: now), now: now)
+    }
+
+    private static func open(directory: URL, seed: History, now: Date) async throws -> FollowingRecoveryBuffer {
+        let verified = seed.current.revision
         guard verified.owner.utf8.count == 64, isValidPubkey(verified.owner) else {
             throw FollowingMigration.Failure.wrongAccount
         }
@@ -129,7 +224,7 @@ actor FollowingRecoveryBuffer {
             guard state.current.revision == verified || state.earlier.contains(where: { $0.revision == verified })
             else { throw FollowingMigration.Failure.conflictingRows }
         } else {
-            state = History(verified: verified, at: now)
+            state = seed
         }
         state.flush(at: now)
         let buffer = FollowingRecoveryBuffer(file: file, history: state, lastSaved: saved)
@@ -141,6 +236,12 @@ actor FollowingRecoveryBuffer {
 
     func snapshot() -> History { history }
 
+    func recordPublication(_ event: NEvent, edits: History.Edits, source: FollowingMigration, at date: Date = Date()) throws {
+        var next = history
+        try next.recordPublication(event, edits: edits, source: source, at: date)
+        try save(next, now: date)
+    }
+
     func recordAccepted(_ source: FollowingMigration, at date: Date = Date()) throws {
         var next = history
         try next.record(source.prepare(), at: date)
@@ -151,6 +252,35 @@ actor FollowingRecoveryBuffer {
         var next = history
         next.flush(at: date, background: true)
         try save(next, now: date)
+    }
+
+    static func hold(_ candidate: CloudFollowingStorage.StartupReview, directory: URL) async throws -> FollowingRecoveryBuffer {
+        let seed = try savedHistory(owner: candidate.owner, directory: directory)
+            ?? History(imported: candidate.lineage)
+        let buffer = try await open(directory: directory, seed: seed, now: Date())
+        try await buffer.hold(candidate)
+        return buffer
+    }
+
+    private func hold(_ candidate: CloudFollowingStorage.StartupReview) throws {
+        guard history.pending == nil, history.current.revision.id == candidate.revisionID,
+              history.current.revision == candidate.lineage.last?.revision else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        if let review = history.review {
+            guard review.eventID == candidate.eventID else { throw FollowingMigration.Failure.conflictingRows }
+            return
+        }
+        var next = history
+        next.protect(reviewID: UUID(), eventID: candidate.eventID)
+        try save(next, now: Date())
+    }
+
+    func accept(_ candidate: CloudFollowingStorage.StartupReview, choice: History.Resolution.Choice) throws {
+        var next = history
+        let now = Date()
+        try next.accept(candidate, choice: choice, at: now)
+        try save(next, now: now)
     }
 
     func protect(reviewID: UUID) throws {
@@ -176,6 +306,38 @@ actor FollowingRecoveryBuffer {
         try save(next, now: Date())
     }
 
+    #if DEBUG
+    private var merging = false
+
+    func apply(_ proposal: History.Reconciliation, event: NEvent, in store: NSPersistentContainer) async throws -> UUID {
+        guard !merging, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
+        merging = true
+        defer { merging = false }
+        let id = try await CloudFollowingStorage.commitMerge(proposal, local: history, event: event, in: store)
+        let next = try await CloudFollowingStorage.mergedHistory(id: id, local: history, in: store)
+        merging = false
+        try save(next, now: Date())
+        return id
+    }
+
+    static func resumeMerge(id: UUID, owner: String, directory: URL, in store: NSPersistentContainer) async throws {
+        guard let saved = try savedHistory(owner: owner, directory: directory),
+              saved.review == nil, saved.pending == nil else { throw FollowingMigration.Failure.sourceChanged }
+        let buffer = try await open(directory: directory, seed: saved, now: Date())
+        try await buffer.resumeMerge(id: id, in: store)
+    }
+
+    func resumeMerge(id: UUID, in store: NSPersistentContainer) async throws {
+        guard !merging, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
+        if history.current.revision.id == id, history.current.merge != nil { return }
+        merging = true
+        defer { merging = false }
+        let next = try await CloudFollowingStorage.mergedHistory(id: id, local: history, in: store)
+        merging = false
+        try save(next, now: Date())
+    }
+    #endif
+
     // A bit flip in packed keys can still decode as a valid property list.
     private static func read(_ file: URL) throws -> Data? {
         let bytes: Data
@@ -190,6 +352,9 @@ actor FollowingRecoveryBuffer {
     }
 
     private func save(_ next: History, now: Date) throws {
+        #if DEBUG
+        guard !merging else { throw FollowingMigration.Failure.sourceChanged }
+        #endif
         // A stale timer or reopened writer cannot repair damage by overwriting it.
         guard try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
         let payload = try PropertyListEncoder().encode(next)

@@ -17,7 +17,59 @@ enum FollowingRecoveryDrill {
         return store
     }
 
-    static func migrate(_ run: UUID, directory: URL) async throws -> FollowingMigration.Revision {
+    /// Two independently authorized edits on a disposable account. The
+    /// signer, legacy row, silent follow and both edit buffers stay local.
+    static func merge(_ run: UUID, directory: URL) async throws -> (String, UUID, NSPersistentContainer) {
+        let keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
+        let people = try CloudFollowingStorage.fixture(run).unpack()
+        let removed = Array(people.sorted().prefix(2))
+        guard people.count == 1000, people.isDisjoint(with: [silent, added]) else { throw Failure.invalidRevision }
+        let store = try localStore(directory)
+        let context = store.newBackgroundContext()
+        func save(_ follows: Set<String>, _ tags: Set<String>) async throws -> FollowingMigration {
+            try await context.perform {
+                let rows = try context.fetch(CloudAccount.fetchRequest())
+                guard rows.count <= 1, rows.first.map({ $0.publicKey == owner }) ?? true else { throw Failure.conflictingRows }
+                let row = rows.first ?? (NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount)
+                row.publicKey = owner
+                row.followingPubkeys = follows
+                row.privateFollowingPubkeys = [silent]
+                row.followingHashtags = tags
+                try context.save()
+                return FollowingMigration(owner: owner, rows: [LegacyFollowingRow(row)])
+            }
+        }
+        func sign(_ source: FollowingMigration) throws -> NEvent {
+            let membership = try source.membership()
+            var list = NEvent(content: "{}", kind: .contactList, tags:
+                membership.people.sorted().map { NostrTag(["p", $0]) } + membership.hashtags.sorted().map { NostrTag(["t", $0]) })
+            return try list.sign(keys)
+        }
+        let initial = try await save(people, ["Swift", "日本語"])
+        let journal = FollowingRecoveryJournal(directory: directory)
+        let capture = try await journal.capture(initial)
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        let base = try initial.prepare(id: capture.id)
+        let left = try await FollowingRecoveryBuffer.open(directory: directory, verified: base)
+        let right = try await FollowingRecoveryBuffer.open(directory: directory.appendingPathComponent("other"), verified: base)
+        let a = try await save(people.subtracting([removed[0]]).union([added]), ["日本語"])
+        try await left.recordPublication(sign(a), edits: .init(added: [added], removed: [removed[0]], unfollowedTags: ["Swift"]), source: a)
+        try await left.background()
+        let b = try await save(people.subtracting([removed[1]]), ["Swift", "日本語", "new"])
+        let event = try sign(b)
+        try await right.recordPublication(event, edits: .init(removed: [removed[1]], followedTags: ["new"]), source: b)
+        try await right.background()
+        try await CloudFollowingStorage.append(right.snapshot(), in: store)
+        let decision = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: directory, in: store)
+        guard case .reconcile(let proposal) = decision,
+              proposal.people == people.subtracting(removed).union([added]),
+              proposal.hashtags == ["日本語", "new"] else { throw Failure.invalidRevision }
+        let id = try await left.apply(proposal, event: event, in: store)
+        return (owner, id, store)
+    }
+
+    static func migrate(_ run: UUID, directory: URL, pauseForRestart: Bool = false) async throws -> FollowingMigration.Revision {
         let keys = try Keys.newKeys()
         let owner = keys.publicKeyHex
         let original = CloudFollowingStorage.fixture(run)
@@ -43,12 +95,6 @@ enum FollowingRecoveryDrill {
         let receipt = Receipt(owner: owner, revisionID: capture.id)
         let initial = try await CloudFollowingStorage.initialRecoveryCopy(owner: owner, id: capture.id, in: local)
         let buffer = try await FollowingRecoveryBuffer.open(directory: directory, verified: initial)
-        let reviewID = UUID()
-        try await buffer.protect(reviewID: reviewID)
-        let reopened = try await FollowingRecoveryBuffer.open(directory: directory, verified: initial)
-        let state = await reopened.snapshot()
-        guard state.current.revision == initial, state.review?.id == reviewID,
-              state.review?.protected == initial else { throw Failure.invalidRevision }
         var wipe = NEvent(content: "{}", kind: .contactList, tags: [NostrTag(["p", added]), NostrTag(["t", "new"])])
         let signedWipe = try wipe.sign(keys)
         guard try signedWipe.verified(), signedWipe.publicKey == owner else { throw Failure.invalidRevision }
@@ -59,6 +105,23 @@ enum FollowingRecoveryDrill {
             try context.save()
             context.reset()
         }
+        let decision = try await CloudFollowingStorage.assessStartup(owner: owner, event: signedWipe,
+            verified: journal.verifiedCopies(for: owner), history: buffer.snapshot(), in: local)
+        guard case .review(let candidate) = decision, candidate.revisionID == capture.id,
+              candidate.missing == people, candidate.hashtags == Set(original.hashtags)
+        else { throw Failure.invalidRevision }
+        let held = try await FollowingRecoveryBuffer.hold(candidate, directory: directory)
+        let state = await held.snapshot()
+        guard state.current.revision == initial, state.review?.eventID == signedWipe.id,
+              state.review?.protected == initial else { throw Failure.invalidRevision }
+        if pauseForRestart {
+            // The test key dies with the first process. Resume using only the
+            // signed replacement, local account and protected evidence.
+            try Data(signedWipe.eventJson().utf8).write(to: directory.appendingPathComponent("wipe.json"),
+                                                       options: .withoutOverwriting)
+            return initial
+        }
+        try await held.accept(candidate, choice: .restore)
         let recovered = try await recover(run, receipt: receipt, from: local, into: local)
         var restore = NEvent(content: signedWipe.content, kind: .contactList, tags: recovered)
         restore.createdAt = NTimestamp(timestamp: signedWipe.createdAt.timestamp + 1)
@@ -67,6 +130,45 @@ enum FollowingRecoveryDrill {
               Set(signedRestore.pTags()) == people.union([added]), signedRestore.pTags().count == 1001,
               Set(signedRestore.tTags()) == Set(original.hashtags).union(["new"]) else { throw Failure.invalidRevision }
         return try await CloudFollowingStorage.initialRecoveryCopy(owner: owner, id: capture.id, in: local)
+    }
+
+    /// Second process records a simulated user choice. The third process
+    /// opens the interrupted save without access to the private signing key.
+    static func resume(_ run: UUID, directory: URL, approve: Bool) async throws {
+        let bytes = try Data(contentsOf: directory.appendingPathComponent("wipe.json"))
+        let event = try JSONDecoder().decode(NEvent.self, from: bytes)
+        let owner = event.publicKey
+        guard event.kind == .contactList, try event.verified(), event.pTags() == [added],
+              event.tTags() == ["new"] else { throw Failure.invalidRevision }
+        let store = try localStore(directory)
+        let original = CloudFollowingStorage.fixture(run)
+        let people = try original.unpack()
+        let tags = Set(original.hashtags).union(["new"])
+        let decision = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: directory, in: store)
+        if approve {
+            guard case .review(let candidate) = decision, candidate.missing == people,
+                  candidate.hashtags == Set(original.hashtags) else { throw Failure.invalidRevision }
+            let buffer = try await FollowingRecoveryBuffer.hold(candidate, directory: directory)
+            try await buffer.accept(candidate, choice: .restore)
+            return
+        }
+        guard case .finishLocalRestore(let source, let restored, let hashtags) = decision,
+              restored == people.union([added]), hashtags == tags else { throw Failure.invalidRevision }
+        let context = store.newBackgroundContext()
+        try await context.perform {
+            guard let row = try context.fetch(CloudAccount.fetchRequest()).first,
+                  LegacyFollowingRow(row) == source, row.privateFollowingPubkeys == [silent]
+            else { throw Failure.sourceChanged }
+            row.followingPubkeys = restored
+            row.followingHashtags = hashtags
+            try context.save()
+            context.reset()
+            guard let saved = try context.fetch(CloudAccount.fetchRequest()).first,
+                  saved.privateFollowingPubkeys == [silent], saved.followingPubkeys == restored,
+                  saved.followingHashtags == hashtags else { throw Failure.invalidRevision }
+        }
+        guard case .awaitingRelay = try await CloudFollowingStorage.startup(owner: owner, event: event,
+            directory: directory, in: store) else { throw Failure.invalidRevision }
     }
 
     /// The receiver starts with a one-person legacy list and no local journal.
