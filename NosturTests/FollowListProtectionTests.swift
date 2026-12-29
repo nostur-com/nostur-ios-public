@@ -807,3 +807,69 @@ final class FollowListProtectionTests: XCTestCase {
         while !condition(), Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
     }
 }
+
+extension FollowListProtectionTests {
+    func testMigratedRevisionProtectsDisposableAccountThroughSignedWipeAndRestore() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = NSPersistentContainer(name: "Drill", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        try store.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: root.appendingPathComponent("Drill.sqlite"))
+        let context = store.viewContext
+        let account = try makeAccount(context: context)
+        let owner = account.publicKey
+        let original = Set((1...1000).map { String(format: "%064x", $0) })
+        let hidden = pubkey(), newcomer = pubkey()
+        account.followingPubkeys = original
+        account.privateFollowingPubkeys = [hidden]
+        account.followingHashtags = ["kept"]
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let source = FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)])
+        let capture = try await journal.capture(source)
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        XCTAssertNil(publishedList(of: account))
+
+        // Lose the legacy public state before login. Reopen the protected
+        // revision on a fresh context and validate against the original receipt.
+        account.followingPubkeys = [newcomer]
+        account.followingHashtags = ["new"]
+        try context.save()
+        account.invalidateFollowingCaches()
+        let copy = try await CloudFollowingStorage.initialRecoveryCopy(owner: owner, id: capture.id, in: store)
+        try source.verify(copy, expectedID: capture.id, current: source)
+        let protected = try copy.unpack()
+        XCTAssertTrue(protected.isDisjoint(with: account.privateFollowingPubkeys))
+        account.followingPubkeys.formUnion(protected)
+        account.followingHashtags.formUnion(copy.hashtags)
+        await logIn(account)
+        XCTAssertNil(publishedList(of: account))
+        let wipe = try list(of: account, follows: [newcomer], hashtags: ["new"], content: oldRelays)
+        try await receive(wipe, from: "wss://wipe.example.invalid")
+        let review = try XCTUnwrap(guardian.followingStore.reviews[owner])
+        XCTAssertEqual(review.pubkeys, original)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+        XCTAssertNil(publishedList(of: account))
+        guardian.resolve(review, on: account, action: .restore)
+        let restored = try XCTUnwrap(publishedList(of: account))
+        // Remove the signed event synchronously, before yielding to the send timer.
+        let count = Unpublisher.shared.queue.filter { $0.nEvent.publicKey == owner }.count
+        Unpublisher.shared.queue.removeAll { $0.nEvent.publicKey == owner }
+        XCTAssertEqual(count, 1)
+        XCTAssertTrue(try restored.verified())
+        XCTAssertEqual(restored.publicKey, owner)
+        XCTAssertEqual(restored.pTags().count, 1001)
+        XCTAssertEqual(Set(restored.pTags()), original.union([newcomer]))
+        XCTAssertEqual(Set(restored.tTags()), ["kept", "new"])
+        XCTAssertEqual(restored.content, oldRelays)
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+        try context.save()
+        let reader = store.newBackgroundContext()
+        let rows = try await reader.perform { try reader.fetch(CloudAccount.fetchRequest()).map(LegacyFollowingRow.init) }
+        let persisted = try FollowingMigration(owner: owner, rows: rows).prepare()
+        XCTAssertEqual(try persisted.unpack(), Set(restored.pTags()))
+        let reopened = try await CloudFollowingStorage.initialRecoveryCopy(owner: owner, id: capture.id, in: store)
+        XCTAssertEqual(reopened, copy)
+    }
+}

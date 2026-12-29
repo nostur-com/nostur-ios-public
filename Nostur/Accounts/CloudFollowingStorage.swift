@@ -98,6 +98,25 @@ enum CloudFollowingStorage {
         try writer.save()
     }
 
+    /// Reopen a known initial revision independently of the legacy row.
+    /// No implicit selection between branches, and no authority to publish.
+    static func initialRecoveryCopy(owner: String, id: UUID, in container: NSPersistentContainer) async throws -> FollowingMigration.Revision {
+        guard isValidPubkey(owner) else { throw FollowingMigration.Failure.wrongAccount }
+        let context = container.newBackgroundContext()
+        return try await context.perform {
+            try context.setQueryGenerationFrom(.current)
+            let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+            request.predicate = NSPredicate(format: "ownerPubkey == %@ AND revisionID == %@", owner, id.uuidString)
+            request.fetchLimit = 1
+            guard let data = try context.fetch(request).first?.payload else { throw FollowingMigration.Failure.missingSource }
+            let copy = try PropertyListDecoder().decode(Payload.self, from: data).revision
+            guard copy.owner == owner, copy.id == id, try existingCopy(copy, context: context)
+            else { throw FollowingMigration.Failure.invalidRevision }
+            _ = try copy.unpack()
+            return copy
+        }
+    }
+
     /// The caller supplies a model 31 store. No startup hook until mixed-version
     /// imports and the independent-device restore have been verified.
     static func copyInitial(_ capture: FollowingRecoveryJournal.Capture, journal: FollowingRecoveryJournal,
@@ -221,26 +240,32 @@ extension CloudFollowingStorage {
     enum ProbeMode: String { case write, read, cleanup }
     enum ProbeStatus: String { case absent, waiting, verified, removed }
 
-    /// The caller can supply only a run identifier, never an account or record ID.
+    /// The receipt carries only the disposable public identity and the
+    /// migration's random revision ID. Never accept caller-supplied membership.
+    struct ProbeReceipt: Sendable {
+        let owner: String
+        let revisionID: UUID
+    }
+
     /// Both devices derive the same synthetic membership independently.
-    static func fixture(_ run: UUID) -> FollowingMigration.Revision {
+    static func fixture(_ run: UUID, receipt: ProbeReceipt? = nil) -> FollowingMigration.Revision {
         let prefix = "nostur-following-probe-v1-" + run.uuidString
         func key(_ suffix: String) -> Data { Data(SHA256.hash(data: Data((prefix + suffix).utf8))) }
         let keys = (0..<1000).map { key("-\($0)") }.sorted { $0.lexicographicallyPrecedes($1) }
-        return .init(id: run, owner: key("-owner").hexEncodedString2,
+        return .init(id: receipt?.revisionID ?? run, owner: receipt?.owner ?? key("-owner").hexEncodedString2,
                      packedKeys: keys.reduce(into: Data()) { $0.append($1) }, hashtags: ["Swift", "日本語"])
     }
 
     /// Look up only the two mirrored IDs for this run. No database scans.
-    static func probeRecordIDs(_ run: UUID, in container: NSPersistentCloudKitContainer) async throws -> [CKRecord.ID] {
-        let expected = fixture(run)
+    static func probeRecordIDs(_ run: UUID, receipt: ProbeReceipt? = nil, in container: NSPersistentCloudKitContainer) async throws -> [CKRecord.ID] {
+        let expected = fixture(run, receipt: receipt)
         let context = container.newBackgroundContext()
         let ids = try await context.perform {
             guard try existingCopy(expected, context: context) else { throw FollowingMigration.Failure.missingSource }
             return try ["CloudFollowingList", "CloudFollowingRevision"].map { name in
                 let request = NSFetchRequest<NSManagedObjectID>(entityName: name)
                 request.resultType = .managedObjectIDResultType
-                request.predicate = NSPredicate(format: "ownerPubkey == %@ AND revisionID == %@", expected.owner, run.uuidString)
+                request.predicate = NSPredicate(format: "ownerPubkey == %@ AND revisionID == %@", expected.owner, expected.id.uuidString)
                 guard let id = try context.fetch(request).first else { throw FollowingMigration.Failure.missingSource }
                 return id
             }
@@ -250,9 +275,9 @@ extension CloudFollowingStorage {
         return ids.compactMap { mapping[$0] }
     }
 
-    static func serverMatches(_ run: UUID, ids: [CKRecord.ID], database: CKDatabase, deleted: Bool) async throws -> Bool {
+    static func serverMatches(_ run: UUID, receipt: ProbeReceipt? = nil, ids: [CKRecord.ID], database: CKDatabase, deleted: Bool) async throws -> Bool {
         guard ids.count == 2 else { throw FollowingMigration.Failure.missingSource }
-        let expected = fixture(run)
+        let expected = fixture(run, receipt: receipt)
         let records = try await database.records(for: ids)
         for (index, id) in ids.enumerated() {
             guard let result = records[id] else { return false }
@@ -263,7 +288,7 @@ extension CloudFollowingStorage {
             case .success(let record):
                 guard !deleted else { return false }
                 guard record.recordType == (index == 0 ? "CD_CloudFollowingList" : "CD_CloudFollowingRevision"),
-                      record["CD_revisionID"] as? String == run.uuidString,
+                      record["CD_revisionID"] as? String == expected.id.uuidString,
                       record["CD_ownerPubkey"] as? String == expected.owner else {
                     throw FollowingMigration.Failure.invalidRevision
                 }
@@ -278,14 +303,17 @@ extension CloudFollowingStorage {
         return true
     }
 
-    static func probe(_ run: UUID, mode: ProbeMode, in container: NSPersistentContainer) async throws -> ProbeStatus {
-        let revision = fixture(run)
+    static func probe(_ run: UUID, receipt: ProbeReceipt? = nil, migrated: FollowingMigration.Revision? = nil, mode: ProbeMode, in container: NSPersistentContainer) async throws -> ProbeStatus {
+        let revision = fixture(run, receipt: receipt)
         let context = container.newBackgroundContext()
         try await context.perform {
             let accounts = CloudAccount.fetchRequest()
             accounts.predicate = NSPredicate(format: "publicKey_ == %@", revision.owner)
             guard try context.count(for: accounts) == 0 else { throw FollowingMigration.Failure.conflictingRows }
-            if mode == .write { try insertInitial(revision, context: context) }
+            if mode == .write {
+                if (receipt != nil || migrated != nil), migrated != revision { throw FollowingMigration.Failure.invalidRevision }
+                try insertInitial(migrated ?? revision, context: context)
+            }
         }
         let reader = container.newBackgroundContext()
         return try await reader.perform {

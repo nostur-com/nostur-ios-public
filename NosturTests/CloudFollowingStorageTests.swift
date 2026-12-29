@@ -290,3 +290,33 @@ extension CloudFollowingStorageTests {
     }
 }
 #endif
+
+#if DEBUG
+extension CloudFollowingStorageTests {
+    func testDisposableAccountMigrationWipeAndIndependentRecovery() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let writer = root.appendingPathComponent("writer")
+        let reader = root.appendingPathComponent("reader")
+        for folder in [writer, reader] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mirrored = try open(31, at: root.appendingPathComponent("mirror.sqlite"))
+        defer { try? close(mirrored) }
+        let run = UUID()
+        let copy = try await FollowingRecoveryDrill.migrate(run, directory: writer)
+        let receipt = CloudFollowingStorage.ProbeReceipt(owner: copy.owner, revisionID: copy.id)
+        let uploaded = try await CloudFollowingStorage.probe(run, receipt: receipt, migrated: copy, mode: .write, in: mirrored)
+        XCTAssertEqual(uploaded, .verified)
+        try FileManager.default.removeItem(at: writer)
+        try await FollowingRecoveryDrill.restoreOnReceiver(run, receipt: receipt, from: mirrored, directory: reader)
+        let context = mirrored.newBackgroundContext()
+        try await context.perform {
+            XCTAssertEqual(try context.count(for: CloudAccount.fetchRequest()), 0)
+            XCTAssertEqual(try context.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 1)
+        }
+        let removed = try await CloudFollowingStorage.probe(run, receipt: receipt, mode: .cleanup, in: mirrored)
+        XCTAssertEqual(removed, .removed)
+    }
+}
+#endif

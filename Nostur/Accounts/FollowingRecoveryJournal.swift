@@ -38,7 +38,15 @@ actor FollowingRecoveryJournal {
         if !fm.fileExists(atPath: url.path) {
             let temporary = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
             defer { try? fm.removeItem(at: temporary) }
-            try PropertyListEncoder().encode(value).write(to: temporary, options: [.withoutOverwriting, .completeFileProtection])
+            let data = try PropertyListEncoder().encode(value)
+            #if targetEnvironment(macCatalyst)
+            // macOS rejects iOS complete protection. Restrict the staged file
+            // to its owner before installing it inside the app sandbox.
+            try data.write(to: temporary, options: .withoutOverwriting)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
+            #else
+            try data.write(to: temporary, options: [.withoutOverwriting, .completeFileProtection])
+            #endif
             do {
                 try fm.linkItem(at: temporary, to: url)
             } catch CocoaError.fileWriteFileExists {
@@ -56,6 +64,9 @@ actor FollowingRecoveryJournal {
         var attributes = URLResourceValues()
         attributes.isExcludedFromBackup = true
         try local.setResourceValues(attributes)
+        #if targetEnvironment(macCatalyst)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: local.path)
+        #endif
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let saved = try install(Capture(id: UUID(), source: source), at: folder.appendingPathComponent("source"))
         guard saved.source.owner == source.owner, saved.source.rows == source.rows

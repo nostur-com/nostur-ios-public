@@ -117,6 +117,10 @@ actor FollowingRecoveryBuffer {
         var attributes = URLResourceValues()
         attributes.isExcludedFromBackup = true
         try folder.setResourceValues(attributes)
+        #if targetEnvironment(macCatalyst)
+        // Keep atomic replacements private even while the temporary file exists.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        #endif
         let file = folder.appendingPathComponent(verified.owner)
         var state: History
         let saved = try read(file)
@@ -191,7 +195,11 @@ actor FollowingRecoveryBuffer {
         let payload = try PropertyListEncoder().encode(next)
         if payload != lastSaved {
             let bytes = Data(SHA256.hash(data: payload)) + payload
+            #if targetEnvironment(macCatalyst)
+            try bytes.write(to: file, options: .atomic)
+            #else
             try bytes.write(to: file, options: [.atomic, .completeFileProtection])
+            #endif
             lastSaved = payload
         }
         history = next

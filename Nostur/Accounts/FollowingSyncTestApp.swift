@@ -60,6 +60,11 @@ struct FollowingSyncTestApp: App {
         }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if mode == .write, args.contains("--local-only") {
+                _ = try await FollowingRecoveryDrill.migrate(id, directory: directory)
+                report("Local migration, history and signed restore verified")
+                return
+            }
             report("Checking iCloud")
             let identifier = "iCloud.com.nostur.data"
             guard try await CKContainer(identifier: identifier).accountStatus() == .available else {
@@ -81,19 +86,44 @@ struct FollowingSyncTestApp: App {
                     else { continuation.resume() }
                 }
             }
+            var receipt: CloudFollowingStorage.ProbeReceipt?
+            var migrated: FollowingMigration.Revision?
+            if let flag = args.firstIndex(of: "--disposable") {
+                if mode == .write {
+                    let copy = try await FollowingRecoveryDrill.migrate(id, directory: directory)
+                    migrated = copy
+                    receipt = .init(owner: copy.owner, revisionID: copy.id)
+                    // Only the disposable public address and revision travel to the reader.
+                    print("DisposableReceipt \(copy.id.uuidString) \(copy.owner)")
+                    report("Signed one-key wipe restored locally · 1,001 public, 1 silent")
+                } else {
+                    guard args.count > flag + 2, let revision = UUID(uuidString: args[flag + 1]),
+                          isValidPubkey(args[flag + 2]) else { report("Invalid receipt"); return }
+                    receipt = .init(owner: args[flag + 2], revisionID: revision)
+                }
+                #if os(iOS) && !targetEnvironment(macCatalyst)
+                // Keep the diagnostic reader awake only while it is visible.
+                UIApplication.shared.isIdleTimerDisabled = true
+                #endif
+            }
+            defer {
+                #if os(iOS) && !targetEnvironment(macCatalyst)
+                if receipt != nil { UIApplication.shared.isIdleTimerDisabled = false }
+                #endif
+            }
             if args.contains("--check-server"), mode != .write {
-                let ids = try await CloudFollowingStorage.probeRecordIDs(id, in: container)
+                let ids = try await CloudFollowingStorage.probeRecordIDs(id, receipt: receipt, in: container)
                 let database = CKContainer(identifier: identifier).privateCloudDatabase
-                guard try await CloudFollowingStorage.serverMatches(id, ids: ids, database: database, deleted: false)
+                guard try await CloudFollowingStorage.serverMatches(id, receipt: receipt, ids: ids, database: database, deleted: false)
                 else { report("Server verification incomplete"); return }
                 report("Private iCloud verified 1,000 keys and 2 hashtags")
                 guard mode == .cleanup else { return }
-                guard try await CloudFollowingStorage.probe(id, mode: .cleanup, in: container) == .removed
+                guard try await CloudFollowingStorage.probe(id, receipt: receipt, mode: .cleanup, in: container) == .removed
                 else { report("Cleanup incomplete"); return }
                 report("Test records removed locally")
                 for _ in 0..<30 {
                     try await Task.sleep(nanoseconds: 5_000_000_000)
-                    if try await CloudFollowingStorage.serverMatches(id, ids: ids, database: database, deleted: true) {
+                    if try await CloudFollowingStorage.serverMatches(id, receipt: receipt, ids: ids, database: database, deleted: true) {
                         report("Both deletions confirmed by private iCloud")
                         return
                     }
@@ -104,11 +134,16 @@ struct FollowingSyncTestApp: App {
             report("Waiting for both records")
             var action = mode
             var verified = false
-            for _ in 0..<300 {
-                let result = try await CloudFollowingStorage.probe(id, mode: action, in: container)
+            for _ in 0..<900 {
+                let result = try await CloudFollowingStorage.probe(id, receipt: receipt, migrated: migrated, mode: action, in: container)
                 switch result {
                 case .verified:
-                    if !verified { report("Verified 1,000 keys and 2 hashtags · \(id.uuidString)") }
+                    if !verified, let receipt, mode == .read {
+                        try await FollowingRecoveryDrill.restoreOnReceiver(id, receipt: receipt, from: container, directory: directory)
+                        report("Recovered 1,001 public, 1 silent and 3 hashtags · \(receipt.revisionID.uuidString)")
+                    } else if !verified {
+                        report("Verified 1,000 keys and 2 hashtags · \(receipt?.revisionID.uuidString ?? id.uuidString)")
+                    }
                     verified = true
                     if mode == .write { return }
                 case .removed:
