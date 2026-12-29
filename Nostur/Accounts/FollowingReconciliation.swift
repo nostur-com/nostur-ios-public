@@ -102,9 +102,11 @@ extension FollowingRecoveryHistory {
 
     /// Legacy entries have no edit evidence. Start a new verification range
     /// after each of them. A tracked segment must replay exactly to its tip.
-    static func validatePublications(_ entries: [Entry]) throws {
-        var seen = Set<String>()
-        for i in entries.indices where entries[i].publications != nil {
+    static func validatePublications(_ entries: [Entry], afterCheckpoint count: Int = 0) throws {
+        // Retained edits may lack their original base, but their event IDs
+        // still cannot be reused by an edit after the checkpoint.
+        var seen = Set(entries.prefix(count).flatMap { $0.publications?.map(\.eventID) ?? [] })
+        for i in entries.indices where i >= count && entries[i].publications != nil {
             guard i > 0 else { throw FollowingMigration.Failure.invalidRevision }
             let replay = try Branch(base: entries[i-1].revision, entries: entries[i...i])
             guard seen.isDisjoint(with: replay.eventIDs) else { throw FollowingMigration.Failure.invalidRevision }
@@ -112,8 +114,8 @@ extension FollowingRecoveryHistory {
         }
     }
 
-    static func validateMerges(_ entries: [Entry]) throws {
-        for (index, entry) in entries.enumerated() {
+    static func validateMerges(_ entries: [Entry], afterCheckpoint count: Int = 0) throws {
+        for (index, entry) in entries.enumerated() where index >= count {
             guard let merge = entry.merge else { continue }
             let prefix = entries.prefix(index)
             guard let base = prefix.firstIndex(where: { $0.revision.id == merge.base }),

@@ -1,4 +1,5 @@
 import CoreData
+import CryptoKit
 
 @objc(CloudFollowingList)
 final class CloudFollowingList: NSManagedObject {
@@ -30,6 +31,38 @@ enum CloudFollowingStorage {
             guard day != nil else { return false }
             if merge != nil { return version == 4 && publications == nil }
             return version == (publications == nil ? 2 : 3)
+        }
+    }
+
+    /// Optional retention metadata wraps the original, byte-for-byte immutable
+    /// head payload. Never wrap a wrapper. The ordered IDs and exact bytes of
+    /// every retained record must match before a reader can cross a gap.
+    private struct Retention: Codable {
+        let version: Int
+        let original: Data
+        let ids: [UUID] // oldest first, including the checkpoint itself
+        let checksum: Data
+
+        static func digest(ids: [UUID], data: [UUID: Data]) throws -> Data {
+            var hash = SHA256()
+            for id in ids {
+                guard let bytes = data[id] else { throw FollowingMigration.Failure.missingSource }
+                hash.update(data: Data(id.uuidString.utf8))
+                hash.update(data: Data(SHA256.hash(data: bytes)))
+            }
+            return Data(hash.finalize())
+        }
+
+        static func decode(_ data: Data) throws -> (payload: Payload, retention: Retention?) {
+            let decoder = PropertyListDecoder()
+            if let payload = try? decoder.decode(Payload.self, from: data) { return (payload, nil) }
+            let marker = try decoder.decode(Self.self, from: data)
+            let payload = try decoder.decode(Payload.self, from: marker.original)
+            guard marker.version == 5, marker.ids.count >= 2, Set(marker.ids).count == marker.ids.count,
+                  marker.ids.last == payload.revision.id, marker.ids.dropLast().last == payload.parentID,
+                  let stable = payload.stableID, marker.ids.dropLast().contains(stable)
+            else { throw FollowingMigration.Failure.invalidRevision }
+            return (payload, marker)
         }
     }
 
@@ -171,10 +204,12 @@ extension CloudFollowingStorage {
             else { throw FollowingMigration.Failure.invalidRevision }
         }
         var result = [UUID: CloudFollowingRevision]()
+        var hasCheckpoint = false
         for row in try context.fetch(history) {
             guard let id = row.revisionID.flatMap(UUID.init(uuidString:)), let entry = known[id],
                   result[id] == nil, let data = row.payload else { throw FollowingMigration.Failure.conflictingRows }
-            let payload = try PropertyListDecoder().decode(Payload.self, from: data)
+            let (payload, marker) = try Retention.decode(data)
+            hasCheckpoint = hasCheckpoint || marker != nil
             guard payload.revision == entry.revision, payload.parentID == entry.parentID,
                   payload.stableID == entry.stableID, payload.publications == entry.publications,
                   payload.validFormat, payload.merge == entry.merge, entry.parentID == nil || payload.day == entry.day
@@ -183,7 +218,16 @@ extension CloudFollowingStorage {
         }
         guard let id = head.revisionID.flatMap(UUID.init(uuidString:)), result[id] != nil
         else { throw FollowingMigration.Failure.conflictingRows }
+        if hasCheckpoint { _ = try importedChain(owner: owner, head: id, context: context) }
         return (head, result)
+    }
+
+    private static func checkLegacy(_ current: FollowingMigration.Revision, in writer: NSManagedObjectContext) throws {
+        let request = CloudAccount.fetchRequest()
+        request.predicate = NSPredicate(format: "publicKey_ == %@", current.owner)
+        let rows = try writer.fetch(request).map(LegacyFollowingRow.init)
+        let source = FollowingMigration(owner: current.owner, rows: rows)
+        guard try source.prepare(id: current.id) == current else { throw FollowingMigration.Failure.sourceChanged }
     }
 
     /// Append the groups finalized while offline in one save. Only the newest
@@ -194,11 +238,7 @@ extension CloudFollowingStorage {
         try await writer.perform {
             let (head, copies) = try readLineage(state, context: writer)
             let current = state.current.revision
-            let request = CloudAccount.fetchRequest()
-            request.predicate = NSPredicate(format: "publicKey_ == %@", current.owner)
-            let rows = try writer.fetch(request).map(LegacyFollowingRow.init)
-            let source = FollowingMigration(owner: current.owner, rows: rows)
-            guard try source.prepare(id: current.id) == current else { throw FollowingMigration.Failure.sourceChanged }
+            try checkLegacy(current, in: writer)
             let chain = state.earlier + [state.current]
             guard let start = chain.firstIndex(where: { $0.revision.id.uuidString == head.revisionID }),
                   Set(chain.prefix(start + 1).map { $0.revision.id }) == Set(copies.keys)
@@ -233,17 +273,43 @@ extension CloudFollowingStorage {
             let (head, copies) = try readLineage(state, context: writer)
             guard head.revisionID == state.current.revision.id.uuidString,
                   state.retainedIDs.isSubset(of: copies.keys) else { throw FollowingMigration.Failure.conflictingRows }
-            for id in obsolete {
-                if let row = copies[id] { writer.delete(row) }
+            try checkLegacy(state.current.revision, in: writer)
+            let id = state.current.revision.id
+            let chain = try importedChain(owner: state.current.revision.owner, head: id, context: writer)
+            let retained = (state.earlier + [state.current]).map(\.revision.id).filter { !obsolete.contains($0) }
+            let stored = chain.reversed().map(\.revision.id)
+            // A retry after the store save may already have the exact result.
+            if stored == retained { return }
+            guard stored == (state.earlier + [state.current]).map(\.revision.id),
+                  let current = copies[id], let bytes = current.payload
+            else { throw FollowingMigration.Failure.sourceChanged }
+            let original = try Retention.decode(bytes).retention?.original ?? bytes
+            var data = copies.compactMapValues { $0.payload }
+            data[id] = original
+            let marker = Retention(version: 5, original: original, ids: retained,
+                                   checksum: try Retention.digest(ids: retained, data: data))
+            current.payload = try PropertyListEncoder().encode(marker)
+            for old in obsolete {
+                guard let row = copies[old] else { throw FollowingMigration.Failure.missingSource }
+                writer.delete(row)
             }
-            if writer.hasChanges { try writer.save() }
+            try writer.save()
+        }
+        let reader = container.newBackgroundContext()
+        try await reader.perform {
+            try reader.setQueryGenerationFrom(.current)
+            let (head, _) = try readLineage(state, context: reader)
+            let current = state.current.revision
+            let saved = try importedChain(owner: current.owner, head: current.id, context: reader)
+            guard head.revisionID == current.id.uuidString,
+                  saved.reversed().map(\.revision.id) == (state.earlier + [state.current]).map(\.revision.id).filter({ !obsolete.contains($0) })
+            else { throw FollowingMigration.Failure.sourceChanged }
         }
     }
 }
 
 #if DEBUG
 import CloudKit
-import CryptoKit
 
 extension CloudFollowingStorage {
     enum ProbeMode: String { case write, read, cleanup }
@@ -397,34 +463,52 @@ extension CloudFollowingStorage {
         }
     }
 
-    /// Reconstruct only a complete, unbranched history. A pruned cloud chain
-    /// requires local evidence until we can independently verify its gaps.
+    /// Walk back to the root or the newest verified retention checkpoint.
+    /// Older checkpoints are immutable inputs to the newer one. Their former
+    /// ancestors can have been legitimately removed in later rotations.
     private static func importedChain(owner: String, head: UUID, context: NSManagedObjectContext) throws
         -> [History.Entry] {
         let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
         request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
-        var records = [UUID: Payload]()
+        var records = [UUID: History.Entry]()
+        var markers = [UUID: Retention]()
+        var bytes = [UUID: Data]()
         for row in try context.fetch(request) {
             guard let data = row.payload else { throw FollowingMigration.Failure.missingSource }
-            let payload = try PropertyListDecoder().decode(Payload.self, from: data)
+            let (payload, marker) = try Retention.decode(data)
             let copy = payload.revision
-            guard copy.owner == owner, copy.id.uuidString == row.revisionID,
-                  records.updateValue(payload, forKey: copy.id) == nil,
-                  payload.validFormat
-            else { throw FollowingMigration.Failure.invalidRevision }
+            guard copy.owner == owner, copy.id.uuidString == row.revisionID, records[copy.id] == nil,
+                  payload.validFormat else { throw FollowingMigration.Failure.invalidRevision }
+            records[copy.id] = History.Entry(revision: copy, parentID: payload.parentID,
+                day: payload.day ?? 0, stableID: payload.stableID, publications: payload.publications, merge: payload.merge)
+            markers[copy.id] = marker
+            bytes[copy.id] = data
         }
         var result = [History.Entry]()
         var next: UUID? = head
+        var checkpointCount = 0
         while let id = next {
-            guard let payload = records.removeValue(forKey: id) else { throw FollowingMigration.Failure.missingSource }
-            if let stable = payload.stableID, records[stable] == nil { throw FollowingMigration.Failure.invalidRevision }
-            result.append(History.Entry(revision: payload.revision, parentID: payload.parentID,
-                                        day: payload.day ?? 0, stableID: payload.stableID, publications: payload.publications, merge: payload.merge))
-            next = payload.parentID
+            if let marker = markers[id] {
+                bytes[id] = marker.original
+                guard try Retention.digest(ids: marker.ids, data: bytes) == marker.checksum else {
+                    throw FollowingMigration.Failure.invalidRevision
+                }
+                for retained in marker.ids.reversed() {
+                    guard let entry = records.removeValue(forKey: retained) else { throw FollowingMigration.Failure.missingSource }
+                    result.append(entry)
+                }
+                checkpointCount = marker.ids.count
+                break
+            }
+            guard let entry = records.removeValue(forKey: id) else { throw FollowingMigration.Failure.missingSource }
+            if let stable = entry.stableID, records[stable] == nil { throw FollowingMigration.Failure.missingSource }
+            result.append(entry)
+            next = entry.parentID
         }
         guard records.isEmpty else { throw FollowingMigration.Failure.conflictingRows }
-        try History.validatePublications(Array(result.reversed()))
-        try History.validateMerges(Array(result.reversed()))
+        let ordered = Array(result.reversed())
+        try History.validatePublications(ordered, afterCheckpoint: checkpointCount)
+        try History.validateMerges(ordered, afterCheckpoint: checkpointCount)
         return result
     }
 
@@ -586,7 +670,7 @@ extension CloudFollowingStorage {
             let stable = day > parent.day ? parent.revision.id : (parent.stableID ?? parent.revision.id)
             let merged = History.Entry(revision: revision, parentID: proposal.remote, day: day,
                                        stableID: stable, merge: proposal.evidence)
-            try History.validateMerges(chain + [merged])
+            try History.validateMerges(chain + [merged], afterCheckpoint: chain.count)
             let record = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingRevision",
                                                              into: context) as! CloudFollowingRevision
             record.ownerPubkey = proposal.owner

@@ -278,12 +278,46 @@ final class CloudFollowingStorageTests: XCTestCase {
         try await CloudFollowingStorage.append(reopened, in: container)
         let pruned = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: root, in: container)
         XCTAssertEqual(pruned, online)
-        let gap = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: coldRoot, in: container)
-        XCTAssertEqual(gap, .waiting)
+        let coldAfterPruning = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: coldRoot, in: container)
+        XCTAssertEqual(coldAfterPruning, online)
         let reader = container.newBackgroundContext()
-        try await reader.perform {
+        let headID = state.current.revision.id.uuidString
+        let previousID = try XCTUnwrap(state.current.parentID).uuidString
+        let (original, damaged, intact, previous) = try await reader.perform {
             let rows = try reader.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision"))
             XCTAssertEqual(Set(rows.compactMap { $0.revisionID.flatMap(UUID.init(uuidString:)) }), state.retainedIDs)
+            let head = try XCTUnwrap(rows.first { $0.revisionID == headID })
+            let intact = try XCTUnwrap(head.payload)
+            var marker = try XCTUnwrap(PropertyListSerialization.propertyList(from: intact, format: nil) as? [String: Any])
+            let original = try XCTUnwrap(marker["original"] as? Data)
+            marker["checksum"] = Data(repeating: 0, count: 32)
+            let damaged = try PropertyListSerialization.data(fromPropertyList: marker, format: .binary, options: 0)
+            let parent = try XCTUnwrap(rows.first { $0.revisionID == previousID })
+            let previous = try XCTUnwrap(parent.payload)
+            reader.delete(parent)
+            try reader.save()
+            return (original, damaged, intact, previous)
+        }
+        let delayed = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: coldRoot, in: container)
+        XCTAssertEqual(delayed, .waiting)
+        try await reader.perform {
+            let parent = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingRevision", into: reader) as! CloudFollowingRevision
+            parent.ownerPubkey = owner
+            parent.revisionID = previousID
+            parent.payload = previous
+            try reader.save()
+        }
+        // The same gap without a checkpoint must still wait for more records.
+        let cases: [(Data, CloudFollowingStorage.StartupDecision)] = [(original, .waiting), (damaged, .conflict), (intact, online)]
+        for (payload, expected) in cases {
+            try await reader.perform {
+                let rows = try reader.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision"))
+                let head = try XCTUnwrap(rows.first { $0.revisionID == headID })
+                head.payload = payload
+                try reader.save()
+            }
+            let decision = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: coldRoot, in: container)
+            XCTAssertEqual(decision, expected)
         }
     }
 }
@@ -715,3 +749,86 @@ extension CloudFollowingStorageTests {
     }
 }
 #endif
+
+extension CloudFollowingStorageTests {
+    func testFreshRecoveryAfterTwoDailyRotationsAndInterruptedCleanup() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let fresh = root.appendingPathComponent("receiver")
+        try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("history.sqlite"))
+        defer { try? close(store) }
+        let keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
+        let people = Set((1...1000).map { String(format: "%064x", $0) })
+        let silent = String(repeating: "d", count: 64)
+        let newcomer = String(repeating: "e", count: 64)
+        func change(_ list: Set<String>, _ tag: String) async throws -> FollowingMigration {
+            let context = store.newBackgroundContext()
+            return try await context.perform {
+                let row = try context.fetch(CloudAccount.fetchRequest()).first
+                    ?? (NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount)
+                row.publicKey = owner
+                row.followingPubkeys = list
+                row.privateFollowingPubkeys = [silent]
+                row.followingHashtags = [tag]
+                try context.save()
+                return FollowingMigration(owner: owner, rows: [LegacyFollowingRow(row)])
+            }
+        }
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(change(people, "base"))
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        let base = try await journal.verify(capture, in: store)
+        let start = Date(timeIntervalSince1970: 86400)
+        var buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: base, now: start)
+        for day in 1...2 {
+            for n in 1...3 {
+                let time = start.addingTimeInterval(Double(day * 86400 + n * 120))
+                try await buffer.recordAccepted(change(people, "day\(day)x\(n)"), at: time)
+                try await buffer.background(at: time)
+            }
+            let state = await buffer.snapshot()
+            try await CloudFollowingStorage.append(state, in: store)
+            let all = Set((state.earlier + [state.current]).map(\.revision.id))
+            if day == 1 {
+                _ = try await change([newcomer], "new")
+                do {
+                    try await buffer.prune(confirmed: all, required: [], in: store)
+                    XCTFail("An arriving wipe must block cleanup")
+                } catch FollowingMigration.Failure.sourceChanged {}
+                _ = try await change(people, "day1x3")
+                // Interrupt after the SQLite save but before local history is rewritten.
+                try await CloudFollowingStorage.prune(state, confirmed: all, required: [], in: store)
+                buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: state.current.revision)
+            } else {
+                try await buffer.prune(confirmed: all, required: [base.id], in: store)
+                let pinned = await buffer.snapshot()
+                XCTAssertEqual(pinned.earlier.count, 3)
+                XCTAssertEqual(pinned.earlier.first?.revision.id, base.id)
+            }
+            try await buffer.prune(confirmed: all, required: [], in: store)
+            let trimmed = await buffer.snapshot()
+            XCTAssertEqual(trimmed.earlier.count, 2)
+            let cold = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: fresh, in: store)
+            XCTAssertEqual(cold, .current(state.current.revision.id))
+        }
+        let final = await buffer.snapshot()
+        XCTAssertNotNil(final.earlier.first?.parentID)
+        _ = try await change([newcomer], "new")
+        var wipe = NEvent(content: "{}", kind: .contactList, tags: [NostrTag(["p", newcomer]), NostrTag(["t", "new"])])
+        let event = try wipe.sign(keys)
+        let decision = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: fresh, in: store)
+        guard case .review(let review) = decision else { return XCTFail("Missing review") }
+        XCTAssertEqual(review.missing, people)
+        XCTAssertEqual(review.hashtags, ["day2x3"])
+        let held = try await FollowingRecoveryBuffer.hold(review, directory: fresh)
+        let restart = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: fresh, in: store)
+        XCTAssertEqual(restart, decision)
+        try await held.accept(review, choice: .restore)
+        let restored = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: fresh, in: store)
+        guard case .finishLocalRestore(_, let list, let tags) = restored else { return XCTFail("Missing restore") }
+        XCTAssertEqual(list, people.union([newcomer]))
+        XCTAssertEqual(tags, ["new", "day2x3"])
+    }
+}

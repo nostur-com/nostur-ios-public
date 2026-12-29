@@ -46,10 +46,11 @@ struct FollowingRecoveryHistory: Codable, Sendable {
     private(set) var resolution: Resolution?
 
     init(imported entries: [Entry]) throws {
-        guard let first = entries.first, first.parentID == nil, let last = entries.last else {
+        guard let first = entries.first, let last = entries.last else {
             throw FollowingMigration.Failure.invalidRevision
         }
-        initialID = first.revision.id
+        // A retained daily checkpoint need not be the original migration.
+        initialID = first.parentID == nil ? first.revision.id : nil
         earlier = Array(entries.dropLast())
         current = last
     }
@@ -298,24 +299,28 @@ actor FollowingRecoveryBuffer {
     func prune(confirmed: Set<UUID>, required: Set<UUID>, in container: NSPersistentContainer) async throws {
         let before = history
         guard !before.removableIDs(confirmed: confirmed, required: required).isEmpty else { return }
+        guard !storeUpdateInProgress, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
+        storeUpdateInProgress = true
+        defer { storeUpdateInProgress = false }
         try await CloudFollowingStorage.prune(before, confirmed: confirmed, required: required, in: container)
         guard history.current == before.current, history.pending == nil, history.review == nil
         else { throw FollowingMigration.Failure.sourceChanged }
+        storeUpdateInProgress = false
         var next = history
         next.prune(confirmed: confirmed, required: required)
         try save(next, now: Date())
     }
 
-    #if DEBUG
-    private var merging = false
+    private var storeUpdateInProgress = false
 
+    #if DEBUG
     func apply(_ proposal: History.Reconciliation, event: NEvent, in store: NSPersistentContainer) async throws -> UUID {
-        guard !merging, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
-        merging = true
-        defer { merging = false }
+        guard !storeUpdateInProgress, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
+        storeUpdateInProgress = true
+        defer { storeUpdateInProgress = false }
         let id = try await CloudFollowingStorage.commitMerge(proposal, local: history, event: event, in: store)
         let next = try await CloudFollowingStorage.mergedHistory(id: id, local: history, in: store)
-        merging = false
+        storeUpdateInProgress = false
         try save(next, now: Date())
         return id
     }
@@ -328,12 +333,12 @@ actor FollowingRecoveryBuffer {
     }
 
     func resumeMerge(id: UUID, in store: NSPersistentContainer) async throws {
-        guard !merging, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
+        guard !storeUpdateInProgress, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
         if history.current.revision.id == id, history.current.merge != nil { return }
-        merging = true
-        defer { merging = false }
+        storeUpdateInProgress = true
+        defer { storeUpdateInProgress = false }
         let next = try await CloudFollowingStorage.mergedHistory(id: id, local: history, in: store)
-        merging = false
+        storeUpdateInProgress = false
         try save(next, now: Date())
     }
     #endif
@@ -352,9 +357,7 @@ actor FollowingRecoveryBuffer {
     }
 
     private func save(_ next: History, now: Date) throws {
-        #if DEBUG
-        guard !merging else { throw FollowingMigration.Failure.sourceChanged }
-        #endif
+        guard !storeUpdateInProgress else { throw FollowingMigration.Failure.sourceChanged }
         // A stale timer or reopened writer cannot repair damage by overwriting it.
         guard try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
         let payload = try PropertyListEncoder().encode(next)
