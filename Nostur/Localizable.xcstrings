@@ -9226,6 +9226,9 @@
         }
       }
     },
+    "App listing" : {
+      "comment" : "Label identifying a kind 32267 software application card"
+    },
     "App processing request" : {
       "localizations" : {
         "es" : {
@@ -29938,6 +29941,7 @@
       }
     },
     "Looking for posts from people you follow…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -29960,6 +29964,7 @@
       }
     },
     "Looking for posts from your web of trust…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -29982,6 +29987,7 @@
       }
     },
     "Looking for posts on the selected relays…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -51156,6 +51162,9 @@
         }
       }
     },
+    "Software application" : {
+      "comment" : "Fallback title for a kind 32267 software application listing"
+    },
     "Software application information" : {
       "localizations" : {
         "es" : {
@@ -58867,6 +58876,9 @@
           }
         }
       }
+    },
+    "View on Zapstore" : {
+      "comment" : "Link from an app listing card to the Zapstore web page for that app"
     },
     "View profile" : {
       "localizations" : {
