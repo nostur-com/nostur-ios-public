@@ -1,4 +1,5 @@
 import CoreData
+import CloudKit
 import CryptoKit
 
 @objc(CloudFollowingList)
@@ -41,14 +42,24 @@ enum CloudFollowingStorage {
         let version: Int
         let original: Data
         let ids: [UUID] // oldest first, including the checkpoint itself
+        // Old rows may arrive before their deletions. Account for only
+        // these exact bytes, without keeping any obsolete membership.
+        let retiring: [UUID: Data]?
         let checksum: Data
 
-        static func digest(ids: [UUID], data: [UUID: Data]) throws -> Data {
+        static func digest(ids: [UUID], data: [UUID: Data], retiring: [UUID: Data]? = nil) throws -> Data {
             var hash = SHA256()
             for id in ids {
                 guard let bytes = data[id] else { throw FollowingMigration.Failure.missingSource }
                 hash.update(data: Data(id.uuidString.utf8))
                 hash.update(data: Data(SHA256.hash(data: bytes)))
+            }
+            if let retiring {
+                hash.update(data: Data("retiring".utf8))
+                for (id, digest) in retiring.sorted(by: { $0.key.uuidString < $1.key.uuidString }) {
+                    hash.update(data: Data(id.uuidString.utf8))
+                    hash.update(data: digest)
+                }
             }
             return Data(hash.finalize())
         }
@@ -58,7 +69,9 @@ enum CloudFollowingStorage {
             if let payload = try? decoder.decode(Payload.self, from: data) { return (payload, nil) }
             let marker = try decoder.decode(Self.self, from: data)
             let payload = try decoder.decode(Payload.self, from: marker.original)
-            guard marker.version == 5, marker.ids.count >= 2, Set(marker.ids).count == marker.ids.count,
+            guard marker.version == (marker.retiring == nil ? 5 : 6),
+                  marker.retiring?.allSatisfy({ !marker.ids.contains($0.key) && $0.value.count == 32 }) ?? true,
+                  marker.ids.count >= 2, Set(marker.ids).count == marker.ids.count,
                   marker.ids.last == payload.revision.id, marker.ids.dropLast().last == payload.parentID,
                   let stable = payload.stableID, marker.ids.dropLast().contains(stable)
             else { throw FollowingMigration.Failure.invalidRevision }
@@ -262,54 +275,179 @@ extension CloudFollowingStorage {
         }
     }
 
-    /// Only call with independently confirmed server evidence. A plain Core
-    /// Data save, account flag, or successful export notification is insufficient.
-    static func prune(_ state: FollowingRecoveryHistory, confirmed: Set<UUID>, required: Set<UUID>,
-                      in container: NSPersistentContainer) async throws {
-        let obsolete = state.removableIDs(confirmed: confirmed, required: required)
-        guard !obsolete.isEmpty else { return }
+    enum RetentionSource: Sendable {
+        case privateCloud
+        #if DEBUG
+        // Only for a non-mirrored SQLite fixture. Never synthesize an
+        // acknowledgement for a CloudKit-backed store.
+        case isolated(@Sendable ([CKRecord]) async throws -> [CKRecord])
+        #endif
+    }
+
+    fileprivate struct ExpectedRecord: Equatable, Sendable {
+        let owner: String
+        let revision: UUID
+        let payload: Data?
+        var type: String { payload == nil ? "CD_CloudFollowingList" : "CD_CloudFollowingRevision" }
+
+        func matches(_ record: CKRecord) -> Bool {
+            record.recordType == type && record["CD_ownerPubkey"] as? String == owner &&
+                record["CD_revisionID"] as? String == revision.uuidString &&
+                (payload == nil || record["CD_payload"] as? Data == payload)
+        }
+    }
+
+    struct ConfirmedPrune: Sendable {
+        fileprivate let records: [NSManagedObjectID: ExpectedRecord]
+        fileprivate let obsolete: Set<UUID>
+        fileprivate let kept: [UUID]
+
+        // A retry after SQLite committed can also finish trimming the local
+        // file for revisions already absent from the verified checkpoint.
+        var confirmedIDs: Set<UUID> { Set(kept).union(obsolete) }
+    }
+
+    private static func snapshot(_ head: CloudFollowingList, copies: [UUID: CloudFollowingRevision],
+                                 current: FollowingMigration.Revision) throws -> [NSManagedObjectID: ExpectedRecord] {
+        guard head.revisionID == current.id.uuidString else { throw FollowingMigration.Failure.sourceChanged }
+        var result = [head.objectID: ExpectedRecord(owner: current.owner, revision: current.id, payload: nil)]
+        for (id, row) in copies {
+            guard let data = row.payload else { throw FollowingMigration.Failure.missingSource }
+            result[row.objectID] = ExpectedRecord(owner: current.owner, revision: id, payload: data)
+        }
+        return result
+    }
+
+    /// Save only the checkpoint. A retry reuses its exact binary representation.
+    /// No context or actor reservation is held across the server round trip.
+    static func confirmPrune(_ state: FollowingRecoveryHistory, required: Set<UUID>,
+                             in container: NSPersistentContainer, source: RetentionSource) async throws -> ConfirmedPrune? {
+        let all = (state.earlier + [state.current]).map(\.revision.id)
+        let obsolete = state.pruningCandidates(required: required)
+        guard !obsolete.isEmpty else { return nil }
+        guard state.retainedIDs.isSubset(of: all) else { throw FollowingMigration.Failure.missingSource }
+        switch source {
+        case .privateCloud:
+            guard container is NSPersistentCloudKitContainer else { throw FollowingMigration.Failure.missingSource }
+        #if DEBUG
+        case .isolated:
+            guard !(container is NSPersistentCloudKitContainer),
+                  container.persistentStoreDescriptions.allSatisfy({ $0.cloudKitContainerOptions == nil })
+            else { throw FollowingMigration.Failure.sourceChanged }
+        #endif
+        }
+        let kept = all.filter { !obsolete.contains($0) }
+        let current = state.current.revision
+        let writer = container.newBackgroundContext()
+        let expected = try await writer.perform {
+            let (head, copies) = try readLineage(state, context: writer)
+            try checkLegacy(current, in: writer)
+            guard head.revisionID == current.id.uuidString, Set(kept).isSubset(of: copies.keys),
+                  let row = copies[current.id], let bytes = row.payload else { throw FollowingMigration.Failure.sourceChanged }
+            let chain = try importedChain(owner: current.owner, head: current.id, context: writer)
+            let stored = chain.reversed().map(\.revision.id)
+            if stored != kept {
+                // A previous attempt can still have old rows awaiting export.
+                // Only compact the trusted local order, never an unknown branch.
+                let present = Set(stored)
+                guard Set(all) == Set(copies.keys), stored == all.filter({ present.contains($0) })
+                else { throw FollowingMigration.Failure.sourceChanged }
+                let original = try Retention.decode(bytes).retention?.original ?? bytes
+                var data = copies.compactMapValues { $0.payload }
+                data[current.id] = original
+                let retiring = data.filter { obsolete.contains($0.key) }.mapValues { Data(SHA256.hash(data: $0)) }
+                let marker = Retention(version: 6, original: original, ids: kept, retiring: retiring,
+                    checksum: try Retention.digest(ids: kept, data: data, retiring: retiring))
+                row.payload = try PropertyListEncoder().encode(marker)
+                try writer.save()
+            }
+            return try snapshot(head, copies: copies, current: current)
+        }
+        try Task.checkCancellation()
+        try await verifyPrivateRecords(expected, kept: Set(kept), source: source, in: container)
+        try Task.checkCancellation()
+        return ConfirmedPrune(records: expected, obsolete: obsolete, kept: kept)
+    }
+
+    private static func verifyPrivateRecords(_ expected: [NSManagedObjectID: ExpectedRecord], kept: Set<UUID>,
+                                             source: RetentionSource, in container: NSPersistentContainer) async throws {
+        let objects = Array(expected.keys)
+        let mapping: [NSManagedObjectID: CKRecord.ID]
+        switch source {
+        case .privateCloud:
+            guard let cloud = container as? NSPersistentCloudKitContainer else { throw FollowingMigration.Failure.missingSource }
+            mapping = cloud.recordIDs(for: objects)
+        #if DEBUG
+        case .isolated:
+            mapping = Dictionary(uniqueKeysWithValues: objects.map { ($0, CKRecord.ID(recordName: $0.uriRepresentation().absoluteString)) })
+        #endif
+        }
+        guard mapping.count == objects.count, Set(mapping.values).count == objects.count
+        else { throw FollowingMigration.Failure.missingSource }
+        // Keep the head in the final request. Include obsolete rows too so
+        // unexported history cannot be silently discarded during a backlog.
+        // Read older batches first. Verify the list and the retained
+        // revisions together in the final request whenever they fit.
+        let ordered = objects.filter { expected[$0].map { kept.contains($0.revision) } == true } +
+            objects.filter { expected[$0].map { !kept.contains($0.revision) } == true }
+        for start in stride(from: ((ordered.count - 1) / 100) * 100, through: 0, by: -100) {
+            try Task.checkCancellation()
+            var batch = [CKRecord.ID: ExpectedRecord]()
+            for object in ordered[start...].prefix(100) {
+                guard let id = mapping[object], let value = expected[object] else { throw FollowingMigration.Failure.missingSource }
+                batch[id] = value
+            }
+            let records: [CKRecord]
+            switch source {
+            case .privateCloud:
+                let database = CKContainer(identifier: "iCloud.com.nostur.data").privateCloudDatabase
+                let fetched = try await database.records(for: Array(batch.keys))
+                records = try fetched.values.map { try $0.get() }
+            #if DEBUG
+            case .isolated(let fetch):
+                records = try await fetch(batch.map { id, value in
+                    let record = CKRecord(recordType: value.type, recordID: id)
+                    record["CD_ownerPubkey"] = value.owner
+                    record["CD_revisionID"] = value.revision.uuidString
+                    if let data = value.payload { record["CD_payload"] = data }
+                    return record
+                })
+            #endif
+            }
+            for record in records {
+                guard let value = batch.removeValue(forKey: record.recordID), value.matches(record)
+                else { throw FollowingMigration.Failure.sourceChanged }
+            }
+            guard batch.isEmpty else { throw FollowingMigration.Failure.missingSource }
+        }
+    }
+
+    static func finishPrune(_ proof: ConfirmedPrune, state: FollowingRecoveryHistory,
+                            in container: NSPersistentContainer) async throws {
+        let current = state.current.revision
         let writer = container.newBackgroundContext()
         try await writer.perform {
             let (head, copies) = try readLineage(state, context: writer)
-            guard head.revisionID == state.current.revision.id.uuidString,
-                  state.retainedIDs.isSubset(of: copies.keys) else { throw FollowingMigration.Failure.conflictingRows }
-            try checkLegacy(state.current.revision, in: writer)
-            let id = state.current.revision.id
-            let chain = try importedChain(owner: state.current.revision.owner, head: id, context: writer)
-            let retained = (state.earlier + [state.current]).map(\.revision.id).filter { !obsolete.contains($0) }
-            let stored = chain.reversed().map(\.revision.id)
-            // A retry after the store save may already have the exact result.
-            if stored == retained { return }
-            guard stored == (state.earlier + [state.current]).map(\.revision.id),
-                  let current = copies[id], let bytes = current.payload
-            else { throw FollowingMigration.Failure.sourceChanged }
-            let original = try Retention.decode(bytes).retention?.original ?? bytes
-            var data = copies.compactMapValues { $0.payload }
-            data[id] = original
-            let marker = Retention(version: 5, original: original, ids: retained,
-                                   checksum: try Retention.digest(ids: retained, data: data))
-            current.payload = try PropertyListEncoder().encode(marker)
-            for old in obsolete {
-                guard let row = copies[old] else { throw FollowingMigration.Failure.missingSource }
-                writer.delete(row)
-            }
-            try writer.save()
+            try checkLegacy(current, in: writer)
+            guard try snapshot(head, copies: copies, current: current) == proof.records,
+                  try importedChain(owner: current.owner, head: current.id, context: writer)
+                    .reversed().map(\.revision.id) == proof.kept else { throw FollowingMigration.Failure.sourceChanged }
+            try Task.checkCancellation()
+            for (id, row) in copies where proof.obsolete.contains(id) { writer.delete(row) }
+            if writer.hasChanges { try writer.save() }
         }
         let reader = container.newBackgroundContext()
         try await reader.perform {
             try reader.setQueryGenerationFrom(.current)
-            let (head, _) = try readLineage(state, context: reader)
-            let current = state.current.revision
-            let saved = try importedChain(owner: current.owner, head: current.id, context: reader)
-            guard head.revisionID == current.id.uuidString,
-                  saved.reversed().map(\.revision.id) == (state.earlier + [state.current]).map(\.revision.id).filter({ !obsolete.contains($0) })
-            else { throw FollowingMigration.Failure.sourceChanged }
+            let (head, copies) = try readLineage(state, context: reader)
+            guard head.revisionID == current.id.uuidString, Set(copies.keys) == Set(proof.kept),
+                  try importedChain(owner: current.owner, head: current.id, context: reader)
+                    .reversed().map(\.revision.id) == proof.kept else { throw FollowingMigration.Failure.sourceChanged }
         }
     }
 }
 
 #if DEBUG
-import CloudKit
 
 extension CloudFollowingStorage {
     enum ProbeMode: String { case write, read, cleanup }
@@ -490,12 +628,17 @@ extension CloudFollowingStorage {
         while let id = next {
             if let marker = markers[id] {
                 bytes[id] = marker.original
-                guard try Retention.digest(ids: marker.ids, data: bytes) == marker.checksum else {
+                guard try Retention.digest(ids: marker.ids, data: bytes, retiring: marker.retiring) == marker.checksum else {
                     throw FollowingMigration.Failure.invalidRevision
                 }
                 for retained in marker.ids.reversed() {
                     guard let entry = records.removeValue(forKey: retained) else { throw FollowingMigration.Failure.missingSource }
                     result.append(entry)
+                }
+                for (retired, hash) in marker.retiring ?? [:] where records[retired] != nil {
+                    guard let data = bytes[retired], Data(SHA256.hash(data: data)) == hash
+                    else { throw FollowingMigration.Failure.conflictingRows }
+                    records.removeValue(forKey: retired)
                 }
                 checkpointCount = marker.ids.count
                 break
@@ -761,7 +904,7 @@ extension CloudFollowingStorage {
                     else { throw FollowingMigration.Failure.invalidRevision }
                     bytes[id] = id == head ? marker.original : raw
                 }
-                guard try Retention.digest(ids: marker.ids, data: bytes) == marker.checksum
+                guard try Retention.digest(ids: marker.ids, data: bytes, retiring: marker.retiring) == marker.checksum
                 else { throw FollowingMigration.Failure.invalidRevision }
                 return
             }

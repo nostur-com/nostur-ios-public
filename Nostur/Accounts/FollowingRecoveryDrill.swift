@@ -65,8 +65,7 @@ enum FollowingRecoveryDrill {
                 }
                 let state = await buffer.snapshot()
                 try await CloudFollowingStorage.append(state, in: store)
-                let ids = Set((state.earlier + [state.current]).map(\.revision.id))
-                try await buffer.prune(confirmed: ids, required: [], in: store)
+                try await buffer.prune(required: [], in: store, source: .isolated { $0 })
             }
             let retained = await buffer.snapshot()
             guard retained.earlier.count == 2, !retained.retainedIDs.contains(base.id) else { throw Failure.invalidRevision }

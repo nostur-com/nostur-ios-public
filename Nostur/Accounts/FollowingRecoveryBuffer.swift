@@ -157,16 +157,16 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         resolution = Resolution(choice: choice, eventID: candidate.eventID, revisionID: current.revision.id)
     }
 
-    /// The caller must attest to these exact revisions on the server. Never
-    /// turn a generic CloudKit export completion into an acknowledgement.
-    func removableIDs(confirmed: Set<UUID>, required: Set<UUID>) -> Set<UUID> {
-        guard pending == nil, review == nil, retainedIDs.isSubset(of: confirmed) else { return [] }
-        return Set(earlier.map { $0.revision.id }).intersection(confirmed)
-            .subtracting(retainedIDs).subtracting(required)
+    // A proposed rotation is not permission to drop anything. Keep the
+    // merge parents until a later accepted edit has superseded the merge.
+    func pruningCandidates(required: Set<UUID>) -> Set<UUID> {
+        guard pending == nil, review == nil, current.merge == nil else { return [] }
+        return Set(earlier.map { $0.revision.id }).subtracting(retainedIDs).subtracting(required)
     }
 
     mutating func prune(confirmed: Set<UUID>, required: Set<UUID>) {
-        let ids = removableIDs(confirmed: confirmed, required: required)
+        guard retainedIDs.isSubset(of: confirmed) else { return }
+        let ids = pruningCandidates(required: required).intersection(confirmed)
         earlier.removeAll { ids.contains($0.revision.id) }
     }
 }
@@ -296,21 +296,29 @@ actor FollowingRecoveryBuffer {
         try save(next, now: date)
     }
 
-    func prune(confirmed: Set<UUID>, required: Set<UUID>, in container: NSPersistentContainer) async throws {
+    func prune(required: Set<UUID>, in container: NSPersistentContainer,
+               source: CloudFollowingStorage.RetentionSource = .privateCloud) async throws {
+        guard !checkingRetention, !storeUpdateInProgress, try Self.read(file) == lastSaved
+        else { throw FollowingMigration.Failure.sourceChanged }
         let before = history
-        guard !before.removableIDs(confirmed: confirmed, required: required).isEmpty else { return }
-        guard !storeUpdateInProgress, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
+        let saved = lastSaved
+        checkingRetention = true
+        defer { checkingRetention = false }
+        guard let proof = try await CloudFollowingStorage.confirmPrune(before, required: required,
+            in: container, source: source) else { return }
+        // Edits and wipe reviews stay available during slow network requests.
+        guard !storeUpdateInProgress, saved == lastSaved, try Self.read(file) == saved
+        else { throw FollowingMigration.Failure.sourceChanged }
         storeUpdateInProgress = true
         defer { storeUpdateInProgress = false }
-        try await CloudFollowingStorage.prune(before, confirmed: confirmed, required: required, in: container)
-        guard history.current == before.current, history.pending == nil, history.review == nil
-        else { throw FollowingMigration.Failure.sourceChanged }
+        try await CloudFollowingStorage.finishPrune(proof, state: before, in: container)
         storeUpdateInProgress = false
-        var next = history
-        next.prune(confirmed: confirmed, required: required)
+        var next = before
+        next.prune(confirmed: proof.confirmedIDs, required: required)
         try save(next, now: Date())
     }
 
+    private var checkingRetention = false
     private var storeUpdateInProgress = false
 
     #if DEBUG

@@ -1,4 +1,5 @@
 import CoreData
+import CloudKit
 import XCTest
 import NostrEssentials
 @testable import Nostur
@@ -248,8 +249,10 @@ final class CloudFollowingStorageTests: XCTestCase {
         try FileManager.default.createDirectory(at: coldRoot, withIntermediateDirectories: false)
         let cold = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: coldRoot, in: container)
         XCTAssertEqual(cold, online)
-        let confirmed = Set(state.earlier.map { $0.revision.id }).union([state.current.revision.id])
-        try await buffer.prune(confirmed: confirmed.subtracting([state.current.revision.id]), required: [], in: container)
+        do {
+            try await buffer.prune(required: [], in: container, source: .isolated { Array($0.dropLast()) })
+            XCTFail("Partial export")
+        } catch FollowingMigration.Failure.missingSource {}
         let before = await buffer.snapshot()
         XCTAssertEqual(before.earlier.count, 4)
         let branch = container.newBackgroundContext()
@@ -263,7 +266,7 @@ final class CloudFollowingStorageTests: XCTestCase {
         let conflict = try await CloudFollowingStorage.assessStartup(owner: owner, history: state, in: container)
         XCTAssertEqual(conflict, .conflict)
         do {
-            try await buffer.prune(confirmed: confirmed, required: [], in: container)
+            try await buffer.prune(required: [], in: container, source: .isolated { $0 })
             XCTFail("Unknown branches must pause cleanup")
         } catch FollowingMigration.Failure.conflictingRows {}
         try await branch.perform {
@@ -271,7 +274,7 @@ final class CloudFollowingStorageTests: XCTestCase {
             branch.delete(try branch.existingObject(with: branchID))
             try branch.save()
         }
-        try await buffer.prune(confirmed: confirmed, required: [], in: container)
+        try await buffer.prune(required: [], in: container, source: .isolated { $0 })
         buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: state.current.revision, now: later)
         let reopened = await buffer.snapshot()
         XCTAssertEqual(reopened.earlier.count, 2)
@@ -798,24 +801,24 @@ extension CloudFollowingStorageTests {
             }
             let state = await buffer.snapshot()
             try await CloudFollowingStorage.append(state, in: store)
-            let all = Set((state.earlier + [state.current]).map(\.revision.id))
             if day == 1 {
                 _ = try await change([newcomer], "new")
                 do {
-                    try await buffer.prune(confirmed: all, required: [], in: store)
+                    try await buffer.prune(required: [], in: store, source: .isolated { $0 })
                     XCTFail("An arriving wipe must block cleanup")
                 } catch FollowingMigration.Failure.sourceChanged {}
                 _ = try await change(people, "day1x3")
                 // Interrupt after the SQLite save but before local history is rewritten.
-                try await CloudFollowingStorage.prune(state, confirmed: all, required: [], in: store)
+                let result = try await CloudFollowingStorage.confirmPrune(state, required: [], in: store, source: .isolated { $0 })
+                try await CloudFollowingStorage.finishPrune(XCTUnwrap(result), state: state, in: store)
                 buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: state.current.revision)
             } else {
-                try await buffer.prune(confirmed: all, required: [base.id], in: store)
+                try await buffer.prune(required: [base.id], in: store, source: .isolated { $0 })
                 let pinned = await buffer.snapshot()
                 XCTAssertEqual(pinned.earlier.count, 3)
                 XCTAssertEqual(pinned.earlier.first?.revision.id, base.id)
             }
-            try await buffer.prune(confirmed: all, required: [], in: store)
+            try await buffer.prune(required: [], in: store, source: .isolated { $0 })
             let trimmed = await buffer.snapshot()
             XCTAssertEqual(trimmed.earlier.count, 2)
             let cold = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: fresh, in: store)
@@ -840,3 +843,112 @@ extension CloudFollowingStorageTests {
         XCTAssertEqual(tags, ["new", "day2x3"])
     }
 }
+
+#if DEBUG
+extension CloudFollowingStorageTests {
+    func testPruneRequiresExactServerRecordsAndUnchangedLocalState() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cold = root.appendingPathComponent("reader")
+        try FileManager.default.createDirectory(at: cold, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("proof.sqlite"))
+        defer { try? close(store) }
+        let owner = String(repeating: "a", count: 64)
+        let context = store.newBackgroundContext()
+        func change(_ n: Int) async throws -> FollowingMigration {
+            try await context.perform {
+                let row = try context.fetch(CloudAccount.fetchRequest()).first
+                    ?? (NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount)
+                row.publicKey = owner
+                row.followingPubkeys_ = String(format: "%064x", n)
+                try context.save()
+                return FollowingMigration(owner: owner, rows: [LegacyFollowingRow(row)])
+            }
+        }
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(change(1))
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        let initial = try await journal.verify(capture, in: store)
+        let buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: initial)
+        let start = Date(timeIntervalSince1970: 86400 * 40000)
+        for n in 2...5 {
+            let time = start.addingTimeInterval(Double(n * 120))
+            try await buffer.recordAccepted(change(n), at: time)
+            try await buffer.background(at: time)
+        }
+        let state = await buffer.snapshot()
+        try await CloudFollowingStorage.append(state, in: store)
+        let head = state.current.revision.id
+        func payloads() async throws -> [String: Data] {
+            let reader = store.newBackgroundContext()
+            return try await reader.perform {
+                let rows = try reader.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision"))
+                return Dictionary(uniqueKeysWithValues: try rows.map { (try XCTUnwrap($0.revisionID), try XCTUnwrap($0.payload)) })
+            }
+        }
+        let original = try await payloads()
+        XCTAssertEqual(original.count, 5)
+        do {
+            try await buffer.prune(required: [], in: store, source: .isolated { _ in throw URLError(.notConnectedToInternet) })
+            XCTFail("Offline pruning")
+        } catch is URLError {}
+        let staged = try await payloads()
+        XCTAssertEqual(staged.count, 5)
+        XCTAssertNotEqual(staged[head.uuidString], original[head.uuidString])
+        let waiting = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: cold, in: store)
+        XCTAssertEqual(waiting, .current(head))
+        let retry = try await FollowingRecoveryBuffer.open(directory: root, verified: state.current.revision)
+        for fault in 0...5 {
+            do {
+                try await retry.prune(required: [], in: store, source: .isolated { rows in
+                    XCTAssertEqual(rows.count, 6)
+                    let list = try XCTUnwrap(rows.first { $0.recordType == "CD_CloudFollowingList" })
+                    let marker = try XCTUnwrap(rows.first {
+                        $0.recordType == "CD_CloudFollowingRevision" && $0["CD_revisionID"] as? String == head.uuidString
+                    })
+                    switch fault {
+                    case 0: marker["CD_payload"] = original[head.uuidString]
+                    case 1: list["CD_revisionID"] = UUID().uuidString
+                    case 2: marker["CD_ownerPubkey"] = String(repeating: "f", count: 64)
+                    case 3: return rows + [list]
+                    case 4: return rows.filter { $0.recordID != list.recordID }
+                    default: return rows.filter { $0["CD_revisionID"] as? String != initial.id.uuidString }
+                    }
+                    return rows
+                })
+                XCTFail("Unverified cleanup for fault \(fault)")
+            } catch FollowingMigration.Failure.sourceChanged {} catch FollowingMigration.Failure.missingSource {}
+            let remaining = try await payloads()
+            XCTAssertEqual(remaining, staged)
+        }
+        let review = UUID()
+        do {
+            try await retry.prune(required: [], in: store, source: .isolated { records in
+                try await retry.protect(reviewID: review)
+                return records
+            })
+            XCTFail("A new wipe review must invalidate the in-flight response")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        let held = await retry.snapshot()
+        XCTAssertEqual(held.review?.id, review)
+        XCTAssertEqual(held.earlier.count, 4)
+        try await retry.resolve(reviewID: review)
+        let proof = try await CloudFollowingStorage.confirmPrune(state, required: [], in: store, source: .isolated { $0 })
+        _ = try await change(6)
+        do {
+            try await CloudFollowingStorage.finishPrune(XCTUnwrap(proof), state: state, in: store)
+            XCTFail("The legacy account changed during server verification")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        let unchanged = try await payloads()
+        XCTAssertEqual(unchanged, staged)
+        _ = try await change(5)
+        try await retry.prune(required: [], in: store, source: .isolated { Array($0.reversed()) })
+        let saved = try await payloads()
+        XCTAssertEqual(Set(saved.keys), Set(state.retainedIDs.map(\.uuidString)))
+        XCTAssertEqual(saved[head.uuidString], staged[head.uuidString])
+        let reopened = try await FollowingRecoveryBuffer.open(directory: root, verified: state.current.revision)
+        let final = await reopened.snapshot()
+        XCTAssertEqual(final.earlier.count, 2)
+    }
+}
+#endif
