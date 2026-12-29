@@ -22,6 +22,12 @@ struct AppLoader {
             TestApp.main()
         }
         else { // NORMAL APP
+#if DEBUG
+            if CommandLine.arguments.contains("--following-sync-test") {
+                FollowingSyncTestApp.main()
+                return
+            }
+#endif
             iOSApp.main()
         }
     }

@@ -241,3 +241,52 @@ final class CloudFollowingStorageTests: XCTestCase {
         }
     }
 }
+
+#if DEBUG
+extension CloudFollowingStorageTests {
+    func testSyncProbeIsScopedAndDoesNotTouchAccounts() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = try open(31, at: root.appendingPathComponent("probe.sqlite"))
+        defer { try? close(container) }
+        let run = UUID(), other = UUID()
+        let context = container.newBackgroundContext()
+        try await context.perform {
+            let row = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+            row.publicKey = String(repeating: "a", count: 64)
+            row.followingPubkeys_ = String(repeating: "b", count: 64)
+            try context.save()
+        }
+        let fixture = CloudFollowingStorage.fixture(run)
+        XCTAssertEqual(try fixture.unpack().count, 1000)
+        let empty = try await CloudFollowingStorage.probe(run, mode: .read, in: container)
+        XCTAssertEqual(empty, .absent)
+        for id in [run, run, other] {
+            let result = try await CloudFollowingStorage.probe(id, mode: .write, in: container)
+            XCTAssertEqual(result, .verified)
+        }
+        let deleted = try await CloudFollowingStorage.probe(run, mode: .cleanup, in: container)
+        XCTAssertEqual(deleted, .removed)
+        let removed = try await CloudFollowingStorage.probe(run, mode: .read, in: container)
+        XCTAssertEqual(removed, .absent)
+        let kept = try await CloudFollowingStorage.probe(other, mode: .read, in: container)
+        XCTAssertEqual(kept, .verified)
+        try await context.perform {
+            context.reset()
+            let accounts = try context.fetch(CloudAccount.fetchRequest())
+            XCTAssertEqual(accounts.map(\.followingPubkeys_), [String(repeating: "b", count: 64)])
+            let row = try XCTUnwrap(context.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")).first)
+            row.payload = Data([1, 2, 3])
+            try context.save()
+        }
+        do {
+            _ = try await CloudFollowingStorage.probe(other, mode: .cleanup, in: container)
+            XCTFail("Cleanup cannot remove a mismatched copy")
+        } catch is DecodingError {}
+        try await context.perform {
+            XCTAssertEqual(try context.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 1)
+        }
+    }
+}
+#endif
