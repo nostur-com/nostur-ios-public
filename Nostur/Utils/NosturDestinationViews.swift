@@ -235,6 +235,11 @@ struct ViewPathDestination: View {
         case .DMs:
             MainDMs(navPath: $navPath)
                 .environment(\.containerID, containerID)
+        case .PrivateFollows(let owner):
+            PrivateFollowsDestination(owner: owner)
+                .environmentObject(VideoPostPlaybackCoordinator())
+                .tabBarSpaceCompat()
+                .environment(\.containerID, containerID)
         case .ProfileReactionList(let pubkey):
             ProfileReactionList(pubkey: pubkey)
                 .tabBarSpaceCompat()

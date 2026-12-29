@@ -186,6 +186,8 @@ struct NotificationsScreen: View {
                 }
             }
 
+            PrivateFollowsNotice(owner: account.publicKey, navPath: $navPath)
+                .id(account.publicKey)
             NotificationPermissionBanner()
             RelayConfigNotOptimalBanner()
             

@@ -118,6 +118,7 @@ enum ViewPath: IdentifiableDestination {
     case Badges
     case DMs
     case Gallery(vm: GalleryViewModel)
+    case PrivateFollows(owner: String)
     case ProfileReactionList(pubkey: String)
 }
 

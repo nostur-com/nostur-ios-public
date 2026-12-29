@@ -196,7 +196,11 @@ Matching private copies keep the earliest record and combine read progress. Matc
 
 **4B reconciliation checks.** All 84 focused simulator tests passed. New coverage includes matching and conflicting copies, a late addition after manual removals, a damaged receipt and a missing list. Simulator build `58bcbaac` launched and Mac Catalyst built. No real accounts were migrated.
 
-Before enabling automatic copies, test out-of-order imports and edits across devices, including a deletion during migration. Connect the quiet notice and switch verified accounts to public-only Following on iOS, iPadOS and Mac Catalyst together. The public recovery writer's enrollment flag must not decide who receives this migration.
+**4B migration notice.** Notifications on the active account and its desktop column show one quiet notice for a verified migration receipt and a single available owner-matched private feed. The count comes from the receipt, so subsequent membership edits do not change it. **View list** pushes the current feed in the same stack, including renamed and unpinned feeds. Dismiss or open to acknowledge. A separate account-scoped CloudTask read marker wins over duplicate or late receipts. This keeps read state independent of later migrations without adding a schema field. No push or unread badge. Hide the notice while the feed is missing or ambiguous. An already open destination becomes unavailable if the account changes or the feed disappears.
+
+**4B notice checks.** 105 XCTest and 7 Swift Testing cases passed, including verified counts after list edits, damaged receipts, ownership, missing lists and read state after duplicate delivery and late additions. Simulator build `21d233d1` launched and Mac Catalyst built. The notice has not been exercised interactively or synced on physical devices. Live migration remains off.
+
+Before enabling automatic copies, test out-of-order imports and edits across devices, including a deletion during migration. Switch verified accounts to public-only Following on iOS, iPadOS and Mac Catalyst together. The public recovery writer's enrollment flag must not decide who receives this migration.
 
 Use a normal private CloudFeed of type pubkeys with sharing off and no public list identifier. Scope ownership and visibility to the originating account, checking list pickers and desktop columns too. Pin it initially. Give migration a stable account-specific identity independent of the display name. Never merge by name or reuse a public list.
 

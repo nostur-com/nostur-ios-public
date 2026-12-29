@@ -53,6 +53,11 @@ enum SilentFollowMigration {
         }
     }
 
+    static func copiedCount(value: String, owner: String) async -> Int? {
+        // Receipt validation can involve thousands of fingerprints.
+        try? Receipt(value: value, owner: owner).seen.count
+    }
+
     private static func list(_ id: UUID, owner: String, in context: NSManagedObjectContext) throws -> CloudFeed? {
         let request = CloudFeed.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", id as NSUUID)

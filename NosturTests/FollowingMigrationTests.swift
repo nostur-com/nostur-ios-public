@@ -555,3 +555,80 @@ extension FollowingMigrationTests {
         XCTAssertEqual(marker.value, intact)
     }
 }
+
+extension FollowingMigrationTests {
+    func testMigrationNoticeUsesVerifiedCountAndCurrentPrivateFeed() async throws {
+        let notice = FollowingNoticeID.privateFollows(owner: owner)
+        let request = CloudTask.fetchRequest()
+        request.predicate = notice.migrationPredicate
+        let row = account(jim)
+        row.privateFollowingPubkeys_ = nil
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        XCTAssertNil(notice.unreadReceipt(try context.fetch(request)))
+
+        row.privateFollowingPubkeys_ = silent + " " + String(repeating: "d", count: 64)
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let tasks = try context.fetch(request)
+        let value = try XCTUnwrap(notice.unreadReceipt(tasks))
+        XCTAssertNil(FollowingNoticeID.privateFollows(owner: jim).unreadReceipt(tasks))
+        let feed = try XCTUnwrap(context.fetch(CloudFeed.fetchRequest()).first)
+        feed.name = "Renamed"
+        feed.showAsTab = false
+        feed.contactPubkeys = [silent]
+        try context.save()
+        let count = await SilentFollowMigration.copiedCount(value: value, owner: owner)
+        XCTAssertEqual(count, 2)
+        let wrongOwner = await SilentFollowMigration.copiedCount(value: value, owner: jim)
+        XCTAssertNil(wrongOwner)
+        let damaged = await SilentFollowMigration.copiedCount(value: String(value.dropLast()), owner: owner)
+        XCTAssertNil(damaged)
+        XCTAssertEqual(PrivateFollowsLookup.resolve([feed], owner: owner)?.name, "Renamed")
+        XCTAssertNil(PrivateFollowsLookup.resolve([feed], owner: jim))
+        XCTAssertNil(PrivateFollowsLookup.resolve([feed, feed], owner: owner))
+        feed.sharedList = true
+        XCTAssertNil(PrivateFollowsLookup.resolve([feed], owner: owner))
+        feed.sharedList = false
+        context.delete(feed)
+        XCTAssertNil(PrivateFollowsLookup.resolve([feed], owner: owner))
+        try context.save()
+        XCTAssertNil(PrivateFollowsLookup.resolve(try context.fetch(CloudFeed.fetchRequest()), owner: owner))
+    }
+
+    func testReadMigrationNoticeStaysReadAfterRestartDuplicatesAndLateAdditions() async throws {
+        let row = account(jim)
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let notice = FollowingNoticeID.privateFollows(owner: owner)
+        let other = FollowingNoticeID.privateFollows(owner: jim)
+        let request = CloudTask.fetchRequest()
+        request.predicate = notice.migrationPredicate
+        let original = try XCTUnwrap(context.fetch(request).first)
+        try await other.markRead(in: container)
+        let duplicate = CloudTask(context: context)
+        duplicate.accountPubkey_ = owner
+        duplicate.type = .silentFollowsCopied
+        duplicate.value = original.value
+        duplicate.createdAt = original.createdAt.addingTimeInterval(60)
+        try context.save()
+        XCTAssertEqual(notice.unreadReceipt(try context.fetch(request)), original.value)
+        duplicate.value = "conflicting"
+        XCTAssertNil(notice.unreadReceipt(try context.fetch(request)))
+        duplicate.value = original.value
+        try context.save()
+        try await notice.markRead(in: container)
+        try await notice.markRead(in: container)
+        let tasks = try context.fetch(request)
+        XCTAssertEqual(tasks.filter { $0.type == .followingNoticeRead }.count, 1)
+        XCTAssertNil(notice.unreadReceipt(tasks))
+        XCTAssertNil(notice.unreadReceipt(tasks.reversed()))
+        row.privateFollowingPubkeys_ = silent + " " + String(repeating: "d", count: 64)
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let reopened = try container.viewContext.fetch(request)
+        XCTAssertEqual(reopened.count, 2)
+        XCTAssertNil(FollowingNoticeID.privateFollows(owner: owner).unreadReceipt(reopened))
+        XCTAssertEqual(try container.viewContext.count(for: CloudFeed.fetchRequest()), 1)
+    }
+}

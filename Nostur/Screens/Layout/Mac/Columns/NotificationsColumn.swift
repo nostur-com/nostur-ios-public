@@ -111,6 +111,8 @@ struct NotificationsColumnInner: View {
             .frame(width: availableWidth)
             
             if nvm.isMain {
+                PrivateFollowsNotice(owner: pubkey, navPath: $navPath)
+                    .id(pubkey)
                 NotificationPermissionBanner()
                 RelayConfigNotOptimalBanner()
             }
