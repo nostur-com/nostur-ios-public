@@ -134,9 +134,13 @@ A fresh reader verifies the retained set and replays edits and merges after that
 
 The isolated SQLite regression rotates history twice, releases a pinned copy, retries after an interrupted save and removes the original migration revision. A fresh reader then handles a signed replacement list containing one new person. After review and restart, the proposed restore contains all 1,000 missing people and the new person, both hashtags and no silent follow. No event is published.
 
-All 67 focused simulator tests passed. Build `c2554656` launched on the iPhone 18 Pro Max simulator. No physical device or Production iCloud run has verified this retention format yet.
+All 67 focused simulator tests passed. Build `c2554656` launched on the iPhone 18 Pro Max simulator. The physical test below covers transport of the retained set.
 
-**Resume Phase 3B with retention transport and dispatch.**
+**Retention transport verified in private Production iCloud.** On a disposable account, Mac Catalyst rotated history twice in isolated SQLite, removed the original migration revision and exported only the head and three retained revisions. The private key, legacy account and silent follow stayed local. Both the Mac and iPhone 18 Pro Max fetched the four exact server records and verified the digest. The iPhone also independently imported them through Core Data and validated the checkpoint, 1,000 public follows and two hashtags. Direct reads did not populate the mirrored store. The first import started before export completed. The successful import followed a fresh test cache and a relaunch, so this run does not establish a sync latency guarantee.
+
+The Mac rechecked the four records against the receipt before cleanup. Private iCloud confirmed all four deletions. The iPhone observed all four disappear from its local store. Both disposable caches were removed. All 13 focused storage tests passed and simulator build `d2402f8d` launched. The physical run exercised an already pruned set. It did not delete intermediate revisions from live history or exercise concurrent edits during pruning.
+
+**Resume Phase 3B with server confirmation before pruning and publication dispatch.**
 
 1. Before live cleanup, verify the exact checkpoint bytes on the server before issuing deletions. The isolated test supplies confirmations and uses one SQLite transaction. CloudKit can deliver changes separately. Test mixed client versions, delayed or unavailable iCloud and independent concurrent writers. Preserve both parents during unresolved merges.
 2. Connect ordinary approved edits to dispatch separately from relay acknowledgement. Exercise interrupted outgoing restores and retry without automatic republication. Verify real reinstall and independent editing on two devices.

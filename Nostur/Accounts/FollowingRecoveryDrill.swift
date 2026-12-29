@@ -19,7 +19,7 @@ enum FollowingRecoveryDrill {
 
     /// Two independently authorized edits on a disposable account. The
     /// signer, legacy row, silent follow and both edit buffers stay local.
-    static func merge(_ run: UUID, directory: URL) async throws -> (String, UUID, NSPersistentContainer) {
+    static func merge(_ run: UUID, directory: URL, retention: Bool = false) async throws -> (String, UUID, NSPersistentContainer) {
         let keys = try Keys.newKeys()
         let owner = keys.publicKeyHex
         let people = try CloudFollowingStorage.fixture(run).unpack()
@@ -51,6 +51,27 @@ enum FollowingRecoveryDrill {
         let capture = try await journal.capture(initial)
         try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
         let base = try initial.prepare(id: capture.id)
+        if retention {
+            // Rotate in an isolated SQLite store. Only the surviving three
+            // revisions and their head may enter the mirrored probe store.
+            let start = Date(timeIntervalSince1970: 86400)
+            let buffer = try await FollowingRecoveryBuffer.open(directory: directory, verified: base, now: start)
+            for day in 1...2 {
+                for edit in 1...3 {
+                    let time = start.addingTimeInterval(Double(day * 86400 + edit * 120))
+                    let source = try await save(people, ["日本語", "day\(day)x\(edit)"])
+                    try await buffer.recordAccepted(source, at: time)
+                    try await buffer.background(at: time)
+                }
+                let state = await buffer.snapshot()
+                try await CloudFollowingStorage.append(state, in: store)
+                let ids = Set((state.earlier + [state.current]).map(\.revision.id))
+                try await buffer.prune(confirmed: ids, required: [], in: store)
+            }
+            let retained = await buffer.snapshot()
+            guard retained.earlier.count == 2, !retained.retainedIDs.contains(base.id) else { throw Failure.invalidRevision }
+            return (owner, retained.current.revision.id, store)
+        }
         let left = try await FollowingRecoveryBuffer.open(directory: directory, verified: base)
         let right = try await FollowingRecoveryBuffer.open(directory: directory.appendingPathComponent("other"), verified: base)
         let a = try await save(people.subtracting([removed[0]]).union([added]), ["日本語"])

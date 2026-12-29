@@ -745,6 +745,26 @@ extension CloudFollowingStorage {
             guard payloads.count == 3, owner.utf8.count == 64, isValidPubkey(owner),
                   let data = payloads[head.uuidString] else { throw FollowingMigration.Failure.invalidRevision }
             let decoder = PropertyListDecoder()
+            if let marker = try Retention.decode(data).retention {
+                guard marker.ids.count == 3, Set(marker.ids.map(\.uuidString)) == Set(payloads.keys),
+                      marker.ids.first == (try Retention.decode(data)).payload.stableID
+                else { throw FollowingMigration.Failure.invalidRevision }
+                var bytes = [UUID: Data]()
+                for (i, id) in marker.ids.enumerated() {
+                    guard let raw = payloads[id.uuidString] else { throw FollowingMigration.Failure.missingSource }
+                    let (copy, checkpoint) = try Retention.decode(raw)
+                    guard copy.validFormat, copy.version == 2, copy.revision.owner == owner, copy.revision.id == id,
+                          copy.day == [2, 3, 3][i], (checkpoint != nil) == (i != 1),
+                          try copy.revision.unpack() == base,
+                          copy.revision.hashtags == [["day1x3", "day2x2", "day2x3"][i], "日本語"],
+                          i == 2 || !marker.ids.contains(copy.parentID ?? id)
+                    else { throw FollowingMigration.Failure.invalidRevision }
+                    bytes[id] = id == head ? marker.original : raw
+                }
+                guard try Retention.digest(ids: marker.ids, data: bytes) == marker.checksum
+                else { throw FollowingMigration.Failure.invalidRevision }
+                return
+            }
             let result = try decoder.decode(Payload.self, from: data)
             guard result.version == 4, result.validFormat, result.revision.owner == owner, result.revision.id == head,
                   let merge = result.merge, let parent = result.parentID,

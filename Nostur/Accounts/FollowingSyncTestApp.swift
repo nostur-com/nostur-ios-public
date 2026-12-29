@@ -186,26 +186,59 @@ struct FollowingSyncTestApp: App {
                           arguments: [String], container: NSPersistentCloudKitContainer, database: CKDatabase,
                           report: (String) -> Void) async throws {
         typealias Storage = CloudFollowingStorage
+        let retention = arguments.contains("--retention")
         if mode == .write {
-            let (owner, head, store) = try await FollowingRecoveryDrill.merge(run, directory: directory)
+            let (owner, head, store) = try await FollowingRecoveryDrill.merge(run, directory: directory, retention: retention)
             let probe = try await Storage.exportMerge(run, owner: owner, head: head, in: store)
             print("MergeReceipt \(owner) \(head.uuidString) \(probe.digest)")
             fflush(stdout)
             _ = try await Storage.mergeProbe(run, owner: owner, head: head, digest: probe.digest, write: probe, in: container)
             guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: probe.digest, in: container) == .verified
             else { throw FollowingMigration.Failure.invalidRevision }
-            report("Verified four local records · 999 follows and 2 hashtags")
+            report(retention ? "Verified three retained revisions · 1,000 follows" : "Verified four local records · 999 follows and 2 hashtags")
             return
         }
         guard arguments.count >= 3, isValidPubkey(arguments[0]), let head = UUID(uuidString: arguments[1]),
               arguments[2].utf8.count == 64 else { throw FollowingMigration.Failure.invalidRevision }
         let owner = arguments[0], digest = arguments[2]
+        // Distinguish server availability from a delayed Core Data import.
+        // Never insert fetched records into the receiver's mirrored store.
+        if mode == .read, let index = arguments.firstIndex(of: "--direct") {
+            guard arguments.indices.contains(index + 1), let data = Data(base64Encoded: arguments[index + 1]),
+                  let names = try? JSONDecoder().decode([String].self, from: data),
+                  names.count == 5, Set(names.dropFirst()).count == 4 else { throw FollowingMigration.Failure.invalidRevision }
+            let zone = CKRecordZone.ID(zoneName: names[0], ownerName: CKCurrentUserDefaultName)
+            let ids = names.dropFirst().map { CKRecord.ID(recordName: $0, zoneID: zone) }
+            let deleted = arguments.contains("--deleted")
+            guard try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
+                ids: ids, database: database, deleted: deleted) else { throw FollowingMigration.Failure.sourceChanged }
+            report(deleted ? "Direct lookup confirmed all four deletions" : "Direct lookup verified all four records")
+            if deleted { return }
+        }
         if mode == .cleanup || arguments.contains("--check-server") {
             guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, in: container) == .verified
             else { throw FollowingMigration.Failure.missingSource }
-            let ids = try await Storage.mergeRecordIDs(owner: owner, in: container)
-            guard try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
-                ids: ids, database: database, deleted: false) else { throw FollowingMigration.Failure.sourceChanged }
+            // The local save can precede the server export by several minutes.
+            // Keep the store open while waiting. Never authorize cleanup on a timeout.
+            var ids = [CKRecord.ID]()
+            for attempt in 0..<60 {
+                let current = try await Storage.mergeRecordIDs(owner: owner, in: container)
+                do {
+                    guard try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
+                        ids: current, database: database, deleted: false) else { throw FollowingMigration.Failure.sourceChanged }
+                    ids = current
+                    break
+                } catch let error as CKError where error.code == .unknownItem {
+                    report("Waiting for private iCloud export · \(attempt * 15) seconds")
+                    try await Task.sleep(nanoseconds: 15_000_000_000)
+                }
+            }
+            guard ids.count == 4 else { throw FollowingMigration.Failure.missingSource }
+            if arguments.contains("--receipt"), let zone = ids.first?.zoneID,
+               ids.allSatisfy({ $0.zoneID == zone }) {
+                let names = [zone.zoneName] + ids.map(\.recordName)
+                print("ProbeIDs " + (try JSONEncoder().encode(names)).base64EncodedString())
+            }
             report("Private iCloud verified all four records")
             guard mode == .cleanup else { return }
             guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, cleanup: true, in: container) == .removed
@@ -231,12 +264,12 @@ struct FollowingSyncTestApp: App {
             let result = try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, in: container)
             if result == .verified && !verified {
                 verified = true
-                report("Verified both branches · 999 follows and 2 hashtags · " + head.uuidString)
+                report((retention ? "Verified two rotations · 1,000 follows and 2 hashtags · " : "Verified both branches · 999 follows and 2 hashtags · ") + head.uuidString)
             } else if verified && result == .absent {
                 report("All four test records removed on receiver")
                 return
             } else if !verified && attempt.isMultiple(of: 15) {
-                report("Waiting for private iCloud · \(attempt * 2) seconds")
+                report((arguments.contains("--direct") ? "Direct lookup verified · waiting for local import · " : "Waiting for private iCloud · ") + "\(attempt * 2) seconds")
             }
             try await Task.sleep(nanoseconds: 2_000_000_000)
         }

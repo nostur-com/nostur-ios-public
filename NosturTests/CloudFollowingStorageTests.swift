@@ -723,11 +723,19 @@ extension CloudFollowingStorageTests {
 #if DEBUG
 extension CloudFollowingStorageTests {
     func testMergedProbeRoundTripAndScopedCleanup() async throws {
+        try await checkProbeRoundTrip(retention: false)
+    }
+
+    func testRetentionProbeRoundTripAndScopedCleanup() async throws {
+        try await checkProbeRoundTrip(retention: true)
+    }
+
+    private func checkProbeRoundTrip(retention: Bool) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         let run = UUID()
-        let (owner, head, source) = try await FollowingRecoveryDrill.merge(run, directory: root)
+        let (owner, head, source) = try await FollowingRecoveryDrill.merge(run, directory: root, retention: retention)
         let bundle = try await CloudFollowingStorage.exportMerge(run, owner: owner, head: head, in: source)
         try close(source)
         let url = root.appendingPathComponent("receiver.sqlite")
