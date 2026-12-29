@@ -9,6 +9,7 @@ import Foundation
 import Combine
 import CoreData
 import NostrEssentials
+import UIKit
 
 // // When resolving outbox relays, don't use relays that are widely known to be special purpose relays, not meant for finding events to (eg blastr)
 let SPECIAL_PURPOSE_RELAYS: Set<String> = [
@@ -127,6 +128,10 @@ public class ConnectionPool: ObservableObject {
     
     static public let shared = ConnectionPool()
     public var queue = DispatchQueue(label: "connection-pool", qos: .utility, attributes: .concurrent)
+    private let statsPersistQueue = DispatchQueue(label: "com.nostur.relay-connection-stats", qos: .utility)
+    private let statsLock = NSLock()
+    private var didLoadPersistedStats = false
+    private var terminateSaveObservers: [NSObjectProtocol] = []
     
     // Needed by resolveAuthAccount() to figure out which account to do auth with
     public var relayFeedAuthPubkeyMap: [CanonicalRelayUrl: String] = [:]
@@ -221,6 +226,131 @@ public class ConnectionPool: ObservableObject {
     
     // .connectionStats should only be accessed from connection ConnectionPool.queue
     public var connectionStats: [CanonicalRelayUrl: RelayConnectionStats] = [:]
+
+    init() {
+        statsPersistQueue.async { [weak self] in
+            self?.loadPersistedConnectionStats()
+        }
+        let center = NotificationCenter.default
+        terminateSaveObservers = [
+            center.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
+                self?.saveConnectionStats(waitUntilFinished: true)
+            }
+        ]
+#if targetEnvironment(macCatalyst)
+        terminateSaveObservers.append(
+            center.addObserver(forName: Notification.Name("NSApplicationWillTerminateNotification"), object: nil, queue: nil) { [weak self] _ in
+                self?.saveConnectionStats(waitUntilFinished: true)
+            }
+        )
+#endif
+    }
+
+    func stats(for url: String) -> RelayConnectionStats {
+        statsLock.lock()
+        defer { statsLock.unlock() }
+        if let existingStats = connectionStats[url] {
+            return existingStats
+        }
+        let newStats = RelayConnectionStats(id: url)
+        connectionStats[url] = newStats
+        return newStats
+    }
+
+    func relayHintFallbackStats() -> [String: RelayHintFallbackStats] {
+        statsLock.lock()
+        let snapshot = connectionStats.mapValues { RelayHintFallbackStats(messages: $0.messages, errors: $0.errors) }
+        statsLock.unlock()
+        return snapshot
+    }
+
+    func saveConnectionStats(waitUntilFinished: Bool = false) {
+        let write = { [weak self] in
+            guard let self else { return }
+            self.statsLock.lock()
+            let relays = self.connectionStats.map { url, stats in
+                PersistedRelayConnectionStats(
+                    url: url,
+                    messages: stats.messages,
+                    errors: stats.errors,
+                    receivedPubkeys: Array(stats.receivedPubkeys).sorted()
+                )
+            }
+            self.statsLock.unlock()
+
+            let file = PersistedRelayConnectionStatsFile(schemaVersion: 1, relays: relays.sorted { $0.url < $1.url })
+            do {
+                let fileURL = try Self.connectionStatsFileURL()
+                let data = try JSONEncoder().encode(file)
+                try data.write(to: fileURL, options: [.atomic])
+#if os(iOS)
+                try FileManager.default.setAttributes(
+                    [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                    ofItemAtPath: fileURL.path
+                )
+#endif
+            }
+            catch {
+                L.og.error("Failed to save relay connection stats: \(error.localizedDescription)")
+            }
+        }
+
+        if waitUntilFinished {
+            statsPersistQueue.sync(execute: write)
+        }
+        else {
+            statsPersistQueue.async(execute: write)
+        }
+    }
+
+    private func loadPersistedConnectionStats() {
+        do {
+            let fileURL = try Self.connectionStatsFileURL()
+            guard FileManager.default.fileExists(atPath: fileURL.path) else {
+                statsLock.lock()
+                didLoadPersistedStats = true
+                statsLock.unlock()
+                return
+            }
+            let data = try Data(contentsOf: fileURL)
+            let file = try JSONDecoder().decode(PersistedRelayConnectionStatsFile.self, from: data)
+            guard file.schemaVersion <= 1 else { return }
+
+            statsLock.lock()
+            for persisted in file.relays {
+                let url = normalizeRelayUrl(persisted.url)
+                if let existing = connectionStats[url] ?? connectionStats[persisted.url] {
+                    existing.messages += persisted.messages
+                    existing.errors += persisted.errors
+                    existing.receivedPubkeys.formUnion(persisted.receivedPubkeys)
+                }
+                else {
+                    let stats = RelayConnectionStats(id: url)
+                    stats.messages = persisted.messages
+                    stats.errors = persisted.errors
+                    stats.receivedPubkeys = Set(persisted.receivedPubkeys)
+                    connectionStats[url] = stats
+                }
+            }
+            didLoadPersistedStats = true
+            statsLock.unlock()
+        }
+        catch {
+            L.og.error("Failed to load relay connection stats: \(error.localizedDescription)")
+        }
+    }
+
+    private static func connectionStatsFileURL() throws -> URL {
+        let applicationSupport = try FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let directory = applicationSupport.appendingPathComponent("Nostur", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("relay-connection-stats.json")
+    }
         
     @MainActor
     public var anyConnected: Bool = false

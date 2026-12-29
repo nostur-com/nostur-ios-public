@@ -66,14 +66,7 @@ public class RelayConnection: NSObject, URLSessionWebSocketDelegate, ObservableO
     }
     
     public var stats: RelayConnectionStats {
-        if let existingStats = ConnectionPool.shared.connectionStats[self.url] {
-            return existingStats
-        }
-        else {
-            let newStats = RelayConnectionStats(id: self.url)
-            ConnectionPool.shared.connectionStats[self.url] = newStats
-            return newStats
-        }
+        ConnectionPool.shared.stats(for: self.url)
     }
     
     private var isDeviceConnected = false {

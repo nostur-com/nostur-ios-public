@@ -208,6 +208,7 @@ extension AppView {
             AppState.shared.appIsInBackground = true
             AppState.shared.lastBackgroundedAt = Date()
             FeedsCoordinator.shared.saveFeedStates()
+            ConnectionPool.shared.saveConnectionStats()
             if !IS_CATALYST {
                 FeedsCoordinator.shared.pauseFeeds()
                 scheduleDatabaseCleaningIfNeeded()

@@ -393,9 +393,11 @@ public func resolveRelayHint(forPubkey pubkey: String, receivedFromRelays: Set<S
     
     // WRITE?
     if !writeRelays.isEmpty {
-        return writeRelays.filter {  // don't inculude localhost / 127.0.x.x / ws:// (non-wss)
-            !$0.contains("/localhost") && !$0.contains("ws:/") && !$0.contains("s:/127.0") && $0 != "local" && $0 != "iCloud"
-        }
+        return relayHintLastFallback(
+            writeRelays: writeRelays,
+            authRelays: authRelays,
+            statsByUrl: ConnectionPool.shared.relayHintFallbackStats()
+        )
     }
     
     return []

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import NostrEssentials
 
 enum TrackedReqPrefix: String, CaseIterable {
     case following = "Following-"
@@ -170,4 +171,44 @@ func updateConnectionStats(receivedPubkey pubkey: String, fromRelay relay: Strin
         guard let relayStats = ConnectionPool.shared.connectionStats[relay] else { return }
         relayStats.receivedPubkeys.insert(pubkey)
     }
+}
+
+struct PersistedRelayConnectionStats: Codable, Equatable {
+    var url: String
+    var messages: Int
+    var errors: Int
+    var receivedPubkeys: [String]
+}
+
+struct PersistedRelayConnectionStatsFile: Codable, Equatable {
+    var schemaVersion: Int
+    var relays: [PersistedRelayConnectionStats]
+}
+
+struct RelayHintFallbackStats: Equatable {
+    var messages: Int
+    var errors: Int
+}
+
+/// Last-resort hint choice. Earlier `resolveRelayHint` tiers stay unchanged.
+func relayHintLastFallback(
+    writeRelays: Set<String>,
+    authRelays: Set<String>,
+    statsByUrl: [String: RelayHintFallbackStats]
+) -> Set<String> {
+    let usable = writeRelays
+        .subtracting(authRelays)
+        .filter {
+            !$0.contains("/localhost") && !$0.contains("ws:/") && !$0.contains("s:/127.0") && $0 != "local" && $0 != "iCloud"
+        }
+
+    let withoutErrors = Set(usable.filter { url in
+        (statsByUrl[url]?.errors ?? statsByUrl[normalizeRelayUrl(url)]?.errors ?? 0) == 0
+    })
+    guard !withoutErrors.isEmpty else { return [] }
+
+    let preferred = Set(withoutErrors.filter { url in
+        (statsByUrl[url]?.messages ?? statsByUrl[normalizeRelayUrl(url)]?.messages ?? 0) > 1
+    })
+    return preferred.isEmpty ? withoutErrors : preferred
 }
