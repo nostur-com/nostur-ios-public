@@ -991,3 +991,82 @@ extension CloudFollowingStorageTests {
     }
 }
 #endif
+
+extension CloudFollowingStorageTests {
+    func testParallelCopyMirrorsAcceptedEditsAndDefersLegacyWipe() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("parallel.sqlite"))
+        defer { try? close(store) }
+        let keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
+        let people = Set((1...1000).map { String(format: "%064x", $0) })
+        let hidden = String(repeating: "b", count: 64)
+        let added = String(repeating: "c", count: 64)
+        let context = store.newBackgroundContext()
+        func save(_ members: Set<String>, _ tag: String) async throws -> (FollowingStore.Snapshot, LegacyFollowingRow) {
+            try await context.perform {
+                let request = CloudAccount.fetchRequest()
+                request.predicate = NSPredicate(format: "publicKey_ == %@", owner)
+                let account = try context.fetch(request).first
+                    ?? (NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount)
+                account.publicKey = owner
+                account.followingPubkeys = members
+                account.privateFollowingPubkeys = [hidden]
+                account.followingHashtags = [tag]
+                try context.save()
+                return (FollowingStore.Snapshot(account), LegacyFollowingRow(account))
+            }
+        }
+        let original = try await save(people, "original")
+        try await context.perform {
+            for n in 1...2 {
+                let row = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+                row.publicKey = String(repeating: String(n), count: 64)
+                row.followingPubkeys_ = n == 1 ? nil : "invalid"
+            }
+            try context.save()
+        }
+        let copy = FollowingParallelCopy(directory: root, store: store)
+        let first = try await copy.refresh()
+        XCTAssertEqual(first.matched, 1)
+        XCTAssertEqual(first.people, 1000)
+        XCTAssertEqual(first.missing, 1)
+        XCTAssertEqual(first.deferred, 1)
+        let unchanged = try await copy.refresh()
+        XCTAssertEqual(unchanged.matched, 1)
+        let updated = people.subtracting([try XCTUnwrap(people.min())]).union([added])
+        let edit = try await save(updated, "new")
+        let source = FollowingMigration(owner: owner, rows: [edit.1])
+        try await copy.accepted(source, previous: original.0, origin: .local, at: Date())
+        var batch = FollowingPublicationBatch(start: original.0)
+        batch.record(from: original.0, to: edit.0)
+        var event = NEvent(content: "{}", kind: .contactList, tags: updated.sorted().map { NostrTag(["p", $0]) } + [NostrTag(["t", "new"])])
+        let signed = try event.sign(keys)
+        try await copy.dispatched(signed, batch: batch, row: edit.1)
+        await copy.background()
+        let saved = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        XCTAssertEqual(saved.earlier.count, 1)
+        XCTAssertEqual(saved.current.publications?.first?.eventID, signed.id)
+        XCTAssertEqual(try saved.current.revision.unpack(), updated)
+        XCTAssertEqual(saved.current.revision.hashtags, ["new"])
+        let reopened = FollowingParallelCopy(directory: root, store: store)
+        let matched = try await reopened.refresh()
+        XCTAssertEqual(matched.matched, 1)
+        let wipe = try await save([added], "new")
+        let replacement = FollowingMigration(owner: owner, rows: [wipe.1])
+        try await reopened.accepted(replacement, previous: edit.0, origin: .cloud, at: Date())
+        let after = try await reopened.refresh()
+        XCTAssertEqual(after.matched, 0)
+        XCTAssertEqual(after.deferred, 2)
+        let reader = store.newBackgroundContext()
+        try await reader.perform {
+            let heads = try reader.fetch(NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList"))
+            XCTAssertEqual(heads.compactMap(\.revisionID), [saved.current.revision.id.uuidString])
+            XCTAssertEqual(try reader.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 2)
+            let row = try XCTUnwrap(reader.fetch(CloudAccount.fetchRequest()).first { $0.publicKey == owner })
+            XCTAssertEqual(LegacyFollowingRow(row), wipe.1)
+        }
+    }
+}

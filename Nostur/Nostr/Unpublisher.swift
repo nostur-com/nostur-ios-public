@@ -308,6 +308,9 @@ class Unpublisher {
                 savedEvent.flags = "sent"
                 DataProvider.shared().saveToDiskNow(.bgContext)
             }
+            if nEvent.kind == .contactList {
+                Task { @MainActor in FollowingGuardian.shared.followingStore.dispatched(nEvent) }
+            }
             if let onDispatched {
                 DispatchQueue.main.async { onDispatched() }
             }

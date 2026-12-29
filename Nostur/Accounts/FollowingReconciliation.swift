@@ -201,10 +201,9 @@ extension FollowingRecoveryHistory {
     }
 }
 
-#if DEBUG
 /// Collect only explicit local edits for one account while the send queue
 /// coalesces them. An unrelated change between edits invalidates the batch.
-struct FollowingPublicationBatch {
+struct FollowingPublicationBatch: Sendable {
     private let start: FollowingStore.Snapshot
     private var end: FollowingStore.Snapshot
     private(set) var invalidated = false
@@ -234,4 +233,3 @@ struct FollowingPublicationBatch {
         try await buffer.recordPublication(event, edits: edits, source: source)
     }
 }
-#endif

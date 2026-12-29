@@ -4,7 +4,7 @@ import CoreData
 import CloudKit
 
 /// Explicit diagnostic launch only. No account startup, relay connection,
-/// duplicate cleanup or shared database. Use a fresh cache for a cold import.
+/// duplicate cleanup or signing. Only the explicit parallel copy uses the app store.
 struct FollowingSyncTestApp: App {
     @State private var status = "Preparing following sync test"
     @State private var started = false
@@ -28,6 +28,10 @@ struct FollowingSyncTestApp: App {
     @MainActor
     private func run() async {
         let args = CommandLine.arguments
+        if args.dropFirst().first == "--following-parallel-copy" {
+            await runParallelCopy()
+            return
+        }
         guard let index = args.firstIndex(of: "--following-sync-test"), args.count > index + 2,
               let id = UUID(uuidString: args[index + 2]) else {
             status = "Invalid test arguments"
@@ -361,6 +365,41 @@ struct FollowingSyncTestApp: App {
             report("Waiting for seven exact records · \(attempt * 10)s")
             try await Task.sleep(nanoseconds: 10_000_000_000)
         }
+    }
+
+    @MainActor
+    private func runParallelCopy() async {
+        func update(_ text: String) {
+            status = text
+            print("FollowingCopy " + text)
+            fflush(stdout)
+        }
+        do {
+            let provider = DataProvider.shared()
+            let container = provider.container
+            guard !provider.databaseProblem, try await CKContainer(identifier: "iCloud.com.nostur.data").accountStatus() == .available
+            else { update("Store unavailable"); return }
+            let copy = FollowingParallelCopy(directory: NSPersistentContainer.defaultDirectoryURL(), store: container)
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            for _ in 0..<90 where provider.hasActiveCloudKitImport {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            guard !provider.hasActiveCloudKitImport else { update("Import still active"); return }
+            let report = try await copy.refresh()
+            update("Matched \(report.matched) accounts, \(report.people) follows, \(report.hashtags) tags, \(report.missing) missing lists, \(report.deferred) deferred")
+            guard report.matched > 0 else { return }
+            UserDefaults.standard.set(true, forKey: FollowingParallelCopy.enrollmentKey)
+            for _ in 0..<30 {
+                do {
+                    let verified = try await copy.verifyServer()
+                    update("Private iCloud verified \(verified) accounts")
+                    return
+                } catch let error as CKError where error.code == .unknownItem {
+                } catch FollowingMigration.Failure.missingSource {}
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+            update("Waiting for private iCloud export")
+        } catch { update("Comparison deferred · \((error as NSError).domain) \((error as NSError).code)") }
     }
 
 }

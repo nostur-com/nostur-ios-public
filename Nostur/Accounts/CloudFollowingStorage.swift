@@ -269,7 +269,9 @@ extension CloudFollowingStorage {
         }
         let reader = container.newBackgroundContext()
         try await reader.perform {
+            try reader.setQueryGenerationFrom(.current)
             let (head, copies) = try readLineage(state, context: reader)
+            try checkLegacy(state.current.revision, in: reader)
             guard head.revisionID == state.current.revision.id.uuidString,
                   copies.count == state.earlier.count + 1 else { throw FollowingMigration.Failure.invalidRevision }
         }
@@ -1226,6 +1228,22 @@ extension CloudFollowingStorage {
             guard chain.count == 3 else { throw FollowingMigration.Failure.invalidRevision }
             return 1 + copies.count
         }
+    }
+}
+#endif
+
+#if DEBUG
+extension CloudFollowingStorage {
+    static func verifyParallelCopy(_ state: FollowingRecoveryHistory, in container: NSPersistentContainer) async throws {
+        let context = container.newBackgroundContext()
+        let expected = try await context.perform {
+            try context.setQueryGenerationFrom(.current)
+            let (head, rows) = try readLineage(state, context: context)
+            try checkLegacy(state.current.revision, in: context)
+            guard rows.count == state.earlier.count + 1 else { throw FollowingMigration.Failure.missingSource }
+            return try snapshot(head, copies: rows, current: state.current.revision)
+        }
+        try await verifyPrivateRecords(expected, kept: state.retainedIDs, source: .privateCloud, in: container)
     }
 }
 #endif

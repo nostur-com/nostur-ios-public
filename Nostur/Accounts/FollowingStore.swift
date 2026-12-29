@@ -1,4 +1,5 @@
 import Foundation
+import CoreData
 import Combine
 
 /// Session evidence is local to this process. A synced account flag cannot
@@ -7,8 +8,11 @@ final class FollowingStore {
     @MainActor private var snapshots: [String: Snapshot] = [:]
     @MainActor let changes = PassthroughSubject<Change, Never>()
     @MainActor var latest: [String: NEvent] = [:]
-    #if DEBUG
     @MainActor var publicationBatches: [String: FollowingPublicationBatch] = [:]
+    @MainActor private var parallelCopy: FollowingParallelCopy?
+    @MainActor private var copyTail: Task<Void, Never>?
+    @MainActor private var retryCopy: Task<Void, Never>?
+    #if DEBUG
     @MainActor var startupChecks: [String: FollowingStartupCheck] = [:]
     #endif
 
@@ -131,8 +135,9 @@ extension FollowingStore {
 
     @MainActor
     func forget(_ key: String) {
-        #if DEBUG
         publicationBatches[key] = nil
+        enqueueCopy { await $0.forget(key) }
+        #if DEBUG
         startupChecks[key] = nil
         #endif
         entries[key] = nil
@@ -160,11 +165,16 @@ extension FollowingStore {
     }
 
     @MainActor
-    func record(_ account: CloudAccount, origin: Origin) {
+    func record(_ account: CloudAccount, origin: Origin, previous: Snapshot? = nil) {
         let snapshot = Snapshot(account)
         let old = snapshots[snapshot.key]
         guard old != snapshot else { return }
         snapshots[snapshot.key] = snapshot
+        if parallelCopy != nil, origin != .cloud, reviews[snapshot.key] == nil {
+            let input = FollowingMigration(owner: snapshot.key, rows: [LegacyFollowingRow(account)])
+            let date = Date()
+            enqueueCopy { try await $0.accepted(input, previous: previous ?? old, origin: origin, at: date) }
+        }
         changes.send(Change(snapshot: snapshot, revision: UUID(),
                             added: snapshot.people.subtracting(old?.people ?? []),
                             removed: old?.people.subtracting(snapshot.people) ?? [], origin: origin))
@@ -190,10 +200,11 @@ extension FollowingStore {
             if hidden != previous.silent { row.privateFollowingPubkeys = hidden }
             if tags != previous.hashtags { row.followingHashtags = tags }
         }
-        #if DEBUG
+        if parallelCopy != nil, account.isFullAccount, publicationBatches[previous.key] == nil {
+            publicationBatches[previous.key] = FollowingPublicationBatch(start: previous)
+        }
         publicationBatches[previous.key]?.record(from: previous, to: Snapshot(account))
-        #endif
-        record(account, origin: .local)
+        record(account, origin: .local, previous: previous)
         if account.isFullAccount {
             account.publishNewContactList(removing: removing.union(silent), removingHashtags: removeTags)
         }
@@ -215,5 +226,62 @@ extension FollowingStore {
         result += people.sorted().map { NostrTag(["p", $0]) }
         result += hashtags.sorted().map { NostrTag(["t", $0]) }
         return result
+    }
+}
+
+extension FollowingStore {
+    /// Preserve the order of MainActor decisions while all storage work runs
+    /// on the recovery actor and its private contexts.
+    @MainActor
+    private func enqueueCopy(_ action: @escaping @Sendable (FollowingParallelCopy) async throws -> Void) {
+        guard let parallelCopy else { return }
+        let previous = copyTail
+        copyTail = Task {
+            await previous?.value
+            do { try await action(parallelCopy) }
+            catch { L.cloud.debug("Following copy deferred. Legacy membership retained.") }
+        }
+    }
+
+    @MainActor
+    func refreshParallelCopy() {
+        guard UserDefaults.standard.bool(forKey: FollowingParallelCopy.enrollmentKey),
+              NSClassFromString("XCTestCase") == nil else { return }
+        let provider = DataProvider.shared()
+        guard !provider.databaseProblem else { return }
+        if provider.hasActiveCloudKitImport {
+            if retryCopy == nil {
+                retryCopy = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    self?.retryCopy = nil
+                    self?.refreshParallelCopy()
+                }
+            }
+            return
+        }
+        if parallelCopy == nil {
+            parallelCopy = FollowingParallelCopy(directory: NSPersistentContainer.defaultDirectoryURL(), store: provider.container)
+        }
+        let held = Set(reviews.keys)
+        enqueueCopy { copy in
+            let report = try await copy.refresh(excluding: held)
+            L.cloud.debug("Following comparison: \(report.matched) matched, \(report.missing) missing lists, \(report.deferred) deferred.")
+        }
+    }
+
+    @MainActor
+    func flushParallelCopy() {
+        enqueueCopy { await $0.background() }
+    }
+
+    @MainActor
+    func dispatched(_ event: NEvent) {
+        let owner = event.publicKey
+        guard parallelCopy != nil, let batch = publicationBatches[owner],
+              let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == owner }),
+              Snapshot(account).matches(event) else { return }
+        publicationBatches[owner] = nil
+        let row = LegacyFollowingRow(account)
+        enqueueCopy { try await $0.dispatched(event, batch: batch, row: row) }
     }
 }

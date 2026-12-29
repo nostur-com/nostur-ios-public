@@ -178,6 +178,7 @@ extension AppView {
                 AppState.shared.lastForegroundedAt = Date()
                 ConnectionPool.shared.connectAll()
                 sendNotification(.scenePhaseActive)
+                Task { @MainActor in FollowingGuardian.shared.followingStore.refreshParallelCopy() }
                 FeedsCoordinator.shared.resumeFeeds(afterForeground: true)
                 DMsVM.restoreSubscriptions()
                 ConversionVM.restoreSubscriptions()
@@ -231,6 +232,7 @@ extension AppView {
             }
             
             sendNotification(.scenePhaseBackground)
+            Task { @MainActor in FollowingGuardian.shared.followingStore.flushParallelCopy() }
             
             let lastMaintenanceTimestamp = Date(timeIntervalSince1970: TimeInterval(SettingsStore.shared.lastMaintenanceTimestamp))
             let hoursAgo = Date(timeIntervalSinceNow: -432_000)

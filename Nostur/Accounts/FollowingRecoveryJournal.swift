@@ -136,3 +136,132 @@ actor FollowingRecoveryJournal {
         return copies
     }
 }
+
+/// Compatibility writer for an enrolled installation. CloudAccount stays
+/// authoritative. This path has no signer, relay, restore or pruning actions.
+actor FollowingParallelCopy {
+    static let enrollmentKey = "followingParallelCopyEnabled"
+    private let directory: URL
+    private let journal: FollowingRecoveryJournal
+    private let store: NSPersistentContainer
+    private var buffers: [String: FollowingRecoveryBuffer] = [:]
+    private var matchedOwners = Set<String>()
+
+    init(directory: URL, store: NSPersistentContainer) {
+        self.directory = directory
+        self.journal = FollowingRecoveryJournal(directory: directory)
+        self.store = store
+    }
+
+    struct Report: Sendable {
+        var matched = 0
+        var missing = 0
+        var deferred = 0
+        var people = 0
+        var hashtags = 0
+    }
+
+    func refresh(excluding held: Set<String> = []) async throws -> Report {
+        let context = store.newBackgroundContext()
+        let sources = try await context.perform {
+            let accounts = try context.fetch(CloudAccount.fetchRequest())
+            let groups = Dictionary(grouping: accounts, by: { $0.publicKey_ ?? "" })
+            return groups.compactMap { owner, rows -> FollowingMigration? in
+                guard owner != GUEST_ACCOUNT_PUBKEY else { return nil }
+                return FollowingMigration(owner: owner, rows: rows.map(LegacyFollowingRow.init))
+            }
+        }
+        matchedOwners.removeAll()
+        var result = Report()
+        for source in sources {
+            try Task.checkCancellation()
+            do {
+                guard source.rows.count == 1, !held.contains(source.owner) else { throw FollowingMigration.Failure.conflictingRows }
+                let membership = try source.membership()
+                let buffer = try await open(source)
+                let state = await buffer.snapshot()
+                guard state.review == nil, state.pending == nil,
+                      try source.prepare(id: state.current.revision.id) == state.current.revision
+                else { throw FollowingMigration.Failure.sourceChanged }
+                try await CloudFollowingStorage.append(state, in: store)
+                matchedOwners.insert(source.owner)
+                result.matched += 1
+                result.people += membership.people.count
+                result.hashtags += membership.hashtags.count
+            } catch FollowingMigration.Failure.missingSource where source.rows.first?.people == nil {
+                result.missing += 1
+            } catch {
+                result.deferred += 1
+            }
+        }
+        return result
+    }
+
+    private func open(_ source: FollowingMigration) async throws -> FollowingRecoveryBuffer {
+        let key = source.owner
+        if let buffer = buffers[key] { return buffer }
+        let base: FollowingMigration.Revision
+        if let saved = try FollowingRecoveryBuffer.savedHistory(owner: key, directory: directory) {
+            base = saved.current.revision
+        } else if let id = try await CloudFollowingStorage.verifyInitialImport(owner: key, in: store) {
+            base = try source.prepare(id: id)
+        } else {
+            let capture = try await journal.capture(source)
+            try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+            base = try source.prepare(id: capture.id)
+        }
+        let buffer = try await FollowingRecoveryBuffer.open(directory: directory, verified: base)
+        await buffer.mirrorFinalizedGroups(in: store)
+        buffers[key] = buffer
+        return buffer
+    }
+
+    /// The caller serializes immutable changes from the account's context.
+    /// A legacy replacement alone can never authorize a removal.
+    func accepted(_ source: FollowingMigration, previous: FollowingStore.Snapshot?,
+                  origin: FollowingStore.Origin, at date: Date) async throws {
+        guard let buffer = buffers[source.owner], origin != .cloud else { return }
+        let state = await buffer.snapshot()
+        let before = state.pending?.revision ?? state.current.revision
+        let people = try before.unpack()
+        let tags = Set(before.hashtags)
+        let next = try source.membership()
+        if people == next.people && tags == next.hashtags { return }
+        if !people.isSubset(of: next.people) || !tags.isSubset(of: next.hashtags) {
+            guard origin == .local || origin == .guardian,
+                  previous?.key == source.owner, previous?.people == people, previous?.hashtags == tags
+            else { throw FollowingMigration.Failure.sourceChanged }
+        }
+        try await buffer.recordAccepted(source, at: date)
+    }
+
+    func dispatched(_ event: NEvent, batch: FollowingPublicationBatch, row: LegacyFollowingRow) async throws {
+        guard let buffer = buffers[event.publicKey] else { return }
+        try await batch.dispatched(event, row: row, to: buffer)
+    }
+
+    func background() async {
+        for buffer in Array(buffers.values) {
+            do {
+                try await buffer.background()
+                try await CloudFollowingStorage.append(buffer.snapshot(), in: store)
+            } catch { L.cloud.debug("Following copy deferred until the next comparison.") }
+        }
+    }
+
+    func forget(_ owner: String) { buffers[owner] = nil }
+
+    #if DEBUG
+    func verifyServer() async throws -> Int {
+        var count = 0
+        for owner in matchedOwners {
+            guard let buffer = buffers[owner] else { continue }
+            let state = await buffer.snapshot()
+            guard state.pending == nil, state.review == nil else { continue }
+            try await CloudFollowingStorage.verifyParallelCopy(state, in: store)
+            count += 1
+        }
+        return count
+    }
+    #endif
+}

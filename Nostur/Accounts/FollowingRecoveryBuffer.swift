@@ -82,6 +82,19 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         guard Set(publication.pTags()) == people, Set(publication.tTags()) == Set(accepted.hashtags)
         else { throw FollowingMigration.Failure.sourceChanged }
         let proof = Publication(eventID: publication.id, edits: edits)
+        // The parallel writer persists the accepted edit before signing.
+        // Attribute it only if the explicit batch replays from the trusted base.
+        if let group = pending, group.publications == nil,
+           group.revision.packedKeys == accepted.packedKeys, group.revision.hashtags == accepted.hashtags {
+            var prior = try current.revision.unpack()
+            var tags = Set(current.revision.hashtags)
+            try edits.apply(to: &prior, tags: &tags)
+            guard prior == people, tags.sorted() == accepted.hashtags,
+                  !(earlier + [current]).contains(where: { $0.publications?.contains { $0.eventID == publication.id } == true })
+            else { throw FollowingMigration.Failure.sourceChanged }
+            pending = Pending(first: group.first, last: group.last, revision: group.revision, publications: [proof])
+            return
+        }
         let previous = pending?.publications ?? current.publications
         if previous?.last == proof, visible.packedKeys == accepted.packedKeys,
            visible.hashtags == accepted.hashtags { return }
@@ -393,10 +406,15 @@ actor FollowingRecoveryBuffer {
         }
     }
 
-    private func finish(_ deadline: Date) throws {
+    private var mirror: NSPersistentContainer?
+
+    func mirrorFinalizedGroups(in store: NSPersistentContainer) { mirror = store }
+
+    private func finish(_ deadline: Date) async throws {
         guard history.deadline == deadline else { return }
         var next = history
         next.flush(at: deadline)
         try save(next, now: deadline)
+        if let mirror { try await CloudFollowingStorage.append(next, in: mirror) }
     }
 }

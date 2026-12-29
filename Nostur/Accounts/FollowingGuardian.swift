@@ -201,8 +201,9 @@ class FollowingGuardian: ObservableObject {
     @MainActor
     func removeFollowing(_ pubkeys: Set<String>, on account: CloudAccount) {
         guard account.publicKey == AccountsState.shared.activeAccountPublicKey else { return }
+        let previous = FollowingStore.Snapshot(account)
         account.followingPubkeys.subtract(pubkeys)
-        followingStore.record(account, origin: .guardian)
+        followingStore.record(account, origin: .guardian, previous: previous)
         AccountsState.shared.loggedInAccount?.reloadFollows()
         DataProvider.shared().saveToDiskNow()
     }
@@ -285,13 +286,13 @@ extension FollowingGuardian {
             if let queued, queued.id != list.id { merge(queued, into: row) }
         }
         if accounts.count == 1 { followingStore.merged(account) }
-        followingStore.record(account, origin: .relay)
         if !repeated {
             followingStore.reviews[key] = nil
             if !missing.isEmpty, account.isFullAccount {
                 holdForReview(missing, key: key)
             }
         }
+        followingStore.record(account, origin: .relay)
         if key == accountPubkey {
             didReceiveContactListThisSession = true
             if let la = AccountsState.shared.loggedInAccount, la.pubkey == key, la.account.publicKey == key {
