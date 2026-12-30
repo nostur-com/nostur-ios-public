@@ -2,9 +2,10 @@
 import SwiftUI
 import CoreData
 import CloudKit
+import CryptoKit
 
 /// Explicit diagnostic launch only. No account startup, relay connection,
-/// duplicate cleanup or signing. Only the explicit parallel copy uses the app store.
+/// duplicate cleanup or signing. Parallel and private copy checks use the app store.
 struct FollowingSyncTestApp: App {
     @State private var status = "Preparing following sync test"
     @State private var started = false
@@ -28,6 +29,10 @@ struct FollowingSyncTestApp: App {
     @MainActor
     private func run() async {
         let args = CommandLine.arguments
+        if args.dropFirst().first == "--private-follows-test" {
+            await checkPrivateFollows(Array(args.dropFirst(2)))
+            return
+        }
         if args.dropFirst().first == "--following-parallel-copy" {
             await runParallelCopy()
             return
@@ -365,6 +370,101 @@ struct FollowingSyncTestApp: App {
             report("Waiting for seven exact records · \(attempt * 10)s")
             try await Task.sleep(nanoseconds: 10_000_000_000)
         }
+    }
+
+    nonisolated private static func fingerprint(_ source: FollowingMigration, keys: FollowingMigration.Membership) -> String {
+        let parts = [source.owner, keys.people.sorted().joined(separator: " "),
+                             keys.silent.sorted().joined(separator: " "), keys.hashtags.sorted().joined(separator: " ")]
+        return Data(SHA256.hash(data: Data(parts.joined(separator: "|").utf8))).hexEncodedString2
+    }
+
+    /// Explicit device test. Only the Mac may create the private copy, and
+    /// only for the exact active membership inspected on both devices.
+    @MainActor
+    private func checkPrivateFollows(_ arguments: [String]) async {
+        func report(_ message: String) {
+            status = message
+            print("PrivateFollowsProbe " + message)
+            fflush(stdout)
+            let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("PrivateFollowsProbe.txt")
+            try? Data(message.utf8).write(to: url, options: .atomic)
+        }
+        report("Checking private store")
+        do {
+            let provider = DataProvider.shared()
+            let container = provider.container
+            report("Checking iCloud account")
+            guard !provider.databaseProblem, try await CKContainer(identifier: "iCloud.com.nostur.data").accountStatus() == .available
+            else { report("Store unavailable"); return }
+            report("Checking active account")
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            let owner = UserDefaults.standard.string(forKey: "activeAccountPublicKey") ?? ""
+            guard owner.count == 64, owner != GUEST_ACCOUNT_PUBKEY else { report("No active account"); return }
+            var copied = false
+            for attempt in 0..<300 {
+                if provider.hasActiveCloudKitImport && !copied {
+                    if attempt % 15 == 0 {
+                        let check = container.newBackgroundContext()
+                        let accounts = try await check.perform { try check.count(for: CloudAccount.fetchRequest()) }
+                        report("Waiting for iCloud import, accounts=\(accounts)")
+                    }
+                    try await Task.sleep(nanoseconds: 2_000_000_000)
+                    continue
+                }
+                if attempt == 0 { report("Reading local membership, import active: \(provider.hasActiveCloudKitImport)") }
+                let context = container.newBackgroundContext()
+                let result = try await context.perform {
+                    let rows = try DuplicateAccountCleanup.fetch(owner, context: context)
+                    if arguments.first == "inspect" {
+                        let all = try context.fetch(CloudAccount.fetchRequest())
+                        let matched = all.filter { row in
+                            let input = FollowingMigration(owner: row.publicKey, rows: [LegacyFollowingRow(row)])
+                            guard let keys = try? input.membership() else { return false }
+                            return String(Self.fingerprint(input, keys: keys).prefix(24)) == arguments.last
+                        }
+                        print("PrivateFollowsProbe accounts=\(all.count) activeRows=\(rows.count) matchingPhone=\(matched.count) activeMatch=\(matched.first?.publicKey == owner)")
+                        fflush(stdout)
+                    }
+                    let notice = FollowingNoticeID.privateFollows(owner: owner)
+                    guard rows.count == 1 else { throw FollowingMigration.Failure.conflictingRows }
+                    let source = FollowingMigration(owner: owner, rows: rows.map(LegacyFollowingRow.init))
+                    let keys = try source.membership()
+                    let fingerprint = Self.fingerprint(source, keys: keys)
+                    let request = CloudFeed.fetchRequest()
+                    request.predicate = NSPredicate(format: "id == %@", CloudFeed.silentFollowsID(owner: owner) as NSUUID)
+                    let feeds = try context.fetch(request)
+                    let tasksRequest = CloudTask.fetchRequest()
+                    tasksRequest.predicate = notice.migrationPredicate
+                    let tasks = try context.fetch(tasksRequest)
+                    let receipts = tasks.filter { $0.type == .silentFollowsCopied }
+                    let matches = feeds.count == 1 && feeds[0].isVisible(to: owner)
+                        && feeds[0].contactPubkeys == keys.silent && feeds[0].showAsTab
+                    let read = tasks.contains { $0.type == .followingNoticeRead }
+                    return (fingerprint, keys.people.count, keys.silent.count, keys.hashtags.count,
+                            feeds.count, matches, receipts.count, receipts.first?.value, read,
+                            notice.unreadReceipt(tasks) != nil)
+                }
+                let (fingerprint, people, silent, tags, feeds, matches, receipts, value, read, unread) = result
+                let count = await SilentFollowMigration.copiedCount(value: value ?? "", owner: owner)
+                let summary = "snapshot=\(fingerprint.prefix(24)) public=\(people) silent=\(silent) tags=\(tags) feeds=\(feeds) exact=\(matches) receipts=\(receipts) verifiedCount=\(count ?? 0) read=\(read) unread=\(unread)"
+                report(summary)
+                guard arguments.count == 2, arguments[1] == String(fingerprint.prefix(24)), silent > 0 else { return }
+#if targetEnvironment(macCatalyst)
+                if arguments[0] == "copy", !copied {
+                    guard feeds == 0, receipts == 0, !read else { return }
+                    _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+                    copied = true
+                    continue
+                }
+#endif
+                if matches && receipts == 1 && count == silent && (arguments[0] == "wait-read" ? read : unread) { return }
+                try await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+            report("Timed out waiting for private sync")
+        } catch let error as FollowingMigration.Failure {
+            report("Private check deferred: " + String(describing: error))
+        } catch { report("Private check deferred: " + String(describing: type(of: error))) }
     }
 
     @MainActor

@@ -1106,6 +1106,31 @@ extension FollowListProtectionTests {
 #endif
 
 extension FollowListProtectionTests {
+    func testExplicitFollowOfMigratedMemberKeepsPrivateFeedAndOtherSilentContacts() async throws {
+        let account = try makeAccount()
+        let member = pubkey(), keep = pubkey(), hidden = pubkey()
+        account.followingPubkeys = [keep]
+        account.privateFollowingPubkeys = [member, hidden]
+        let feed = CloudFeed(context: testContext)
+        feed.id = CloudFeed.silentFollowsID(owner: account.publicKey)
+        feed.accountPubkey = account.publicKey
+        feed.contactPubkeys = [member]
+        try testContext.save()
+        await logIn(account)
+        let loggedIn = LoggedInAccount(account)
+        guardian.didReceiveContactListThisSession = true
+        XCTAssertFalse(guardian.followingStore.edit(account, adding: [member, hidden], explicitlyFollowingMigratedKey: member))
+        XCTAssertEqual(account.followingPubkeys, [keep])
+        loggedIn.follow(member, migrated: true)
+        XCTAssertEqual(account.followingPubkeys, [keep, member])
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+        XCTAssertEqual(Set(try XCTUnwrap(publishedList(of: account)).pTags()), [keep, member])
+        loggedIn.toggleFollow(member)
+        XCTAssertEqual(account.followingPubkeys, [keep])
+        XCTAssertEqual(feed.contactPubkeys, [member])
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+    }
+
     func testFollowingButtonUnfollowsDirectlyAndNeverCreatesSilentFollows() async throws {
         let account = try makeAccount()
         let person = pubkey(), keep = pubkey(), hidden = pubkey()

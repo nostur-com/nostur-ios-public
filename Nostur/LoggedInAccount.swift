@@ -125,7 +125,13 @@ extension LoggedInAccount {
 
     @MainActor
     public func follow(_ pubkey: String) {
-        guard FollowingGuardian.shared.followingStore.edit(account, adding: [pubkey]) else { return }
+        follow(pubkey, migrated: false)
+    }
+
+    @MainActor
+    func follow(_ pubkey: String, migrated: Bool) {
+        guard FollowingGuardian.shared.followingStore.edit(account, adding: [pubkey],
+            explicitlyFollowingMigratedKey: migrated ? pubkey : nil) else { return }
         viewFollowingPublicKeys.insert(pubkey)
 
         let viewFollowingPublicKeys = viewFollowingPublicKeys

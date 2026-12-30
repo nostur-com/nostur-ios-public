@@ -183,11 +183,18 @@ extension FollowingStore {
     @MainActor
     @discardableResult
     func edit(_ account: CloudAccount, adding: Set<String> = [], removing: Set<String> = [],
-              addTags: Set<String> = [], removeTags: Set<String> = []) -> Bool {
+              addTags: Set<String> = [], removeTags: Set<String> = [],
+              explicitlyFollowingMigratedKey: String? = nil) -> Bool {
         guard !account.isDeleted, !account.isFullAccount || FollowingGuardian.shared.canPublishContactList(for: account) else { return false }
         let previous = Snapshot(account)
         if snapshots[previous.key] == nil { record(account, origin: .cloud) }
-        let hidden = previous.silent.subtracting(removing)
+        var hidden = previous.silent.subtracting(removing)
+        // Only a deliberate single-person Follow can promote a migrated
+        // contact. Bulk edits and relay imports keep their privacy guard.
+        if let key = explicitlyFollowingMigratedKey {
+            guard adding == [key], removing.isEmpty, previous.silent.contains(key) else { return false }
+            hidden.remove(key)
+        }
         let people = previous.people.union(adding.subtracting(hidden)).subtracting(removing)
         let tags = previous.hashtags.union(addTags).subtracting(removeTags)
         guard people.isDisjoint(with: hidden) else { return false }

@@ -58,6 +58,11 @@ enum SilentFollowMigration {
         try? Receipt(value: value, owner: owner).seen.count
     }
 
+    static func wasCopied(_ pubkey: String, owner: String, value: String) async -> Bool {
+        guard let receipt = try? Receipt(value: value, owner: owner) else { return false }
+        return receipt.seen.contains(Receipt.token(pubkey, owner: owner))
+    }
+
     private static func list(_ id: UUID, owner: String, in context: NSManagedObjectContext) throws -> CloudFeed? {
         let request = CloudFeed.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", id as NSUUID)
