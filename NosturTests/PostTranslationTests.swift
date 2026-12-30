@@ -72,6 +72,23 @@ final class PostTranslationTests: XCTestCase {
         XCTAssertEqual(cache[nested]?.showing, true)
     }
 
+    func testShortPostScriptThresholds() {
+        for text in ["ねむ", "眠い", "カナ", "谢谢", "謝謝", "안녕", "abcdef"] {
+            XCTAssertTrue(PostLanguageDetector.hasEnoughLetters(text), text)
+        }
+        for text in ["OK", "GM", "LOL", "hello", "ね！", "猫🐱", "한", "OKね", "#ねむい https://example.com"] {
+            XCTAssertFalse(PostLanguageDetector.hasEnoughLetters(TranslationText.cleaned(text)), text)
+        }
+    }
+
+    func testShortPostLanguageRecognition() async {
+        let detector = PostLanguageDetector()
+        for (text, expected) in [("ねむい", "ja"), ("眠い", "ja"), ("谢谢", "zh"), ("안녕", "ko")] {
+            let detected = await detector.detect(event: text, text: text)
+            XCTAssertEqual(PostLanguages.code(detected), expected, text)
+        }
+    }
+
     func testDetectionSkipsShortAndLinkOnlyPosts() async {
         let detector = PostLanguageDetector()
         let short = await detector.detect(event: "1", text: "OK!")

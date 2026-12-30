@@ -64,6 +64,18 @@ actor PostLanguageDetector {
     private let cache = LRUCache2<String, String>(countLimit: 2000)
     private let recognizer = NLLanguageRecognizer()
 
+    private static let cjkLetter = try! NSRegularExpression(
+        pattern: #"[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]"#
+    )
+
+    static func hasEnoughLetters(_ sample: String) -> Bool {
+        let letters = String(sample.lazy.filter(\.isLetter).prefix(6))
+        if letters.count == 6 { return true }
+        guard letters.count >= 2 else { return false }
+        // Count actual script letters so a single kana alongside "OK" doesn't qualify.
+        return cjkLetter.numberOfMatches(in: letters, range: NSRange(letters.startIndex..., in: letters)) >= 2
+    }
+
     func cached(event: String) -> String? {
         cache.retrieveObject(at: event)
     }
@@ -73,7 +85,7 @@ actor PostLanguageDetector {
         guard !Task.isCancelled else { return "" }
         let sample = TranslationText.cleaned(String(text.prefix(1200)))
         var result = ""
-        if sample.filter(\.isLetter).count >= 6 {
+        if Self.hasEnoughLetters(sample) {
             recognizer.reset()
             recognizer.processString(sample)
             if let language = recognizer.dominantLanguage,
