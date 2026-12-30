@@ -24,7 +24,7 @@ struct AppLoader {
         else { // NORMAL APP
 #if DEBUG
             let diagnostic = CommandLine.arguments.dropFirst().first ?? ""
-            if ["--private-follows-test", "--following-parallel-copy", "--following-compare"].contains(diagnostic)
+            if ["--private-follows-test", "--following-parallel-copy", "--following-compare", "--following-compare-cache"].contains(diagnostic)
                 || CommandLine.arguments.contains("--following-sync-test") {
                 FollowingSyncTestApp.main()
                 return

@@ -900,8 +900,8 @@ extension CloudFollowingStorage {
 
     /// Inspect only the existing on-device mirror. Starting the normal app
     /// or the parallel writer here could repair the very drift we want to see.
-    static func compareLocalReads(directory: URL) async throws -> ReadComparison {
-        let url = directory.appendingPathComponent("NosturCloud.sqlite")
+    static func compareLocalReads(directory: URL, probeCache: Bool = false) async throws -> ReadComparison {
+        let url = directory.appendingPathComponent(probeCache ? "Probe.sqlite" : "NosturCloud.sqlite")
         guard FileManager.default.fileExists(atPath: url.path) else { throw FollowingMigration.Failure.missingSource }
         let container = ComparisonContainer(name: "NosturCloud")
         let coordinator = container.persistentStoreCoordinator
@@ -948,6 +948,54 @@ extension CloudFollowingStorage {
             } catch {
                 report.unreadable += 1
             }
+        }
+        return report
+    }
+
+    /// Simulate separate import transactions across process launches, without
+    /// creating any journal, editor state, or CloudKit mirroring delegate.
+    enum Arrival: String { case account, head, revision, restart }
+
+    static func coldRead(_ run: UUID, arrival: Arrival, directory: URL) async throws -> ReadComparison {
+        let url = directory.appendingPathComponent("NosturCloud.sqlite")
+        guard FileManager.default.fileExists(atPath: url.path) == (arrival != .account) else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        let expected = fixture(run)
+        let container = NSPersistentContainer(name: "NosturCloud")
+        let coordinator = container.persistentStoreCoordinator
+        let store = try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: "Cloud", at: url)
+        let context = container.newBackgroundContext()
+        try await context.perform {
+            switch arrival {
+            case .account:
+                let account = CloudAccount(context: context)
+                account.publicKey = expected.owner
+                account.followingPubkeys = try expected.unpack()
+                account.followingHashtags = Set(expected.hashtags)
+            case .head:
+                let head = CloudFollowingList(context: context)
+                head.ownerPubkey = expected.owner
+                head.revisionID = expected.id.uuidString
+            case .revision:
+                let revision = CloudFollowingRevision(context: context)
+                revision.ownerPubkey = expected.owner
+                revision.revisionID = expected.id.uuidString
+                revision.payload = try PropertyListEncoder().encode(Payload(version: 1, revision: expected))
+            case .restart: return
+            }
+            try context.save()
+        }
+        let decision = try await startup(owner: expected.owner, event: nil, directory: directory, in: container)
+        try coordinator.remove(store)
+        let report = try await compareLocalReads(directory: directory)
+        switch decision {
+        case .waiting where report == ReadComparison(waiting: 1): break
+        case .current(let read) where report == ReadComparison(matched: 1):
+            guard read.owner == expected.owner, read.revisionID == expected.id,
+                  read.people == (try expected.unpack()), read.hashtags == Set(expected.hashtags)
+            else { throw FollowingMigration.Failure.invalidRevision }
+        default: throw FollowingMigration.Failure.conflictingRows
         }
         return report
     }

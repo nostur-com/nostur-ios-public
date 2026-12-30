@@ -1327,3 +1327,39 @@ extension CloudFollowingStorageTests {
     }
 }
 #endif
+
+#if DEBUG
+extension CloudFollowingStorageTests {
+    func testFreshReaderWaitsAcrossRestartsInBothDeliveryOrders() async throws {
+        typealias Storage = CloudFollowingStorage
+        for first in [Storage.Arrival.head, .revision] {
+            let run = UUID()
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(run.uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let second: Storage.Arrival = first == .head ? .revision : .head
+            for stage in [Storage.Arrival.account, .restart, first, .restart] {
+                let report = try await Storage.coldRead(run, arrival: stage, directory: directory)
+                XCTAssertEqual(report, .init(waiting: 1))
+            }
+            for stage in [second, .restart, .restart] {
+                let report = try await Storage.coldRead(run, arrival: stage, directory: directory)
+                XCTAssertEqual(report, .init(matched: 1))
+            }
+            for name in ["FollowingEdits-v1", "FollowingRecovery-v1"] {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path))
+            }
+            // Preserve SQLite's WAL and shared memory when simulating the
+            // separate CloudKit cache. The main database alone is incomplete.
+            for suffix in ["", "-wal", "-shm"] {
+                let source = directory.appendingPathComponent("NosturCloud.sqlite" + suffix)
+                if FileManager.default.fileExists(atPath: source.path) {
+                    try FileManager.default.moveItem(at: source, to: directory.appendingPathComponent("Probe.sqlite" + suffix))
+                }
+            }
+            let restored = try await Storage.compareLocalReads(directory: directory, probeCache: true)
+            XCTAssertEqual(restored, .init(matched: 1))
+        }
+    }
+}
+#endif

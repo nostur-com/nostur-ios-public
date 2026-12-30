@@ -29,10 +29,12 @@ struct FollowingSyncTestApp: App {
     @MainActor
     private func run() async {
         let args = CommandLine.arguments
-        if args.dropFirst().first == "--following-compare" {
+        let cacheID = args.dropFirst().first == "--following-compare-cache" ? args.dropFirst(2).first.flatMap(UUID.init(uuidString:)) : nil
+        if args.dropFirst().first == "--following-compare" || cacheID != nil {
             status = "Comparing local following lists"
             do {
-                let report = try await CloudFollowingStorage.compareLocalReads(directory: NSPersistentContainer.defaultDirectoryURL())
+                let directory = cacheID.map { probeDirectory($0) } ?? NSPersistentContainer.defaultDirectoryURL()
+                let report = try await CloudFollowingStorage.compareLocalReads(directory: directory, probeCache: cacheID != nil)
                 status = """
                 \(report.matched) matched · \(report.duplicates) matching duplicates
                 \(report.different) different · \(report.conflicts) conflicts
@@ -59,8 +61,7 @@ struct FollowingSyncTestApp: App {
             status = "Invalid test arguments"
             return
         }
-        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("FollowingProbe-" + id.uuidString, isDirectory: true)
+        let directory = probeDirectory(id)
         // Separate process after verification, with no store open. Discard
         // only this run's local test cache, never the app's normal database.
         if args[index + 1] == "discard" {
@@ -86,6 +87,14 @@ struct FollowingSyncTestApp: App {
         }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if let flag = args.firstIndex(of: "--cold-read") {
+                guard mode == .read, args.count > flag + 1,
+                      let arrival = CloudFollowingStorage.Arrival(rawValue: args[flag + 1])
+                else { report("Invalid arrival"); return }
+                let result = try await CloudFollowingStorage.coldRead(id, arrival: arrival, directory: directory)
+                report(result.matched == 1 ? "Matched 1,000 keys and 2 hashtags" : "Incomplete · protected read withheld")
+                return
+            }
             if args.contains("--local-only") {
                 if mode == .write {
                     let pause = args.contains("--pause-review")
@@ -147,16 +156,12 @@ struct FollowingSyncTestApp: App {
                           isValidPubkey(args[flag + 2]) else { report("Invalid receipt"); return }
                     receipt = .init(owner: args[flag + 2], revisionID: revision)
                 }
-                #if os(iOS) && !targetEnvironment(macCatalyst)
-                // Keep the diagnostic reader awake only while it is visible.
-                UIApplication.shared.isIdleTimerDisabled = true
-                #endif
             }
-            defer {
-                #if os(iOS) && !targetEnvironment(macCatalyst)
-                if receipt != nil { UIApplication.shared.isIdleTimerDisabled = false }
-                #endif
-            }
+            #if os(iOS) && !targetEnvironment(macCatalyst)
+            let keepAwake = mode == .read || receipt != nil
+            if keepAwake { UIApplication.shared.isIdleTimerDisabled = true }
+            defer { if keepAwake { UIApplication.shared.isIdleTimerDisabled = false } }
+            #endif
             if args.contains("--check-server"), mode != .write {
                 let ids = try await CloudFollowingStorage.probeRecordIDs(id, receipt: receipt, in: container)
                 let database = CKContainer(identifier: identifier).privateCloudDatabase
@@ -210,6 +215,11 @@ struct FollowingSyncTestApp: App {
             let error = error as NSError
             report("Failed · \(error.domain) \(error.code)")
         }
+    }
+
+    private func probeDirectory(_ id: UUID) -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FollowingProbe-" + id.uuidString, isDirectory: true)
     }
 
     @MainActor

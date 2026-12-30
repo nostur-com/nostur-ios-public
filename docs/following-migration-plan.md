@@ -247,7 +247,15 @@ Core Data attempts a metadata write when it pins a query generation. Only the st
 
 **First device comparison.** All populated public lists matched on Mac Catalyst and iPhone. Both reported missing legacy data separately, with no pending, conflicting or unreadable results. Leave missing lists untouched. Normal Nostur was relaunched on both devices. All 91 focused simulator tests passed, then both diagnostic tests passed again after separating missing legacy fields from delayed records. Simulator build `bcf0cd8e` launched successfully. Keep account totals out of source control.
 
-Run the protected reader alongside the existing account snapshot on iPhone, iPad and Mac. Compare exact public keys and hashtags per account, with no logging of membership. Verify restarts, actual reinstall and delayed iCloud before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
+**Fresh installation and restarts.** Installed Debug build `4134983b` on an existing iOS 27.2 simulator without Nostur. The local diagnostic used one new SQLite store, no recovery journal and no saved edit history. Four separate launches with just a synthetic account or its head withheld the protected read. Delivering the revision produced exactly 1,000 public keys and two hashtags. Two more process restarts matched. Discarded the diagnostic cache. The SQLite regression tests also cover the opposite delivery order. These tests simulate delivery and do not require iCloud.
+
+To repeat with a new run UUID, launch `--following-sync-test read <UUID> --cold-read <stage>` once per stage in order. Use `account`, `restart`, `head`, `restart`, `revision`, `restart`, `restart`. Use `--following-sync-test discard <UUID>` in a separate launch to remove only that run's cache. The independent `--following-compare-cache <UUID>` diagnostic reads a previously imported CloudKit probe store without starting mirroring.
+
+**Delayed private iCloud import on Mac Catalyst.** A new diagnostic cache initially had no accounts. Interrupting the import and reopening that cache still showed no accounts. After the resumed import completed (about seven and a half minutes in this run), two separate launches with mirroring disabled matched every populated list and its hashtags without the installation's journal or saved edit history. The missing public field remained missing. The test cache was discarded and normal Nostur reopened. No synthetic server records were needed. The Mac used a fresh mirror, not a reinstall of the user's normal app.
+
+An empty cache during import is inconclusive. Keep the legacy path available and retry after import completion or a later store change. Never rely on a fixed delay or treat missing data as a verified empty list.
+
+Next, run the protected reader alongside the existing account snapshot during normal operation on iPhone, iPad and Mac. Compare exact public keys and hashtags per account, with no logging of membership. Validate normal onboarding and a real-device reinstall on a disposable installation before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
 
 ### 5D. Move edits and publication
 
