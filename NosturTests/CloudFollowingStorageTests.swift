@@ -21,6 +21,89 @@ final class CloudFollowingStorageTests: XCTestCase {
         for store in coordinator.persistentStores { try coordinator.remove(store) }
     }
 
+    @MainActor
+    func testProtectedEditRequiresExactMirrorAndSurvivesRestartBeforeMirrorSave() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("edit.sqlite"))
+        defer { try? close(store) }
+        let context = store.viewContext
+        let owner = String(repeating: "a", count: 64)
+        let hidden = String(repeating: "b", count: 64)
+        let added = String(repeating: "c", count: 64)
+        let original = Set((1...1000).map { String(format: "%064x", $0) })
+        let removed = try XCTUnwrap(original.min())
+        let account = CloudAccount(entity: try XCTUnwrap(store.managedObjectModel.entitiesByName["CloudAccount"]),
+                                   insertInto: context)
+        account.publicKey = owner
+        account.followingPubkeys = original
+        account.privateFollowingPubkeys = [hidden]
+        account.followingHashtags = ["before"]
+        try context.save()
+        let row = LegacyFollowingRow(account)
+        let source = FollowingMigration(owner: owner, rows: [row])
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(source)
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        let initial = try await journal.verify(capture, in: store)
+        var buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: initial)
+        let edits = FollowingRecoveryHistory.Edits(added: [added], removed: [removed],
+                                                   followedTags: ["after"], unfollowedTags: ["before"])
+        func reject(_ action: () async throws -> FollowingMigration.Revision) async throws {
+            do {
+                _ = try await action()
+                XCTFail("Unverified edit was accepted")
+            } catch is FollowingMigration.Failure {}
+        }
+        try await reject { try await buffer.stageEdit(.init(added: [hidden]), from: initial.id, row: row, in: store) }
+        let duplicate = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingList", into: context) as! CloudFollowingList
+        duplicate.ownerPubkey = owner
+        duplicate.revisionID = initial.id.uuidString
+        try context.save()
+        try await reject { try await buffer.stageEdit(edits, from: initial.id, row: row, in: store) }
+        context.delete(duplicate)
+        account.privateFollowingPubkeys = []
+        try context.save()
+        try await reject { try await buffer.stageEdit(edits, from: initial.id, row: row, in: store) }
+        account.privateFollowingPubkeys = [hidden]
+        try context.save()
+        XCTAssertNil(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root)?.pending)
+
+        let staged = try await buffer.stageEdit(edits, from: initial.id, row: row, in: store)
+        let expected = original.subtracting([removed]).union([added])
+        XCTAssertEqual(try staged.unpack(), expected)
+        XCTAssertEqual(staged.hashtags, ["after"])
+        XCTAssertEqual(LegacyFollowingRow(account), row)
+        XCTAssertFalse(context.hasChanges)
+
+        // Crash after the protected save. Neither reapplying the operation
+        // nor treating the stale compatibility row as ready is safe.
+        buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: initial)
+        try await reject { try await buffer.stageEdit(edits, from: initial.id, row: row, in: store) }
+        try await reject { try await buffer.verifyEditBase(staged.id, row: row, in: store) }
+        let saved = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        XCTAssertEqual(saved.pending?.revision, staged)
+        XCTAssertEqual(saved.current.revision, initial)
+        XCTAssertNil(saved.pending?.publications)
+
+        account.followingPubkeys = expected
+        account.followingHashtags = ["after"]
+        try context.save()
+        let mirrored = LegacyFollowingRow(account)
+        buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: initial)
+        let durable = try await buffer.verifyEditBase(staged.id, row: mirrored, in: store)
+        XCTAssertEqual(durable, staged)
+        let later = try await buffer.stageEdit(.init(added: [removed]), from: staged.id, row: mirrored, in: store)
+        XCTAssertEqual(try later.unpack(), original.union([added]))
+        try await reject { try await buffer.verifyEditBase(staged.id, row: mirrored, in: store) }
+        let grouped = await buffer.snapshot()
+        XCTAssertTrue(grouped.earlier.isEmpty)
+        XCTAssertEqual(grouped.current.revision, initial)
+        XCTAssertEqual(grouped.pending?.revision, later)
+        XCTAssertNil(grouped.pending?.publications)
+    }
+
     func testUpgradePreservesLegacyAndRetriesWithoutReplacingHistory() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

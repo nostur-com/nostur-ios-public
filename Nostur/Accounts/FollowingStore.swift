@@ -162,10 +162,11 @@ extension FollowingStore {
         guard event.kind == .contactList, !DataProvider.shared().hasActiveCloudKitImport,
               reviews[event.publicKey] == nil, signing[event.publicKey] == nil else { return false }
         let rows = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == event.publicKey }
-        return !rows.isEmpty && rows.allSatisfy { row in
-            row.invalidateFollowingCaches()
-            return Snapshot(row).matches(event)
-        }
+        // An identical duplicate can diverge on the next import. Keep the
+        // queued event intact until there is exactly one account to check.
+        guard rows.count == 1, let row = rows.first else { return false }
+        row.invalidateFollowingCaches()
+        return Snapshot(row).matches(event)
     }
 
     @MainActor

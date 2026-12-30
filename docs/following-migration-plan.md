@@ -293,6 +293,14 @@ Duplicate records remain intact and block publication. Before allowing edits on 
 
 Persist accepted changes to protected storage before publication. Keep the compatibility mirror and Guardian checks, including a final check for a changed owner, revision, review or queued signature. Test crashes on either side of each save and dispatch. A retry must never sign or publish twice.
 
+**5D first step — protected edit storage.** Require exactly one live CloudAccount at the final send check, even when two rows currently agree. Leave the queued item and both accounts intact. This check also applies to legacy relay edits.
+
+The new storage path takes explicit additions and removals, an expected revision ID and the original raw CloudAccount row. Compare the row, including its identity and private fields, against a fresh store generation. Require a single verified lineage, reject pending review or concurrent history changes, and apply the operations to the protected revision. Persist the grouped local edit atomically and reopen it before returning its ID. A successful save alone grants no permission to sign or publish. Private-to-public promotion needs its own explicit authorization.
+
+**Verification.** All 98 focused simulator tests passed. A disposable SQLite fixture changed one of 1,000 people and replaced a hashtag. Reopening the recovery buffer before the mirror save preserved both versions and blocked replay. The test then updated the mirror explicitly, reopened the buffer and verified the next grouped edit. A separate queued-send test blocked a matching duplicate arriving after signing. Simulator build `db358490` launched and Mac Catalyst compiled. No physical device or live publication was used for these tests.
+
+**Next integration.** The app still edits CloudAccount first. Connect the protected save to the edit coordinator per verified account, preserving immediate UI feedback. Recheck Guardian, account identity and queued signatures after every suspension. Save the compatibility mirror only if its original row is unchanged. Reopen and verify both stores before signing. An interruption between stores must preserve both versions and hold publication. Implement restart handling for that gap, then bind the queued event to the verified revision and recheck at actual relay dispatch. Never infer that a queued or signed event was sent.
+
 ### Release checks
 
 Before switching, test concurrent first migration, independent offline edits, mixed client versions, duplicate records, interrupted restores and restarts at save boundaries. Verify a real reinstall and delayed, unavailable or quota-limited iCloud, including local deletion propagation. Recheck competing writes between server confirmation and cleanup. Resolve all unexplained differences per account before switching it. Never republish automatically on retry.

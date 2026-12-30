@@ -188,13 +188,15 @@ struct FollowingRecoveryHistory: Codable, Sendable {
 /// share one atomic file so a restart sees either side of the transition.
 actor FollowingRecoveryBuffer {
     typealias History = FollowingRecoveryHistory
+    private let directory: URL
     private let file: URL
     private var history: History
     private var lastSaved: Data?
     private var timer: Task<Void, Never>?
 
-    private init(file: URL, history: History, lastSaved: Data?) {
+    private init(directory: URL, file: URL, history: History, lastSaved: Data?) {
         self.lastSaved = lastSaved
+        self.directory = directory
         self.file = file
         self.history = history
     }
@@ -241,7 +243,7 @@ actor FollowingRecoveryBuffer {
             state = seed
         }
         state.flush(at: now)
-        let buffer = FollowingRecoveryBuffer(file: file, history: state, lastSaved: saved)
+        let buffer = FollowingRecoveryBuffer(directory: directory, file: file, history: state, lastSaved: saved)
         try await buffer.save(state, now: now)
         return buffer
     }
@@ -254,6 +256,53 @@ actor FollowingRecoveryBuffer {
         var next = history
         try next.recordPublication(event, edits: edits, source: source, at: date)
         try save(next, now: date)
+    }
+
+    /// Recheck the exact mirror and the durable tip before an edit or after
+    /// saving the mirror. A readable duplicate root is never a writable base.
+    func verifyEditBase(_ expected: UUID, row: LegacyFollowingRow,
+                        in store: NSPersistentContainer) async throws -> FollowingMigration.Revision {
+        let base = history.pending?.revision ?? history.current.revision
+        guard base.id == expected, history.review == nil, !storeUpdateInProgress,
+              let saved = lastSaved else { throw FollowingMigration.Failure.sourceChanged }
+        let decision = try await CloudFollowingStorage.startup(owner: base.owner, event: nil, directory: directory,
+                                                              expectedRow: row, in: store)
+        switch decision {
+        case .current(let read) where read.revisionID == expected: break
+        case .localEdits(let id) where id == expected: break
+        default: throw FollowingMigration.Failure.conflictingRows
+        }
+        try Task.checkCancellation()
+        // The actor can accept another change while the store is being read.
+        guard !storeUpdateInProgress, lastSaved == saved, try Self.read(file) == saved else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        return base
+    }
+
+    /// Apply only the caller's explicit operations to a verified revision.
+    /// The result is a durable local edit, never permission to sign or send.
+    func stageEdit(_ edits: History.Edits, from expected: UUID, row: LegacyFollowingRow,
+                   in store: NSPersistentContainer, at date: Date = Date()) async throws -> FollowingMigration.Revision {
+        let base = try await verifyEditBase(expected, row: row, in: store)
+        guard (history.pending?.revision ?? history.current.revision) == base, history.review == nil else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        let source = try FollowingMigration(owner: base.owner, rows: [row]).membership()
+        var people = try base.unpack()
+        var tags = Set(base.hashtags)
+        try edits.apply(to: &people, tags: &tags)
+        guard people.isDisjoint(with: source.silent) else { throw FollowingMigration.Failure.privacyConflict }
+        let revision = try FollowingMigration.pack(owner: base.owner, id: UUID(), people: people, hashtags: tags)
+        var next = history
+        try next.record(revision, at: date)
+        try save(next, now: date)
+        // Undoing a whole group can return to the original revision ID.
+        let tip = next.pending?.revision ?? next.current.revision
+        guard let reopened = try Self.savedHistory(owner: base.owner, directory: directory),
+              (reopened.pending?.revision ?? reopened.current.revision) == tip,
+              reopened.review == nil else { throw FollowingMigration.Failure.invalidRevision }
+        return tip
     }
 
     func recordAccepted(_ source: FollowingMigration, at date: Date = Date()) throws {

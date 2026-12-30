@@ -97,13 +97,17 @@ struct FollowingMigration: Codable, Sendable {
     func prepare(id: UUID = UUID(), restoring: Set<String>, hashtags: Set<String>) throws -> Revision {
         let source = try membership()
         guard restoring.isDisjoint(with: source.silent) else { throw Failure.privacyConflict }
-        let people = source.people.union(restoring)
+        return try Self.pack(owner: owner, id: id, people: source.people.union(restoring),
+                             hashtags: source.hashtags.union(hashtags))
+    }
+
+    static func pack(owner: String, id: UUID, people: Set<String>, hashtags: Set<String>) throws -> Revision {
         var packed = Data(capacity: people.count * 32)
         for key in people.sorted() {
             let bytes: Data = try key.hexa()
             packed.append(bytes)
         }
-        return Revision(id: id, owner: owner, packedKeys: packed, hashtags: source.hashtags.union(hashtags).sorted())
+        return Revision(id: id, owner: owner, packedKeys: packed, hashtags: hashtags.sorted())
     }
 
     /// Compare a reopened copy against the original capture and a fresh fetch.

@@ -346,6 +346,26 @@ final class FollowListProtectionTests: XCTestCase {
         XCTAssertNil(publishedList(of: account))
     }
 
+    func testIdenticalDuplicateArrivingAfterSigningBlocksQueuedPublication() async throws {
+        let account = try makeAccount()
+        account.followingPubkeys = [pubkey()]
+        await logIn(account)
+        guardian.didReceiveContactListThisSession = true
+        let store = guardian.followingStore
+        XCTAssertTrue(store.edit(account, adding: [pubkey()]))
+        let pending = try XCTUnwrap(publishedList(of: account))
+        XCTAssertTrue(store.canSend(pending))
+        let duplicate = try makeAccount()
+        duplicate.privateKey = nil
+        duplicate.publicKey = account.publicKey
+        duplicate.followingPubkeys = account.followingPubkeys
+        AccountsState.shared.accounts.append(duplicate)
+        XCTAssertFalse(store.canSend(pending))
+        XCTAssertEqual(publishedList(of: account)?.id, pending.id)
+        XCTAssertEqual(duplicate.followingPubkeys, account.followingPubkeys)
+        XCTAssertFalse(duplicate.isDeleted)
+    }
+
     func testDuplicateWithConflictingPrivacyCannotPublish() async throws {
         let account = try makeAccount(), duplicate = try makeAccount()
         duplicate.privateKey = nil

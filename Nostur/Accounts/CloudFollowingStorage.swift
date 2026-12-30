@@ -618,14 +618,14 @@ extension CloudFollowingStorage {
     /// per-account files are normal on a fresh install. An inaccessible root,
     /// torn capture or damaged history must never imply a fresh install.
     static func startup(owner: String, event: NEvent?, directory: URL,
-                        in container: NSPersistentContainer) async throws -> StartupDecision {
+                        expectedRow: LegacyFollowingRow? = nil, in container: NSPersistentContainer) async throws -> StartupDecision {
         do {
             guard try directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
             else { return .waiting }
             let journal = FollowingRecoveryJournal(directory: directory)
             let verified = try await journal.verifiedCopies(for: owner, startup: true)
             let history = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory)
-            return try await assessStartup(owner: owner, event: event, verified: verified, history: history, in: container)
+            return try await assessStartup(owner: owner, event: event, verified: verified, history: history, expectedRow: expectedRow, in: container)
         } catch FollowingMigration.Failure.missingSource {
             return .waiting
         } catch is FollowingMigration.Failure {
@@ -744,6 +744,7 @@ extension CloudFollowingStorage {
     static func assessStartup(owner: String, event: NEvent? = nil,
                               verified: [FollowingMigration.Revision] = [],
                               history: FollowingRecoveryHistory? = nil,
+                              expectedRow: LegacyFollowingRow? = nil,
                               in container: NSPersistentContainer) async throws -> StartupDecision {
         guard owner.utf8.count == 64, isValidPubkey(owner) else { return .conflict }
         let context = container.newBackgroundContext()
@@ -763,6 +764,7 @@ extension CloudFollowingStorage {
                 accounts.fetchLimit = 2
                 let rows = try context.fetch(accounts).map(LegacyFollowingRow.init)
                 guard let row = rows.first else { return .waiting }
+                if let expectedRow, row != expectedRow { return .conflict }
                 guard rows.count == 1 else { return .conflict }
                 let source = FollowingMigration(owner: owner, rows: rows)
                 let legacy = try source.membership()
