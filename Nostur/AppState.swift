@@ -28,7 +28,10 @@ class AppState: ObservableObject {
         DataProvider.shared().cloudStoreRemoteChangeSubject
             .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
             .sink { [weak self] in
-                Task { @MainActor [weak self] in self?.loadBlockedPubkeys() }
+                Task { @MainActor [weak self] in
+                    self?.loadBlockedPubkeys()
+                    PrivateFollowsCoordinator.shared.schedule()
+                }
             }
             .store(in: &subscriptions)
         loadBlockedHashtags()

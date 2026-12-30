@@ -189,6 +189,7 @@ struct ListsAndFeedsScreen: View {
     private func deleteList(section: [CloudFeed], offsets: IndexSet) {
         for index in offsets {
             let item = section[index]
+            SilentFollowMigration.recordDeletion(of: item, in: viewContext)
             viewContext.delete(item)
         }
         DataProvider.shared().saveToDiskNow(.viewContext)

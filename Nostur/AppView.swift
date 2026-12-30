@@ -177,6 +177,7 @@ extension AppView {
                 AppState.shared.appIsInBackground = false // needs to set before we call other actions
                 AppState.shared.lastForegroundedAt = Date()
                 ConnectionPool.shared.connectAll()
+                PrivateFollowsCoordinator.shared.schedule()
                 sendNotification(.scenePhaseActive)
                 Task { @MainActor in FollowingGuardian.shared.followingStore.refreshParallelCopy() }
                 FeedsCoordinator.shared.resumeFeeds(afterForeground: true)

@@ -340,7 +340,7 @@ final class NostrBrowserModel: NSObject, ObservableObject, WKNavigationDelegate,
     private func followsPostAuthor(_ pubkey: String) -> Bool {
         guard !blocks().contains(pubkey),
               let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == accountPubkey }) else { return false }
-        return account.followingPubkeys.contains(pubkey) || account.privateFollowingPubkeys.contains(pubkey)
+        return account.followingPubkeys.contains(pubkey) || account.pendingSilentFollows.contains(pubkey)
     }
 
     private func load(_ url: URL) {

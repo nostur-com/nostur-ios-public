@@ -84,6 +84,46 @@ enum SilentFollowMigration {
         return first
     }
 
+    // Distinguish an intentional deletion from a receipt arriving before its
+    // feed. Save this marker in the same transaction as the user's deletion.
+    static func recordDeletion(of feed: CloudFeed, in context: NSManagedObjectContext) {
+        guard let owner = feed.accountPubkey, feed.isSilentFollowsList, feed.isVisible(to: owner) else { return }
+        let marker = CloudTask(context: context)
+        marker.accountPubkey_ = owner
+        marker.type = .silentFollowsDeleted
+        marker.value = feed.id?.uuidString ?? ""
+        marker.createdAt = Date()
+    }
+
+    private static func deleted(_ id: UUID, owner: String, in context: NSManagedObjectContext) throws -> Bool {
+        let request = CloudTask.fetchRequest()
+        request.predicate = NSPredicate(format: "accountPubkey_ == %@ AND type_ == %@ AND value_ == %@",
+                                        owner, CloudTask.CloudTaskType.silentFollowsDeleted.rawValue, id.uuidString)
+        request.fetchLimit = 1
+        return try !context.fetch(request).isEmpty
+    }
+
+    /// Check a fresh store snapshot. A partial import must not hide a
+    /// legacy key, and a manual removal must not silently re-follow it.
+    static func verifiedMembers(owner: String, in container: NSPersistentContainer) async throws -> Set<String> {
+        let reader = container.newBackgroundContext()
+        return try await reader.perform {
+            try reader.setQueryGenerationFrom(.current)
+            let keys = try source(owner, in: reader).membership().silent
+            guard !keys.isEmpty, let marker = try receipt(owner, in: reader) else { return [] }
+            let receipt = try Receipt(value: marker.value, owner: owner)
+            let id = CloudFeed.silentFollowsID(owner: owner)
+            let feed = try list(id, owner: owner, in: reader)
+            let wasDeleted = try deleted(id, owner: owner, in: reader)
+            guard !reader.hasChanges, feed != nil || wasDeleted else { return [] }
+            let members = feed?.contactPubkeys ?? []
+            let edited = feed?.updatedAt != nil
+            return keys.filter {
+                (members.contains($0) || edited || wasDeleted) && receipt.seen.contains(Receipt.token($0, owner: owner))
+            }
+        }
+    }
+
     static func copy(owner: String, in container: NSPersistentContainer) async throws -> Result {
         guard owner != GUEST_ACCOUNT_PUBKEY, owner.utf8.count == 64, isValidPubkey(owner) else { throw Failure.wrongAccount }
         let id = CloudFeed.silentFollowsID(owner: owner)
@@ -93,6 +133,8 @@ enum SilentFollowMigration {
         guard !keys.isEmpty else { return .empty }
         let tokens = Dictionary(uniqueKeysWithValues: keys.map { ($0, Receipt.token($0, owner: owner)) })
         let pending = try await writer.perform { () -> (expected: Set<String>, prior: String?, next: String)? in
+            guard try source(owner, in: writer).rows == input.rows else { throw Failure.sourceChanged }
+            if try deleted(id, owner: owner, in: writer) { return nil }
             let existing = try list(id, owner: owner, in: writer)
             let marker = try receipt(owner, in: writer)
             var receipt = try marker.map { try Receipt(value: $0.value, owner: owner) } ?? Receipt(seen: [])
@@ -136,7 +178,8 @@ enum SilentFollowMigration {
         let reader = container.newBackgroundContext()
         return try await reader.perform {
             try reader.setQueryGenerationFrom(.current)
-            guard try source(owner, in: reader).rows == input.rows,
+            guard try !deleted(id, owner: owner, in: reader),
+                  try source(owner, in: reader).rows == input.rows,
                   let feed = try list(id, owner: owner, in: reader), feed.contactPubkeys == pending.expected
             else { throw Failure.sourceChanged }
             let existing = try receipt(owner, in: reader)

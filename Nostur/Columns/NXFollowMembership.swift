@@ -10,12 +10,12 @@ struct NXFollowMembership {
 
     init(_ snapshot: FollowingStore.Snapshot) {
         account = snapshot.key
-        authors = snapshot.people.union(snapshot.silent).union([account])
+        authors = snapshot.feedAuthors
     }
 
     mutating func update(_ snapshot: FollowingStore.Snapshot, at timestamp: Int64, hasRows: Bool) -> Bool {
         guard account == snapshot.key else { return false }
-        let next = snapshot.people.union(snapshot.silent).union([account])
+        let next = snapshot.feedAuthors
         guard next != authors else { return false }
         let added = next.subtracting(authors)
         since = since.filter { next.contains($0.key) }

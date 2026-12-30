@@ -92,7 +92,7 @@ extension CloudAccount {
     
     var follows: [Contact] {
         get {
-            let followsIncludingPrivate = followingPubkeys.union(privateFollowingPubkeys)
+            let followsIncludingPrivate = followingPubkeys.union(pendingSilentFollows)
             return Contact.fetchByPubkeys(Array(followsIncludingPrivate), context: Thread.isMainThread ? DataProvider.shared().viewContext : bg())
         }
         set {
@@ -115,6 +115,12 @@ extension CloudAccount {
     }
     
     
+    // Keep the raw set available to Guardian and the migration writer.
+    // Only the remaining legacy members participate in derived follow checks.
+    var pendingSilentFollows: Set<String> {
+        PrivateFollowsState.shared.pending(privateFollowingPubkeys, owner: publicKey)
+    }
+
     var privateFollowingPubkeys: Set<String> {
         get {
             if !privateFollowingPubkeysCache.isEmpty { return privateFollowingPubkeysCache }
@@ -422,7 +428,7 @@ extension CloudAccount : Identifiable {
                     lastSeenReactionCreatedAt: lastSeenReactionCreatedAt,
                     lastSeenZapCreatedAt: lastSeenZapCreatedAt,
                     followingPubkeys: followingPubkeys,
-                    privateFollowingPubkeys: privateFollowingPubkeys,
+                    privateFollowingPubkeys: pendingSilentFollows,
                     followingHashtags: followingHashtags,
                     picture: picture_,
                     flags: flagsSet,

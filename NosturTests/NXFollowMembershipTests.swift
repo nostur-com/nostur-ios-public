@@ -75,6 +75,12 @@ final class NXFollowMembershipTests: XCTestCase {
         account.followingPubkeys = [jim, john]
         store.record(account, origin: .local)
         for vm in media { XCTAssertEqual(vm.config?.mediaAllowedPubkeysSnapshot, [account.publicKey, jim, john]) }
+        let silent = String(repeating: "c", count: 64)
+        account.privateFollowingPubkeys = [silent]
+        store.record(account, origin: .cloud)
+        for vm in media { XCTAssertEqual(vm.config?.mediaAllowedPubkeysSnapshot, [account.publicKey, jim, john, silent]) }
+        PrivateFollowsCoordinator.activate([silent], for: account, loggedIn: nil)
+        for vm in media { XCTAssertEqual(vm.config?.mediaAllowedPubkeysSnapshot, [account.publicKey, jim, john]) }
         for vm in discovery { XCTAssertEqual(vm.config?.mediaAllowedPubkeysSnapshot, [account.publicKey]) }
     }
 

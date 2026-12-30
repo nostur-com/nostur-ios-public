@@ -1121,7 +1121,17 @@ extension FollowListProtectionTests {
         guardian.didReceiveContactListThisSession = true
         XCTAssertFalse(guardian.followingStore.edit(account, adding: [member, hidden], explicitlyFollowingMigratedKey: member))
         XCTAssertEqual(account.followingPubkeys, [keep])
-        loggedIn.follow(member, migrated: true)
+        XCTAssertFalse(guardian.followingStore.edit(account, adding: [member], explicitlyFollowingMigratedKey: member))
+        PrivateFollowsCoordinator.activate([member], for: account, loggedIn: loggedIn)
+        defer { PrivateFollowsState.shared.replace([], owner: account.publicKey) }
+        loggedIn.multiFollow([hidden, member])
+        XCTAssertEqual(account.followingPubkeys, [keep])
+        XCTAssertFalse(loggedIn.isFollowing(pubkey: member))
+        XCTAssertFalse(loggedIn.isPrivateFollowing(pubkey: member))
+        XCTAssertTrue(loggedIn.isFollowing(pubkey: hidden))
+        XCTAssertEqual(getFollowState(account, pubkey: member), .unfollowed)
+        XCTAssertEqual(getFollowState(account, pubkey: hidden), .privateFollowing)
+        loggedIn.toggleFollow(member)
         XCTAssertEqual(account.followingPubkeys, [keep, member])
         XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
         XCTAssertEqual(Set(try XCTUnwrap(publishedList(of: account)).pTags()), [keep, member])

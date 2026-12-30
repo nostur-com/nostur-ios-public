@@ -366,7 +366,7 @@ struct ChatRoom: View {
 
     private func mentionChoices(for term: String, account: CloudAccount) -> [NRContact] {
         let terms = SearchModel.normalizedTerms(term)
-        let allowedPubkeys = account.followingPubkeys.union(account.privateFollowingPubkeys)
+        let allowedPubkeys = account.followingPubkeys.union(account.pendingSilentFollows)
         var seen = Set<String>()
 
         // messages is newest-first: room participants naturally retain recency priority.
@@ -408,7 +408,7 @@ struct ChatRoom: View {
             return
         }
 
-        let allowedPubkeys = account.followingPubkeys.union(account.privateFollowingPubkeys)
+        let allowedPubkeys = account.followingPubkeys.union(account.pendingSilentFollows)
         let contactStage = await SearchModel.searchContacts(
             normalizedTerm,
             cancellationToken: cancellationToken

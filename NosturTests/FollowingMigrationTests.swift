@@ -638,3 +638,101 @@ extension FollowingMigrationTests {
         XCTAssertEqual(try container.viewContext.count(for: CloudFeed.fetchRequest()), 1)
     }
 }
+
+extension FollowingMigrationTests {
+    func testVerifiedActivationKeepsGuardianEvidenceAndUpdatesMountedMembership() async throws {
+        let row = account(jim)
+        let late = String(repeating: "d", count: 64)
+        try context.save()
+        let original = LegacyFollowingRow(row)
+        let queued = Unpublisher.shared.queue.map { $0.nEvent.id }
+        var mounted = NXFollowMembership(.init(row))
+        XCTAssertEqual(mounted.authors, [owner, jim, silent])
+        defer { PrivateFollowsState.shared.replace([], owner: owner) }
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let copied = try await SilentFollowMigration.verifiedMembers(owner: owner, in: container)
+        XCTAssertEqual(copied, [silent])
+        PrivateFollowsCoordinator.activate(copied, for: row, loggedIn: nil)
+        XCTAssertTrue(mounted.update(.init(row), at: 100, hasRows: true))
+        XCTAssertFalse(mounted.accepts(silent, createdAt: 101))
+        XCTAssertEqual(mounted.authors, [owner, jim])
+        XCTAssertEqual(row.toStruct().privateFollowingPubkeys, [])
+        XCTAssertEqual(row.toStruct().followingPubkeys, [jim])
+        XCTAssertEqual(FollowingStore.Snapshot(row).silent, [silent])
+        XCTAssertEqual(LegacyFollowingRow(row), original)
+        XCTAssertEqual(getFollowState(row, pubkey: silent), .unfollowed)
+        XCTAssertEqual(PrivateFollowsState.shared.pending([silent], owner: jim), [silent])
+        XCTAssertFalse(context.hasChanges)
+        row.privateFollowingPubkeys = [silent, late]
+        try context.save()
+        XCTAssertEqual(row.pendingSilentFollows, [late])
+        XCTAssertEqual(row.toStruct().privateFollowingPubkeys, [late])
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let both = try await SilentFollowMigration.verifiedMembers(owner: owner, in: container)
+        PrivateFollowsCoordinator.activate(both, for: row, loggedIn: nil)
+        XCTAssertTrue(row.pendingSilentFollows.isEmpty)
+        XCTAssertEqual(row.privateFollowingPubkeys, [late, silent])
+        XCTAssertEqual(Unpublisher.shared.queue.map { $0.nEvent.id }, queued)
+    }
+
+    func testOutOfOrderReceiptWaitsForListAndHonorsDeliberateEditsAndDeletion() async throws {
+        let row = account(jim)
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let feed = try XCTUnwrap(context.fetch(CloudFeed.fetchRequest()).first)
+        feed.contactPubkeys = []
+        try context.save()
+        let partial = try await SilentFollowMigration.verifiedMembers(owner: owner, in: container)
+        XCTAssertTrue(partial.isEmpty)
+        feed.markUserEdited()
+        try context.save()
+        let edited = try await SilentFollowMigration.verifiedMembers(owner: owner, in: container)
+        XCTAssertEqual(edited, [silent])
+        context.delete(feed)
+        try context.save()
+        let missing = try await SilentFollowMigration.verifiedMembers(owner: owner, in: container)
+        XCTAssertTrue(missing.isEmpty)
+        let restored = CloudFeed(context: context)
+        restored.id = CloudFeed.silentFollowsID(owner: owner)
+        restored.accountPubkey = owner
+        restored.type = "pubkeys"
+        restored.contactPubkeys = [silent]
+        try context.save()
+        SilentFollowMigration.recordDeletion(of: restored, in: context)
+        context.delete(restored)
+        let late = String(repeating: "d", count: 64)
+        row.privateFollowingPubkeys = [silent, late]
+        try context.save()
+        _ = try await SilentFollowMigration.copy(owner: owner, in: container)
+        let deleted = try await SilentFollowMigration.verifiedMembers(owner: owner, in: container)
+        XCTAssertEqual(deleted, [silent])
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 0)
+        XCTAssertEqual(row.privateFollowingPubkeys, [silent, late])
+    }
+}
+
+extension FollowingMigrationTests {
+    func testAutomaticPreparationWaitsForActivationAndUnsavedEdits() async throws {
+        let row = account(jim)
+        try context.save()
+        let current = try XCTUnwrap(try container.viewContext.existingObject(with: row.objectID) as? CloudAccount)
+        let inactive = await PrivateFollowsCoordinator.prepare(owner: owner, active: false, in: container)
+        XCTAssertEqual(inactive, [])
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 0)
+        current.privateFollowingPubkeys = []
+        let pending = await PrivateFollowsCoordinator.prepare(owner: owner, active: true, in: container)
+        XCTAssertEqual(pending, [])
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 0)
+        container.viewContext.rollback()
+        let first = await PrivateFollowsCoordinator.prepare(owner: owner, active: true, in: container)
+        XCTAssertEqual(first, [silent])
+        let repeated = await PrivateFollowsCoordinator.prepare(owner: owner, active: true, in: container)
+        let otherColumn = await PrivateFollowsCoordinator.prepare(owner: owner, active: false, in: container)
+        XCTAssertEqual(repeated, first)
+        XCTAssertEqual(otherColumn, first)
+        XCTAssertEqual(try context.count(for: CloudFeed.fetchRequest()), 1)
+        XCTAssertEqual(try context.count(for: CloudTask.fetchRequest()), 1)
+        XCTAssertEqual(row.privateFollowingPubkeys, [silent])
+        XCTAssertEqual(row.followingPubkeys, [jim])
+    }
+}

@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import CoreData
 
 struct FollowButton: View {
     
@@ -24,9 +23,9 @@ struct FollowButton: View {
     @State private var disabled: Bool = false
     
     
-    @AppStorage("activeAccountPublicKey") private var activeOwner = ""
+    @State private var displayedOwner = ""
 
-    private func tap(migratedOwner: String? = nil) {
+    private func tap() {
         guard isFullAccount() else { showReadOnlyMessage(); return }
         guard let la = AccountsState.shared.loggedInAccount else { return }
 
@@ -41,27 +40,24 @@ struct FollowButton: View {
             return
         }
 
-        if let migratedOwner {
-            guard la.pubkey == migratedOwner, la.account.publicKey == migratedOwner else { return }
-            la.follow(pubkey, migrated: true)
-        } else {
-            la.toggleFollow(pubkey)
+        // A cloud import or account switch can land between drawing and
+        // tapping. Never turn a stale Unfollow into a public Follow.
+        guard displayedOwner == la.account.publicKey, followState == getFollowState(la.account, pubkey: pubkey) else {
+            updateState(la.account)
+            return
         }
-        followState = getFollowState(la.account, pubkey: pubkey)
+        la.toggleFollow(pubkey)
+        updateState(la.account)
+    }
+
+    private func updateState(_ account: CloudAccount) {
+        displayedOwner = account.publicKey
+        followState = getFollowState(account, pubkey: pubkey)
     }
 
     var body: some View {
-        Group {
-            if followState == .privateFollowing {
-                LegacyPrivateFollowButton(owner: activeOwner, pubkey: pubkey) { owner in
-                    tap(migratedOwner: owner)
-                }
-                .id(activeOwner + pubkey)
-            } else {
-                Button { tap() } label: {
-                    FollowButtonInner(isFollowing: followState == .following, isPrivateFollowing: false)
-                }
-            }
+        Button { tap() } label: {
+            FollowButtonInner(isFollowing: followState != .unfollowed, isPrivateFollowing: followState == .privateFollowing)
         }
         .disabled(disabled)
         // Not a confirmationDialog: iOS 26 hides its Cancel button
@@ -87,14 +83,14 @@ struct FollowButton: View {
         
         .onAppear {
             guard let la = AccountsState.shared.loggedInAccount else { return }
-            followState = getFollowState(la.account, pubkey: pubkey)
+            updateState(la.account)
             fg.discoverIfNeeded(for: la.account)
         }
         
         .onReceive(receiveNotification(.activeAccountChanged)) { notification in
             let account = notification.object as! CloudAccount
             showStartNewList = false
-            followState = getFollowState(account, pubkey: pubkey)
+            updateState(account)
             fg.discoverIfNeeded(for: account)
         }
         
@@ -103,7 +99,7 @@ struct FollowButton: View {
             guard notification.object is Set<String> else { return }
             
             guard let la = AccountsState.shared.loggedInAccount else { return }
-            followState = getFollowState(la.account, pubkey: pubkey)
+            updateState(la.account)
         }
     }
 
@@ -114,41 +110,6 @@ struct FollowButton: View {
 }
 
 
-
-// Only legacy silent contacts need this lookup. Do not fetch a receipt
-// for every profile row, or infer public membership from list membership.
-private struct LegacyPrivateFollowButton: View {
-    let owner: String
-    let pubkey: String
-    let tap: (String?) -> Void
-    private var lookup: PrivateFollowsLookup
-    @FetchRequest private var receipts: FetchedResults<CloudTask>
-    @State private var checked: (value: String, migrated: Bool)?
-
-    init(owner: String, pubkey: String, tap: @escaping (String?) -> Void) {
-        self.owner = owner
-        self.pubkey = pubkey
-        self.tap = tap
-        lookup = PrivateFollowsLookup(owner: owner)
-        _receipts = FetchRequest(sortDescriptors: [], predicate: NSPredicate(
-            format: "accountPubkey_ == %@ AND type_ == %@", owner, CloudTask.CloudTaskType.silentFollowsCopied.rawValue))
-    }
-
-    var body: some View {
-        let value = receipts.count == 1 ? receipts.first?.value : nil
-        let migrated = checked?.migrated == true && checked?.value == value && lookup.feed != nil
-        Button { tap(migrated ? owner : nil) } label: {
-            FollowButtonInner(isFollowing: !migrated, isPrivateFollowing: !migrated)
-        }
-        .disabled(value != nil && checked?.value != value)
-        .task(id: value) {
-            guard let value else { return }
-            let copied = await SilentFollowMigration.wasCopied(pubkey, owner: owner, value: value)
-            guard !Task.isCancelled else { return }
-            checked = (value, copied)
-        }
-    }
-}
 
 struct FollowLink: View {
     
@@ -198,6 +159,7 @@ struct FollowLink: View {
                             else { fg.showAlert(.notLoaded) }
                             return
                         }
+                        guard getFollowState(la.account, pubkey: pubkey) == .unfollowed else { return }
                         withAnimation {
                             followState = .following
                             didFollow = true
@@ -231,8 +193,8 @@ struct FollowLink: View {
 
 // Keep the legacy privacy indicator until the account has a verified
 // private list. There is no longer an action that enters this state.
-private func getFollowState(_ account: CloudAccount, pubkey: String) -> FollowState {
-    if account.privateFollowingPubkeys.contains(pubkey) { return .privateFollowing }
+func getFollowState(_ account: CloudAccount, pubkey: String) -> FollowState {
+    if account.pendingSilentFollows.contains(pubkey) { return .privateFollowing }
     return account.followingPubkeys.contains(pubkey) ? .following : .unfollowed
 }
 

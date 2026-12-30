@@ -262,6 +262,7 @@ struct ContactFeedSettings: View {
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
                                     feed.contactPubkeys.remove(nrContact.pubkey)
+                                    if feed.isSilentFollowsList { feed.markUserEdited() }
                                     listNRContacts.removeAll(where: { $0.pubkey == nrContact.pubkey })
                                     DataProvider.shared().saveToDiskNow(.viewContext)
                                     sendNotification(.listPubkeysChanged, NewPubkeysForList(subscriptionId: feed.subscriptionId, pubkeys: feed.contactPubkeys))

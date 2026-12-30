@@ -198,6 +198,7 @@ class AccountsState: ObservableObject {
     @MainActor public func loadAccountsState(loadAnyAccount: Bool = false) {
         self.accounts = CloudAccount.fetchAccounts(context: context())
         FollowingGuardian.shared.followingStore.refreshParallelCopy()
+        PrivateFollowsCoordinator.shared.schedule()
         let accountPubkeys = Set(accounts.map { $0.publicKey })
         let fullAccountPubkeys = Set(accounts.filter { $0.isFullAccount }.map { $0.publicKey })
         LiveHistoryRecorder.shared.setAccounts(accountPubkeys)
@@ -316,10 +317,10 @@ func isFollowing(_ pubkey: String) -> Bool {
 
 func isPrivateFollowing(_ pubkey: String) -> Bool {
     if Thread.isMainThread {
-        return AccountsState.shared.loggedInAccount?.account.privateFollowingPubkeys.contains(pubkey) ?? false
+        return AccountsState.shared.loggedInAccount?.account.pendingSilentFollows.contains(pubkey) ?? false
     }
     else {
-        return AccountsState.shared.loggedInAccount?.bgAccount?.privateFollowingPubkeys.contains(pubkey) ?? false
+        return AccountsState.shared.loggedInAccount?.bgAccount?.pendingSilentFollows.contains(pubkey) ?? false
     }
 }
 

@@ -2256,7 +2256,7 @@ class NXColumnViewModel: ObservableObject {
             case .follows:
                 if let account = feed.account {
                     config.mediaAllowedPubkeysSnapshot = account.followingPubkeys
-                        .union(account.privateFollowingPubkeys)
+                        .union(account.pendingSilentFollows)
                         .union([account.publicKey])
                 }
                 else {
@@ -2269,7 +2269,7 @@ class NXColumnViewModel: ObservableObject {
                 let feedAccountPubkeys: Set<String>
                 if let account = feed.account {
                     feedAccountPubkeys = account.followingPubkeys
-                        .union(account.privateFollowingPubkeys)
+                        .union(account.pendingSilentFollows)
                         .union([account.publicKey])
                 }
                 else {
@@ -3461,7 +3461,7 @@ class NXColumnViewModel: ObservableObject {
             }
             else if let account = feed.account {
                 account.followingPubkeys.union(Set([account.publicKey]))
-                    .union(account.privateFollowingPubkeys)
+                    .union(account.pendingSilentFollows)
             }
             else {
                 []
@@ -3776,7 +3776,7 @@ class NXColumnViewModel: ObservableObject {
         switch config.columnType {
         case .following(let feed):
             // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.privateFollowingPubkeys ?? [])
+            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
             let ownPubkey: Set<String> = if let account = feed.account {
                 Set([account.publicKey])
             }
@@ -3823,7 +3823,7 @@ class NXColumnViewModel: ObservableObject {
             }
 
             // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.privateFollowingPubkeys ?? [])
+            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
             let ownPubkey: Set<String> = if let account = feed.account {
                 Set([account.publicKey])
             }
@@ -3987,7 +3987,7 @@ class NXColumnViewModel: ObservableObject {
         case .following(let feed):
             
             // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.privateFollowingPubkeys ?? [])
+            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
             let ownPubkey: Set<String> = if let account = feed.account {
                 Set([account.publicKey])
             }
@@ -4062,7 +4062,7 @@ class NXColumnViewModel: ObservableObject {
             }
 
             // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.privateFollowingPubkeys ?? [])
+            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
             let ownPubkey: Set<String> = if let account = feed.account {
                 Set([account.publicKey])
             }
@@ -4350,7 +4350,7 @@ class NXColumnViewModel: ObservableObject {
         switch config.columnType {
         case .following(let feed):
             // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.privateFollowingPubkeys ?? [])
+            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
             let ownPubkey: Set<String> = if let account = feed.account {
                 Set([account.publicKey])
             }
@@ -4397,7 +4397,7 @@ class NXColumnViewModel: ObservableObject {
             }
 
             // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.privateFollowingPubkeys ?? [])
+            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
             let ownPubkey: Set<String> = if let account = feed.account {
                 Set([account.publicKey])
             }
@@ -6267,7 +6267,7 @@ extension NXColumnViewModel {
         switch config.columnType {
         case .following(let feed), .picture(let feed), .vine(let feed), .yak(let feed):
                 // Make sure max pubkeys is < 2000 (relay limits)
-                let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.privateFollowingPubkeys ?? [])
+                let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
                 let ownPubkey: Set<String> = if let account = feed.account {
                     Set([account.publicKey])
                 }

@@ -110,13 +110,13 @@ extension LoggedInAccount {
     
     @MainActor
     public func isPrivateFollowing(pubkey: String) -> Bool {
-        account.privateFollowingPubkeys.contains(pubkey)
+        account.pendingSilentFollows.contains(pubkey)
     }
     
     @MainActor
     func toggleFollow(_ pubkey: String) {
         // Use the owning account, even if a feed cache has not refreshed yet.
-        if account.followingPubkeys.contains(pubkey) || account.privateFollowingPubkeys.contains(pubkey) {
+        if account.followingPubkeys.contains(pubkey) || account.pendingSilentFollows.contains(pubkey) {
             unfollow(pubkey)
         } else {
             follow(pubkey)
@@ -125,13 +125,7 @@ extension LoggedInAccount {
 
     @MainActor
     public func follow(_ pubkey: String) {
-        follow(pubkey, migrated: false)
-    }
-
-    @MainActor
-    func follow(_ pubkey: String, migrated: Bool) {
-        guard FollowingGuardian.shared.followingStore.edit(account, adding: [pubkey],
-            explicitlyFollowingMigratedKey: migrated ? pubkey : nil) else { return }
+        guard FollowingGuardian.shared.followingStore.followExplicitly(pubkey, on: account) else { return }
         viewFollowingPublicKeys.insert(pubkey)
 
         let viewFollowingPublicKeys = viewFollowingPublicKeys
@@ -169,7 +163,10 @@ extension LoggedInAccount {
     
     @MainActor
     public func multiFollow(_ pubkeys: Set<String>) {
-        guard FollowingGuardian.shared.followingStore.edit(account, adding: pubkeys) else { return }
+        // Bulk actions must not promote a private entry or put it back in
+        // the in-memory Following cache when the edit skipped that person.
+        let pubkeys = pubkeys.subtracting(account.privateFollowingPubkeys)
+        guard !pubkeys.isEmpty, FollowingGuardian.shared.followingStore.edit(account, adding: pubkeys) else { return }
         viewFollowingPublicKeys.formUnion(pubkeys)
 
         let viewFollowingPublicKeys = viewFollowingPublicKeys
@@ -275,7 +272,7 @@ extension LoggedInAccount {
         FollowingGuardian.shared.reconcileCloud(account)
         
         let follows = account.getFollowingPublicKeys(includeBlocked: true)
-            .union(account.privateFollowingPubkeys) // if we do this in bg.perform it loads too late for other views
+            .union(account.pendingSilentFollows) // if we do this in bg.perform it loads too late for other views
         self.viewFollowingPublicKeys = follows
         self.followingPublicKeys = follows
         self.hasLoadedFollowingList = follows.count > 1 || account.flagsSet.contains("nostur_created")
@@ -408,8 +405,13 @@ extension LoggedInAccount {
     @MainActor
     public func applyCloudAccountFeedChange() {
         FollowingGuardian.shared.reconcileCloud(account)
+        refreshDerivedFollows()
+    }
+
+    @MainActor
+    func refreshDerivedFollows() {
         let follows = account.getFollowingPublicKeys(includeBlocked: true)
-            .union(account.privateFollowingPubkeys)
+            .union(account.pendingSilentFollows)
         viewFollowingPublicKeys = follows
         followingPublicKeys = follows
         bg.perform { [weak self] in

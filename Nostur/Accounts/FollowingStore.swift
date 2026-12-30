@@ -96,6 +96,10 @@ extension FollowingStore {
             hashtags = account.followingHashtags
         }
 
+        var feedAuthors: Set<String> {
+            people.union(PrivateFollowsState.shared.pending(silent, owner: key)).union([key])
+        }
+
         func matches(_ event: NEvent) -> Bool {
             key == event.publicKey && people.isDisjoint(with: silent)
                 && people == Set(event.pTags()) && hashtags == Set(event.tTags().map { $0.lowercased() })
@@ -135,6 +139,7 @@ extension FollowingStore {
 
     @MainActor
     func forget(_ key: String) {
+        PrivateFollowsState.shared.replace([], owner: key)
         publicationBatches[key] = nil
         enqueueCopy { await $0.forget(key) }
         #if DEBUG
@@ -146,6 +151,14 @@ extension FollowingStore {
         reviews[key] = nil
         signing[key] = nil
         Unpublisher.shared.queue.removeAll { $0.type == .contactList && $0.nEvent.publicKey == key }
+    }
+
+    // A verified private copy changes only the derived author filter.
+    // Do not enqueue an edit, reconcile a relay event or touch public history.
+    @MainActor
+    func refreshFeedMembership(_ account: CloudAccount) {
+        changes.send(Change(snapshot: Snapshot(account), revision: UUID(),
+                            added: [], removed: [], origin: .cloud))
     }
 
     // An in-place cloud merge can replace the strings without invalidating the
@@ -181,6 +194,13 @@ extension FollowingStore {
     }
 
     @MainActor
+    func followExplicitly(_ pubkey: String, on account: CloudAccount) -> Bool {
+        guard !account.pendingSilentFollows.contains(pubkey) else { return false }
+        let migrated = account.privateFollowingPubkeys.contains(pubkey)
+        return edit(account, adding: [pubkey], explicitlyFollowingMigratedKey: migrated ? pubkey : nil)
+    }
+
+    @MainActor
     @discardableResult
     func edit(_ account: CloudAccount, adding: Set<String> = [], removing: Set<String> = [],
               addTags: Set<String> = [], removeTags: Set<String> = [],
@@ -192,7 +212,8 @@ extension FollowingStore {
         // Only a deliberate single-person Follow can promote a migrated
         // contact. Bulk edits and relay imports keep their privacy guard.
         if let key = explicitlyFollowingMigratedKey {
-            guard adding == [key], removing.isEmpty, previous.silent.contains(key) else { return false }
+            guard adding == [key], removing.isEmpty, previous.silent.contains(key),
+                  !account.pendingSilentFollows.contains(key) else { return false }
             hidden.remove(key)
         }
         let people = previous.people.union(adding.subtracting(hidden)).subtracting(removing)

@@ -40,9 +40,9 @@ struct MultiFollowSheet: View {
                 followingOn.remove(account.publicKey)
                 unfollow(pubkey, account: account)
             }
-            else {
+            else if FollowingGuardian.shared.followingStore.followExplicitly(pubkey, on: account) {
                 followingOn.insert(account.publicKey)
-                follow(pubkey, account: account)
+                didFollow(pubkey, account: account)
             }
         }
     }
@@ -173,16 +173,15 @@ struct MultiFollowSheet: View {
         }
     }
     
-    private func follow(_ pubkey: String, account: CloudAccount) {
-        guard FollowingGuardian.shared.followingStore.edit(account, adding: [pubkey]) else { return }
-
+    private func didFollow(_ pubkey: String, account: CloudAccount) {
+        let owner = account.publicKey
         bg().perform {
             let contact = Contact.instance(of: pubkey)
             contact.couldBeImposter = 0
             contact.similarToPubkey = nil
 
             Task { @MainActor in
-                if account == Nostur.account() {
+                if AccountsState.shared.activeAccountPublicKey == owner {
                     AccountsState.shared.loggedInAccount?.reloadFollows()
                     sendNotification(.followingAdded, pubkey) // For WoT
                 }

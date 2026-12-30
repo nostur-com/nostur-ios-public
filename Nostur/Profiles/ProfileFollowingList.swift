@@ -33,7 +33,7 @@ struct ProfileFollowingList: View {
                                 if let clEvent = Event.fetchReplacableEvent(3, pubkey: pubkey, context: bg()) {
                                     
                                     let silentFollows:Set<String> = clEvent.pubkey == account()?.publicKey
-                                        ? (account()?.privateFollowingPubkeys ?? [])
+                                        ? (account()?.pendingSilentFollows ?? [])
                                         : []
                                     
                                     let pubkeys = clEvent.fastPs.map({ $0.1 })
@@ -51,7 +51,7 @@ struct ProfileFollowingList: View {
                                 
                                 if let clEvent = Event.fetchReplacableEvent(3, pubkey: pubkey, context: bg()) {
                                     let silentFollows:Set<String> = clEvent.pubkey == account()?.publicKey
-                                        ? (account()?.privateFollowingPubkeys ?? [])
+                                        ? (account()?.pendingSilentFollows ?? [])
                                         : []
                                     
                                     let pubkeys = clEvent.fastPs.map({ $0.1 })

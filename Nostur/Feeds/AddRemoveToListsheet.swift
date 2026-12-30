@@ -112,6 +112,7 @@ struct ListMembershipRow: View {
                 members.insert(pubkey)
             }
             list.contactPubkeys = members
+            if list.isSilentFollowsList { list.markUserEdited() }
             onChange()
         } label: {
             HStack {
