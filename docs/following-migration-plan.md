@@ -231,7 +231,11 @@ Verification so far covers 85 passing simulator tests, including a 1,000-to-one 
 
 ### 5B. Exercise competing and delayed changes
 
-Next, use independent SQLite stores to simulate two devices making their first copy offline. Deliver the heads and revisions in different orders, replay duplicate imports and interrupt a restart. Test identical and divergent sources, including an older client replacing 1,000 follows with one. Require convergence only when the evidence agrees. On disagreement retain all recovery evidence, withhold the protected read and publish nothing. Exercise the same cases with an edit or account switch while a verification is in flight.
+Two independent SQLite stores now simulate first copies made offline. Tests deliver heads and revisions in opposite orders, reopen both stores halfway through import and replay duplicate records. Both stores must retain the original bytes, including when one device has 1,000 follows and the other has one.
+
+Complete first copies with matching public keys and hashtags can share a read. Use the lowest revision UUID only to give that read a stable identity across devices. Preserve every record and keep Guardian blocked. Incomplete evidence, differing membership, pending edits or edited branches cannot qualify through this path. Before enabling writes, reconcile duplicate heads without discarding recovery evidence.
+
+The tests simulate an account change and a hashtag edit between reading and consuming the result. Still exercise a real account switch and edit during asynchronous verification, including delayed iCloud notifications.
 
 ### 5C. Compare read paths before switching
 

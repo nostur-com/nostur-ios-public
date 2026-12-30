@@ -810,6 +810,44 @@ final class FollowListProtectionTests: XCTestCase {
 
 #if DEBUG
 extension FollowListProtectionTests {
+    func testMatchingDuplicateHeadsDoNotAuthorizePublication() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = NSPersistentContainer(name: "Offline", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        try store.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: root.appendingPathComponent("Offline.sqlite"))
+        let context = store.viewContext
+        let account = try makeAccount(context: context)
+        let owner = account.publicKey
+        let person = pubkey()
+        account.followingPubkeys = [person]
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let source = FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)])
+        let capture = try await journal.capture(source)
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        let duplicate = CloudFollowingList(context: context)
+        duplicate.ownerPubkey = owner
+        duplicate.revisionID = capture.id.uuidString
+        try context.save()
+
+        let check = FollowingStartupCheck(directory: root, container: store)
+        guardian.followingStore.startupChecks[owner] = check
+        defer { guardian.followingStore.forget(owner) }
+        await logIn(account)
+        try await receive(list(of: account, follows: [person]), from: "wss://offline.example.invalid")
+        try await waitUntil { check.decision != nil }
+        XCTAssertEqual(check.decision, .equivalentRoots(.init(owner: owner, revisionID: capture.id,
+                                                             people: [person], hashtags: [])))
+        XCTAssertTrue(check.blocked)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+        let event = try XCTUnwrap(guardian.followingStore.latest[owner])
+        XCTAssertFalse(guardian.followingStore.canSend(event))
+        account.publishNewContactList(restoring: true)
+        XCTAssertNil(publishedList(of: account))
+    }
+
     func testMigratedRevisionProtectsDisposableAccountThroughSignedWipeAndRestore() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

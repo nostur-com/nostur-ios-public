@@ -1129,3 +1129,117 @@ extension CloudFollowingStorageTests {
         XCTAssertEqual(try retained.unpack(), people)
     }
 }
+
+extension CloudFollowingStorageTests {
+    func testOfflineFirstCopiesConvergeForReadingOnly() async throws {
+        try await exchangeFirstCopies(replacement: false)
+    }
+
+    func testOfflineFirstCopyCannotReplaceThousandFollowsWithOne() async throws {
+        try await exchangeFirstCopies(replacement: true)
+    }
+
+    private func exchangeFirstCopies(replacement: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let owner = String(repeating: "a", count: 64)
+        let other = String(repeating: "b", count: 64)
+        let people = Set((1...1000).map { String(format: "%064x", $0) })
+        let tags: Set<String> = ["swift", "日本語"]
+        struct Copy {
+            let id: UUID
+            let bytes: Data
+        }
+        func seed(_ folder: URL, members: Set<String>) async throws -> Copy {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let store = try open(31, at: folder.appendingPathComponent("device.sqlite"))
+            defer { try? close(store) }
+            let context = store.newBackgroundContext()
+            let source = try await context.perform {
+                let row = CloudAccount(context: context)
+                row.publicKey = owner
+                row.followingPubkeys = members
+                row.followingHashtags = tags
+                try context.save()
+                return FollowingMigration(owner: owner, rows: [LegacyFollowingRow(row)])
+            }
+            let journal = FollowingRecoveryJournal(directory: folder)
+            let capture = try await journal.capture(source)
+            try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+            return try await context.perform {
+                let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+                return Copy(id: capture.id, bytes: try XCTUnwrap(context.fetch(request).first?.payload))
+            }
+        }
+
+        func deliver(_ copy: Copy, head: Bool, to store: NSPersistentContainer) async throws {
+            let context = store.newBackgroundContext()
+            try await context.perform {
+                if head {
+                    let row = CloudFollowingList(context: context)
+                    row.ownerPubkey = owner
+                    row.revisionID = copy.id.uuidString
+                } else {
+                    let row = CloudFollowingRevision(context: context)
+                    row.ownerPubkey = owner
+                    row.revisionID = copy.id.uuidString
+                    row.payload = copy.bytes
+                }
+                try context.save()
+            }
+        }
+        let mac = root.appendingPathComponent("mac")
+        let phone = root.appendingPathComponent("phone")
+        let a = try await seed(mac, members: people)
+        let b = try await seed(phone, members: replacement ? [other] : people)
+        XCTAssertNotEqual(a.id, b.id)
+        let canonical = min(a.id.uuidString, b.id.uuidString)
+        for (folder, incoming, headFirst) in [(mac, b, true), (phone, a, false)] {
+            let url = folder.appendingPathComponent("device.sqlite")
+            do {
+                let store = try open(31, at: url)
+                defer { try? close(store) }
+                try await deliver(incoming, head: headFirst, to: store)
+                let partial = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: folder, in: store)
+                XCTAssertNil(partial.protectedRead)
+            }
+            // Restart with half an import, then replay both records.
+            let store = try open(31, at: url)
+            defer { try? close(store) }
+            let interrupted = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: folder, in: store)
+            XCTAssertNil(interrupted.protectedRead)
+            try await deliver(incoming, head: !headFirst, to: store)
+            let complete = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: folder, in: store)
+            try await deliver(incoming, head: true, to: store)
+            try await deliver(incoming, head: false, to: store)
+            let replay = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: folder, in: store)
+            XCTAssertEqual(complete, replay)
+            if replacement {
+                XCTAssertEqual(replay, .conflict)
+            } else {
+                XCTAssertEqual(replay, .equivalentRoots(.init(owner: owner, revisionID: try XCTUnwrap(UUID(uuidString: canonical)),
+                                                             people: people, hashtags: tags)))
+            }
+            let context = store.newBackgroundContext()
+            try await context.perform {
+                let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+                let records = try context.fetch(request)
+                XCTAssertEqual(records.count, 3)
+                XCTAssertEqual(Set(records.compactMap(\.payload)), [a.bytes, b.bytes])
+                let row = try XCTUnwrap(context.fetch(CloudAccount.fetchRequest()).first)
+                XCTAssertEqual(row.followingPubkeys, replacement && !headFirst ? [other] : people)
+                if let read = replay.protectedRead {
+                    // Simulate changes between the pinned read and consuming its result.
+                    row.publicKey = other
+                    XCTAssertFalse(read.matches(.init(row)))
+                    row.publicKey = owner
+                    row.followingHashtags = ["changed"]
+                    XCTAssertFalse(read.matches(.init(row)))
+                    try context.save()
+                }
+            }
+            let changed = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: folder, in: store)
+            XCTAssertNil(changed.protectedRead)
+        }
+    }
+}

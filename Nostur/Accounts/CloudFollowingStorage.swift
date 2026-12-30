@@ -576,6 +576,8 @@ extension CloudFollowingStorage {
         case waiting
         case conflict
         case current(ProtectedRead)
+        // Matching offline migrations agree on membership, not on a writable head.
+        case equivalentRoots(ProtectedRead)
         case localEdits(UUID)
         case pendingReview(UUID)
         case reconcile(FollowingRecoveryHistory.Reconciliation)
@@ -589,7 +591,7 @@ extension CloudFollowingStorage {
 
         var protectedRead: ProtectedRead? {
             switch self {
-            case .current(let read), .resolved(let read, pendingSync: false): return read
+            case .current(let read), .equivalentRoots(let read), .resolved(let read, pendingSync: false): return read
             default: return nil
             }
         }
@@ -680,6 +682,51 @@ extension CloudFollowingStorage {
         return result
     }
 
+    /// Compare complete first copies only. Never coalesce edited branches or
+    /// discard either device's recovery evidence. The ID is a stable read
+    /// identity, not a choice of which record to advance.
+    private static func compareRoots(_ heads: [CloudFollowingList], source: FollowingMigration,
+                                     legacy: FollowingMigration.Membership, event: NEvent?,
+                                     verified: [FollowingMigration.Revision], history: History?,
+                                     context: NSManagedObjectContext) throws -> StartupDecision {
+        let ids = Set(try heads.map { head -> UUID in
+            guard let id = head.revisionID.flatMap(UUID.init(uuidString:)) else {
+                throw FollowingMigration.Failure.invalidRevision
+            }
+            return id
+        })
+        guard let first = ids.min(by: { $0.uuidString < $1.uuidString }) else { return .waiting }
+        let baseline = try source.prepare(id: first)
+        func matches(_ copy: FollowingMigration.Revision) -> Bool {
+            ids.contains(copy.id) && copy.owner == baseline.owner &&
+                copy.packedKeys == baseline.packedKeys && copy.hashtags == baseline.hashtags
+        }
+        guard verified.allSatisfy(matches) else { return .conflict }
+        if let history {
+            guard history.pending == nil, history.review == nil, history.resolution == nil,
+                  history.earlier.isEmpty, history.initialID == history.current.revision.id,
+                  history.current.parentID == nil, matches(history.current.revision) else { return .conflict }
+        }
+        if let event {
+            guard event.kind == .contactList, event.publicKey == source.owner,
+                  (try? event.verified(logInvalidID: false)) == true,
+                  Set(event.pTags()) == legacy.people, Set(event.tTags()) == legacy.hashtags else { return .conflict }
+        }
+        let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+        request.predicate = NSPredicate(format: "ownerPubkey == %@", source.owner)
+        var seen = Set<UUID>()
+        for row in try context.fetch(request) {
+            guard let data = row.payload else { return .waiting }
+            let payload = try PropertyListDecoder().decode(Payload.self, from: data)
+            guard payload.validFormat, payload.parentID == nil,
+                  row.revisionID == payload.revision.id.uuidString, matches(payload.revision) else { return .conflict }
+            seen.insert(payload.revision.id)
+        }
+        guard seen == ids else { return .waiting }
+        return .equivalentRoots(.init(owner: source.owner, revisionID: first,
+                                      people: legacy.people, hashtags: legacy.hashtags))
+    }
+
     /// Pass the latest accepted event and any durable local evidence. A fresh
     /// installation can inspect an unambiguous chain without a receipt.
     static func assessStartup(owner: String, event: NEvent? = nil,
@@ -697,13 +744,17 @@ extension CloudFollowingStorage {
                 let rows = try context.fetch(accounts).map(LegacyFollowingRow.init)
                 guard let row = rows.first else { return .waiting }
                 guard rows.count == 1 else { return .conflict }
-                let legacy = try FollowingMigration(owner: owner, rows: rows).membership()
+                let source = FollowingMigration(owner: owner, rows: rows)
+                let legacy = try source.membership()
                 let heads = NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")
                 heads.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
-                heads.fetchLimit = 2
                 let lists = try context.fetch(heads)
                 guard let head = lists.first else { return .waiting }
-                guard lists.count == 1, let id = head.revisionID.flatMap(UUID.init(uuidString:))
+                if lists.count > 1 {
+                    return try compareRoots(lists, source: source, legacy: legacy, event: event,
+                                            verified: verified, history: history, context: context)
+                }
+                guard let id = head.revisionID.flatMap(UUID.init(uuidString:))
                 else { return .conflict }
 
                 let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
