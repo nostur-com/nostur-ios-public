@@ -15,10 +15,77 @@ final class NXFollowMembershipTests: XCTestCase {
         return account
     }
 
+    func testDefaultReaderScopesDMsOwnPostsAndTrustToPublicMembership() {
+        let main = makeAccount()
+        let active = makeAccount()
+        let silent = String(repeating: "c", count: 64)
+        main.followingPubkeys = [jim]
+        active.followingPubkeys = [john]
+        active.privateFollowingPubkeys = [silent]
+        let revision = UUID()
+        XCTAssertTrue(FollowingReadCache.enabled)
+        FollowingReadCache.shared.replace([active.publicKey: .init(owner: active.publicKey, revisionID: revision,
+                                                                   people: [john], hashtags: [])])
+        defer { FollowingReadCache.shared.replace([:]) }
+        XCTAssertEqual(active.followingMembership.revisionID, revision)
+        XCTAssertEqual(active.followingMembership.publicAuthors, [active.publicKey, john])
+        func allows(_ sender: String, _ account: CloudAccount, limited: Bool = true) -> Bool {
+            DMsVM.allowsDMNotification(sender: sender, owner: account.publicKey, accounts: [main, active], followsOnly: limited)
+        }
+        XCTAssertTrue(allows(john, active))
+        XCTAssertFalse(allows(john, main))
+        XCTAssertFalse(allows(silent, active))
+        XCTAssertTrue(allows(jim, active, limited: false))
+        let inputs = WebOfTrust.TrustInputs(main: main, active: active)
+        XCTAssertEqual(inputs.expansion, [main.publicKey, jim])
+        XCTAssertEqual(inputs.direct, [main.publicKey, jim, john])
+        XCTAssertEqual(WebOfTrust.TrustInputs(main: main, active: main).direct, inputs.expansion)
+
+        active.followingPubkeys = [jim]
+        XCTAssertNil(active.followingMembership.revisionID)
+        XCTAssertFalse(allows(john, active))
+        XCTAssertTrue(allows(jim, active))
+        XCTAssertEqual(active.followingMembership.publicAuthors, [active.publicKey, jim])
+        XCTAssertEqual(WebOfTrust.TrustInputs(main: main, active: active).direct, inputs.expansion)
+    }
+
+    func testOwnPostRoutingUsesTheColumnsAccountForPreviewsAndSavedPosts() {
+        let account = makeAccount()
+        let other = makeAccount()
+        account.followingPubkeys = [jim]
+        account.privateFollowingPubkeys = [john]
+        other.followingPubkeys = [john]
+        let previous = AccountsState.shared.accounts
+        AccountsState.shared.accounts = [other, account]
+        defer { AccountsState.shared.accounts = previous }
+        let entity = DataProvider.shared().container.managedObjectModel.entitiesByName["CloudFeed"]!
+        let feed = CloudFeed(entity: entity, insertInto: context)
+        feed.accountPubkey = account.publicKey
+        feed.id = UUID()
+        func filter(_ type: NXColumnType) -> NXColumnViewModel.OwnPostFilter {
+            .init(NXColumnConfig(id: "test-own", columnType: type, accountPubkey: account.publicKey, name: "Own"))
+        }
+        let following = filter(.following(feed))
+        XCTAssertTrue(following.accepts(author: account.publicKey, kind: 1, pictureTag: false))
+        XCTAssertTrue(following.accepts(author: jim, kind: 1, pictureTag: false))
+        XCTAssertFalse(following.accepts(author: john, kind: 1, pictureTag: false))
+        XCTAssertFalse(following.accepts(author: jim, kind: 1, pictureTag: true))
+        XCTAssertTrue(filter(.picture(feed)).accepts(author: jim, kind: 1, pictureTag: true))
+        XCTAssertTrue(filter(.picture(feed)).accepts(author: jim, kind: 20, pictureTag: false))
+        XCTAssertTrue(filter(.vine(feed)).accepts(author: jim, kind: 34236, pictureTag: false))
+        XCTAssertTrue(filter(.yak(feed)).accepts(author: jim, kind: 1222, pictureTag: false))
+        XCTAssertFalse(filter(.yak(feed)).accepts(author: jim, kind: 1, pictureTag: false))
+        account.followingPubkeys = []
+        XCTAssertFalse(filter(.following(feed)).accepts(author: jim, kind: 1, pictureTag: false))
+    }
+
     func testBurstPrioritizesNewAuthorsAndRejectsHistory() async {
         let account = makeAccount()
         account.followingPubkeys = Set((0..<2100).map { String(format: "%064x", $0) })
         var filter = NXFollowMembership(.init(account))
+        let sampled = account.followingMembership.requestAuthors()
+        XCTAssertEqual(sampled.count, 2000)
+        XCTAssertTrue(sampled.contains(account.publicKey))
         account.followingPubkeys.insert(jim)
         XCTAssertTrue(filter.update(.init(account), at: 100, hasRows: true))
         account.privateFollowingPubkeys.insert(john)
@@ -31,6 +98,47 @@ final class NXFollowMembershipTests: XCTestCase {
         XCTAssertEqual(live.count, 2000)
         XCTAssertTrue(live.isSuperset(of: [jim, john, account.publicKey]))
     }
+
+    func testSharedMembershipKeepsPendingPrivateAuthorsOutOfPublicCounts() {
+        let account = makeAccount()
+        let owner = account.publicKey
+        account.followingPubkeys = [jim]
+        account.privateFollowingPubkeys = [john]
+        account.followingHashtags = ["swift"]
+        defer { PrivateFollowsState.shared.replace([], owner: owner) }
+
+        let initial = account.followingMembership
+        XCTAssertEqual(initial.people, [jim])
+        XCTAssertEqual(initial.requestAuthors(), [jim, john, owner])
+        XCTAssertEqual(initial.feedAuthors, NXFollowMembership(.init(account)).authors)
+        XCTAssertEqual(account.toStruct().privateFollowingPubkeys, [john])
+        PrivateFollowsState.shared.replace([john], owner: owner)
+        let migrated = account.followingMembership
+        XCTAssertEqual(migrated.feedAuthors, [jim, owner])
+        XCTAssertEqual(initial.feedAuthors, [jim, john, owner])
+        XCTAssertEqual(migrated.people, account.toStruct().followingPubkeys)
+        XCTAssertEqual(migrated.hashtags, account.toStruct().followingHashtags)
+        XCTAssertTrue(account.toStruct().privateFollowingPubkeys.isEmpty)
+        XCTAssertEqual(account.privateFollowingPubkeys, [john])
+    }
+
+#if DEBUG
+    func testProtectedMembershipCannotOverrideMissingListTagsOrPrivateOverlap() {
+        let account = makeAccount()
+        let cache = FollowingReadCache()
+        let id = UUID()
+        cache.replace([account.publicKey: .init(owner: account.publicKey, revisionID: id, people: [], hashtags: [])])
+        XCTAssertNil(cache.resolve(account).revisionID)
+        account.followingPubkeys = []
+        XCTAssertEqual(cache.resolve(account).revisionID, id)
+        account.followingHashtags = ["nostr"]
+        XCTAssertNil(cache.resolve(account).revisionID)
+        account.followingPubkeys = [jim]
+        account.privateFollowingPubkeys = [jim]
+        cache.replace([account.publicKey: .init(owner: account.publicKey, revisionID: id, people: [jim], hashtags: ["nostr"])])
+        XCTAssertNil(cache.resolve(account).revisionID)
+    }
+#endif
 
     func testFirstAndLastFollow() async {
         let account = makeAccount()

@@ -239,7 +239,7 @@ The Guardian test pauses after a real SQLite read, switches accounts, then repea
 
 Phase 5B passed 89 focused simulator tests. The delayed import test also passed a separate rerun with a changed payload under the same revision ID. Simulator build `380e1ecd` launched and Mac Catalyst Debug built successfully. The remote-change notification was simulated. Live iCloud comparisons remain in 5C.
 
-### 5C. Compare read paths before switching
+### 5C. Verify and select protected reads
 
 The Debug launch argument `--following-compare` opens the existing local Cloud store read-only without migration, mirroring, enrollment, account startup or relay connections. Quit the normal app first. Compare each non-guest account's public keys and hashtags with its protected read. Only aggregate outcomes leave the diagnostic. A missing public field is distinct from an intentionally empty list. Matching duplicate roots remain a separate result and cannot authorize publication.
 
@@ -255,13 +255,37 @@ To repeat with a new run UUID, launch `--following-sync-test read <UUID> --cold-
 
 An empty cache during import is inconclusive. Keep the legacy path available and retry after import completion or a later store change. Never rely on a fixed delay or treat missing data as a verified empty list.
 
-**Normal operation.** Launch Debug with `--following-live-compare`. The app continues using CloudAccount and its existing sync settings. A separate observer captures each loaded account's public keys, hashtags and private exclusions on the view context. It compares those values with protected reads in background contexts. It discards stale results if the active account or snapshots change or an import intervenes. Account loading, activation, membership changes, foreground refresh and import events schedule a new comparison with one follow-up after 15 seconds. The observer never enrolls a writer, publishes, restores or edits account data.
+**Comparison-only diagnostic.** Launch Debug with `--following-live-compare`. The app continues using CloudAccount and its existing sync settings. A separate observer captures each loaded account's public keys, hashtags and private exclusions on the view context. It compares those values with protected reads in background contexts. It discards stale results if the active account or snapshots change or an import intervenes. Account loading, activation, membership changes, foreground refresh and import events schedule a new comparison with one follow-up after 15 seconds. The observer never enrolls a writer, publishes, restores or edits account data.
 
-Only aggregate counts and an active-account match flag appear in the diagnostic log. On iOS the latest timestamped result also replaces `Library/Caches/FollowingLive.txt` for retrieval with devicectl. Relaunch without the flag to stop the observer. Empty account sets produce no successful report.
+Only aggregate counts and an active-account match flag appear in the diagnostic log. On iOS the latest timestamped result also replaces `Library/Caches/FollowingLive.txt` for retrieval with devicectl. Relaunch without the flag to stop diagnostic logging and restore normal selection. Empty account sets produce no successful report.
 
 **Live comparison results.** Normal Mac Catalyst and iPhone launches both matched the active account and every populated list on repeated checks. The missing public field remained separate. No differences, conflicts, duplicates, pending edits or unreadable records were reported. No real follows were edited for the test. The simulator tests cover unsaved edits and discarding stale reports. All 93 focused tests passed, then all 23 storage tests passed again after making the test model explicit. Simulator build `a3f29e76` launched successfully.
 
-Validate normal onboarding and a real-device reinstall on a disposable installation before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
+**Onboarding and physical reinstall.** After uninstalling and reinstalling Nostur on the offline iPhone 13 Pro Max, the normal welcome screen and offline cover appeared on both first launch and restart. Neither launch found a returning account or signed anyone in. The iPhone 18 Pro Max was left untouched. Simulator build `204ad9cf` displayed the normal welcome screen with all three choices.
+
+All 102 focused simulator tests passed. The onboarding tests now supply signed disposable lists through the tracker, verify the active account and feed snapshots, then check persistence from a fresh context. They cover cached profiles, delayed kind 3, guest prefetch, retry exhaustion and manual retry with a signed empty list. A cached list alone cannot authorize publication. These tests do not exercise live relay login or iCloud recovery on the reinstalled phone.
+
+The iPhone 13 Pro Max is permanently offline. Its offline reinstall and restart checks are complete. Preserve the existing installation and accounts on the iPhone 18 Pro Max. Use isolated Mac caches for live iCloud recovery and simulator fixtures for delivery order and restart tests. Online recovery after a physical reinstall remains untested and is not required to continue Phase 5C.
+
+**Shared membership reads.** The logged-in account, sidebar count, Following and media feed loads, relay requests, profile prefetch, background notification account data and background Web of Trust refresh use the same membership value. Public counts exclude private follows. Feed authors include the owner and any silent follows still waiting for private migration. Incremental feed changes use the edit's own snapshot. No new feed reload is triggered.
+
+**Default selection on iOS and Mac Catalyst.** Debug and Release compare existing revisions after a two-second quiet period following activation, account changes, local revision saves and iCloud imports. This includes the end of a grouped edit. Old candidates are cleared before comparison. Only a current, unique revision matching the view snapshot qualifies. Recheck the public field, owner, public keys, hashtags and private overlap on the consuming context. Use the current CloudAccount values immediately during verification or on missing, conflicting or mismatched data. No recovery writer is enrolled by this change.
+
+In Debug, `--following-protected-reads` adds aggregate diagnostics and a second sample after 15 seconds. The `protectedActive` flag confirms actual selection for the active account. Ordinary launches do not write comparison reports.
+
+**First opt-in selection.** Two Mac Catalyst checks 15 seconds apart confirmed the active account selected a protected revision and all populated lists matched. The missing public field stayed separate. No phone was changed in this run. Simulator build `03352c0c` launched and 115 XCTest cases plus six Swift Testing cases passed, including background reads, stale comparisons, private overlap, relay author limits and edits before save.
+
+**Account switches and delayed revisions.** An isolated two-account SQLite test exercises the default shared reader. Switch to an account before its first copy arrives, deliver that copy, swap one of 1,000 people on the other account and switch back. The edited account immediately falls back to its current list during grouping and while the finalized revision is missing from the mirror. The other account stays eligible. A fresh background context checks the exact set and revision after delivery. This simulates delivery order without editing a real account.
+
+The parsed public and private key caches now check their source fields on every read. A direct Core Data field change or rollback can bypass the convenience setters. A stale public set or missed private overlap must never qualify a revision. Profile mutuals, recipient and Year Review searches, browser author checks, composer and live chat mentions, and foreground Web of Trust startup now use the shared membership. Public-only searches still exclude silent follows.
+
+Simulator build `5dc9e45b` launched. All 142 XCTest and seven Swift Testing cases passed, including direct field changes, private overlap and rollback. Mac Catalyst compiled. Neither physical phone was used for this check.
+
+**Remaining consumers migrated.** Follows-only DM alerts check the recipient account’s public follows and recheck the active account after resolving the sender name. A single filter routes pending and saved own posts using the column’s public follows plus its owner. Web of Trust snapshots the main and active accounts on the main actor. Only the main account’s public graph supplies authors for expansion. The active account’s additional public follows are trusted directly.
+
+Maintenance deletion exclusions, account ranking, signing, editing, Guardian and recovery inputs continue reading raw account data. The read switch cannot authorize a removal, restoration or publication. Keep the compatibility mirror in place through 5D.
+
+**Default reader checks.** All 152 focused XCTest and 11 Swift Testing cases passed. Tests exercised the shared reader across a 1,000-person edit and account switch, follows-only DM eligibility, pending and saved post routing, and the separation between direct trust and graph expansion. Simulator Debug build `171d2e05` launched. The iOS simulator Release build also succeeded. Two Mac Catalyst diagnostic samples confirmed active protected selection, matches for all populated lists and no conflicts. Relaunched the Mac app without diagnostic arguments. Physical phones were left untouched. Live DM delivery, interactive posting and switching accounts in the running UI remain manual checks.
 
 ### 5D. Move edits and publication
 

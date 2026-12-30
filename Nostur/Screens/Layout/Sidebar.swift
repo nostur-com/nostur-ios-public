@@ -134,7 +134,7 @@ struct SideBar: View {
                             CopyableTextView(text: account.npub, shareAction: { showProfileShare = true }, textAction: openProfile)
                                 .lineLimit(1)
                                 .frame(width: 140, alignment: .leading)
-                            Text("**\(account.followingPubkeys.count)**  Following", comment: "Number of people following").font(.caption)
+                            Text("**\(account.followingMembership.people.count)**  Following", comment: "Number of people following").font(.caption)
                         }
                         Spacer()
                         NWCWalletBalance()

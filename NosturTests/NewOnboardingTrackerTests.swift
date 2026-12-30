@@ -1,9 +1,69 @@
 import CoreData
 import XCTest
+import NostrEssentials
 @testable import Nostur
 
 @MainActor
 final class NewOnboardingTrackerTests: XCTestCase {
+    private var signingKeys: Keys!
+    private var previousLogin: LoggedInAccount?
+    private var previousOwner: String?
+    private var previousReceived = false
+
+    override func setUp() async throws {
+        signingKeys = try Keys.newKeys()
+        previousLogin = AccountsState.shared.loggedInAccount
+        previousOwner = FollowingGuardian.shared.accountPubkey
+        previousReceived = FollowingGuardian.shared.didReceiveContactListThisSession
+    }
+
+    override func tearDown() async throws {
+        if AccountsState.shared.loggedInAccount?.pubkey == signingKeys.publicKeyHex {
+            AccountsState.shared.loggedInAccount = previousLogin
+        }
+        FollowingGuardian.shared.followingStore.forget(signingKeys.publicKeyHex)
+        FollowingGuardian.shared.accountPubkey = previousOwner
+        FollowingGuardian.shared.didReceiveContactListThisSession = previousReceived
+    }
+
+    private func startLogin(_ tracker: NewOnboardingTracker) async throws {
+        let key = signingKeys.publicKeyHex
+        let account = try XCTUnwrap(CloudAccount.fetchAccount(publicKey: key, context: viewContext()))
+        let login = LoggedInAccount(account, onboardingTracker: tracker)
+        AccountsState.shared.loggedInAccount = login
+        XCTAssertFalse(login.hasLoadedFollowingList)
+        try await tracker.start(pubkey: key)
+    }
+
+    private func checkLogin(_ follows: Set<String>) async throws {
+        let login = try XCTUnwrap(AccountsState.shared.loggedInAccount)
+        let deadline = Date().addingTimeInterval(3)
+        while !login.hasLoadedFollowingList, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(login.hasLoadedFollowingList)
+        XCTAssertEqual(login.account.followingPubkeys, follows)
+        XCTAssertEqual(login.viewFollowingPublicKeys, follows.union([login.pubkey]))
+        XCTAssertEqual(login.followingPublicKeys, login.viewFollowingPublicKeys)
+        XCTAssertFalse(FollowingGuardian.shared.canPublishContactList(for: login.account))
+        XCTAssertNil(Unpublisher.shared.queuedContactList(of: login.pubkey))
+        // The view snapshot updates before Guardian's asynchronous save.
+        // Verify persistence independently without forcing a save in the test.
+        let owner = login.pubkey
+        let saveDeadline = Date().addingTimeInterval(5)
+        var stored: Set<String>?
+        repeat {
+            let reader = DataProvider.shared().container.newBackgroundContext()
+            stored = try await reader.perform {
+                try CloudAccount.fetchAccount(publicKey: owner, context: reader)?.followingPubkeys
+            }
+            if stored == follows { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        } while Date() < saveDeadline
+        XCTAssertEqual(stored, follows)
+        AccountsState.shared.loggedInAccount = previousLogin
+    }
+
     private final class Requests {
         private let lock = NSLock()
         private var stored: [String] = []
@@ -41,9 +101,10 @@ final class NewOnboardingTrackerTests: XCTestCase {
     }
 
     private func importFollows(_ follows: Set<String>, pubkey: String, subscriptionID: String) async throws {
+        var unsigned = NEvent(publicKey: pubkey, content: "", kind: .contactList,
+                              tags: follows.map { NostrTag(["p", $0]) })
+        let event = try unsigned.sign(signingKeys)
         try await bg().perform {
-            let event = NEvent(publicKey: pubkey, content: "", kind: .contactList,
-                               tags: follows.map { NostrTag(["p", $0]) })
             _ = Event.fromNEvent(nEvent: event, context: bg())
             try bg().save()
             Importer.shared.importedMessagesFromSubscriptionIds.send([subscriptionID])
@@ -51,7 +112,7 @@ final class NewOnboardingTrackerTests: XCTestCase {
     }
 
     func testCachedProfileStillRequestsAndImportsFollows() async throws {
-        let key = pubkey()
+        let key = signingKeys.publicKeyHex
         let follows = Set((0..<870).map { _ in pubkey() })
         try await seedAccount(key, withProfile: true)
         let requests = Requests()
@@ -60,7 +121,7 @@ final class NewOnboardingTrackerTests: XCTestCase {
             requests.append(message)
             if message.contains("FPoF-") { imported.fulfill() }
         }
-        try await tracker.start(pubkey: key)
+        try await startLogin(tracker)
         let request = try XCTUnwrap(requests.messages.first { $0.contains("FPF-") })
         let parts = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(request.utf8)) as? [Any])
         let subscriptionID = try XCTUnwrap(parts[1] as? String)
@@ -68,15 +129,12 @@ final class NewOnboardingTrackerTests: XCTestCase {
         XCTAssertTrue(filters.contains { ($0["kinds"] as? [Int]) == [3] })
         try await importFollows(follows, pubkey: key, subscriptionID: subscriptionID)
         await fulfillment(of: [imported], timeout: 2)
-        let storedFollows = await bg().perform {
-            (try? CloudAccount.fetchAccount(publicKey: key, context: bg()))?.followingPubkeys
-        }
-        XCTAssertEqual(storedFollows, follows)
+        try await checkLogin(follows)
         try await removeAccount(key, follows: follows, tracker: tracker)
     }
 
     func testDelayedGuestPrefetchCannotReplaceRealLogin() async throws {
-        let key = pubkey()
+        let key = signingKeys.publicKeyHex
         let follows: Set<String> = [pubkey()]
         try await seedAccount(key, withProfile: false)
         let requests = Requests()
@@ -85,7 +143,7 @@ final class NewOnboardingTrackerTests: XCTestCase {
             requests.append(message)
             if message.contains("FPoF-") { imported.fulfill() }
         }
-        try await tracker.start(pubkey: key)
+        try await startLogin(tracker)
         let request = try XCTUnwrap(requests.messages.first { $0.contains("FPF-") })
         let parts = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(request.utf8)) as? [Any])
         let subscriptionID = try XCTUnwrap(parts[1] as? String)
@@ -94,15 +152,12 @@ final class NewOnboardingTrackerTests: XCTestCase {
         XCTAssertFalse(requests.messages.contains { $0.contains(GUEST_ACCOUNT_PUBKEY) })
         try await importFollows(follows, pubkey: key, subscriptionID: subscriptionID)
         await fulfillment(of: [imported], timeout: 2)
-        let storedFollows = await bg().perform {
-            (try? CloudAccount.fetchAccount(publicKey: key, context: bg()))?.followingPubkeys
-        }
-        XCTAssertEqual(storedFollows, follows)
+        try await checkLogin(follows)
         try await removeAccount(key, follows: follows, tracker: tracker)
     }
 
     func testFollowListArrivingAfterFirstProfileResponseIsStillImported() async throws {
-        let key = pubkey()
+        let key = signingKeys.publicKeyHex
         let follows: Set<String> = [pubkey()]
         try await seedAccount(key, withProfile: false)
         let requests = Requests()
@@ -111,7 +166,7 @@ final class NewOnboardingTrackerTests: XCTestCase {
             requests.append(message)
             if message.contains("FPoF-") { imported.fulfill() }
         }
-        try await tracker.start(pubkey: key)
+        try await startLogin(tracker)
         let request = try XCTUnwrap(requests.messages.first { $0.contains("FPF-") })
         let parts = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(request.utf8)) as? [Any])
         let subscriptionID = try XCTUnwrap(parts[1] as? String)
@@ -125,15 +180,12 @@ final class NewOnboardingTrackerTests: XCTestCase {
         try await Task.sleep(nanoseconds: 250_000_000)
         try await importFollows(follows, pubkey: key, subscriptionID: subscriptionID)
         await fulfillment(of: [imported], timeout: 2)
-        let storedFollows = await bg().perform {
-            (try? CloudAccount.fetchAccount(publicKey: key, context: bg()))?.followingPubkeys
-        }
-        XCTAssertEqual(storedFollows, follows)
+        try await checkLogin(follows)
         try await removeAccount(key, follows: follows, tracker: tracker)
     }
 
     func testMissingFollowListIsRequestedAgainAndImported() async throws {
-        let key = pubkey()
+        let key = signingKeys.publicKeyHex
         let follows: Set<String> = [pubkey()]
         try await seedAccount(key, withProfile: true)
         let retried = expectation(description: "Retries the missing follow list with a kind 3-only request")
@@ -148,7 +200,7 @@ final class NewOnboardingTrackerTests: XCTestCase {
                 imported.fulfill()
             }
         }
-        try await tracker.start(pubkey: key)
+        try await startLogin(tracker)
         await fulfillment(of: [retried], timeout: 2)
         let retry = try XCTUnwrap(requests.messages.last)
         let parts = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(retry.utf8)) as? [Any])
@@ -157,11 +209,39 @@ final class NewOnboardingTrackerTests: XCTestCase {
         XCTAssertEqual((parts[2] as? [String: Any])?["kinds"] as? [Int], [3])
         try await importFollows(follows, pubkey: key, subscriptionID: subscriptionID)
         await fulfillment(of: [imported], timeout: 2)
-        let storedFollows = await bg().perform {
-            (try? CloudAccount.fetchAccount(publicKey: key, context: bg()))?.followingPubkeys
-        }
-        XCTAssertEqual(storedFollows, follows)
+        try await checkLogin(follows)
         try await removeAccount(key, follows: follows, tracker: tracker)
+    }
+
+    func testOfflineLoginKeepsMissingListUnverifiedUntilSignedEmptyListArrives() async throws {
+        let key = signingKeys.publicKeyHex
+        try await seedAccount(key, withProfile: true)
+        let requests = Requests()
+        let tracker = NewOnboardingTracker(followingListRetryInterval: 0.2) { requests.append($0) }
+        try await startLogin(tracker)
+        let login = try XCTUnwrap(AccountsState.shared.loggedInAccount)
+        let deadline = Date().addingTimeInterval(3)
+        while !login.hasFailedLoadingFollowingList, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(login.hasFailedLoadingFollowingList)
+        XCTAssertFalse(login.hasLoadedFollowingList)
+        XCTAssertNil(login.account.followingPubkeys_)
+        XCTAssertFalse(FollowingGuardian.shared.canPublishContactList(for: login.account))
+        XCTAssertNil(Unpublisher.shared.queuedContactList(of: key))
+
+        let prior = requests.messages.count
+        login.loadFollowingList(retrying: true)
+        let retryDeadline = Date().addingTimeInterval(2)
+        while requests.messages.count == prior, Date() < retryDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let request = try XCTUnwrap(requests.messages.dropFirst(prior).first { $0.contains("FPF-") })
+        let parts = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(request.utf8)) as? [Any])
+        try await importFollows([], pubkey: key, subscriptionID: XCTUnwrap(parts[1] as? String))
+        try await checkLogin([])
+        XCTAssertFalse(login.hasFailedLoadingFollowingList)
+        try await removeAccount(key, follows: [], tracker: tracker)
     }
 
     func testStartingLoginDoesNotBlockMainActorWhileImporterIsHeld() async throws {

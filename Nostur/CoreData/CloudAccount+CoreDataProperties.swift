@@ -103,14 +103,16 @@ extension CloudAccount {
     
     var followingPubkeys: Set<String> {
         get {
-            if !followingPubkeysCache.isEmpty { return followingPubkeysCache }
-            guard let followingPubkeys = followingPubkeys_ else { return [] }
-            followingPubkeysCache = Set(followingPubkeys.split(separator: " ").map { String($0) }.filter { isValidPubkey($0) } )
-            return followingPubkeysCache
+            guard let source = followingPubkeys_ else { return [] }
+            if let cache = followingPubkeysCache, cache.source == source { return cache.people }
+            let people = Set(source.split(separator: " ").lazy.map(String.init).filter(isValidPubkey))
+            followingPubkeysCache = .init(source: source, people: people)
+            return people
         }
         set {
-            followingPubkeysCache = newValue
-            followingPubkeys_ = newValue.joined(separator: " ")
+            let source = newValue.joined(separator: " ")
+            followingPubkeys_ = source
+            followingPubkeysCache = .init(source: source, people: newValue)
         }
     }
     
@@ -123,14 +125,16 @@ extension CloudAccount {
 
     var privateFollowingPubkeys: Set<String> {
         get {
-            if !privateFollowingPubkeysCache.isEmpty { return privateFollowingPubkeysCache }
-            guard let privateFollowingPubkeys = privateFollowingPubkeys_ else { return [] }
-            privateFollowingPubkeysCache = Set(privateFollowingPubkeys.split(separator: " ").map { String($0) }.filter { isValidPubkey($0) } )
-            return privateFollowingPubkeysCache
+            guard let source = privateFollowingPubkeys_ else { return [] }
+            if let cache = privateFollowingPubkeysCache, cache.source == source { return cache.people }
+            let people = Set(source.split(separator: " ").lazy.map(String.init).filter(isValidPubkey))
+            privateFollowingPubkeysCache = .init(source: source, people: people)
+            return people
         }
         set {
-            privateFollowingPubkeysCache = newValue
-            privateFollowingPubkeys_ = newValue.joined(separator: " ")
+            let source = newValue.joined(separator: " ")
+            privateFollowingPubkeys_ = source
+            privateFollowingPubkeysCache = .init(source: source, people: newValue)
         }
     }
     
@@ -422,14 +426,15 @@ extension CloudAccount : Identifiable {
     
     
     func toStruct() -> AccountData {
-        AccountData(publicKey: publicKey,
+        let membership = followingMembership
+        return AccountData(publicKey: publicKey,
                     lastSeenPostCreatedAt: lastSeenPostCreatedAt,
                     lastSeenRepostCreatedAt: lastSeenRepostCreatedAt,
                     lastSeenReactionCreatedAt: lastSeenReactionCreatedAt,
                     lastSeenZapCreatedAt: lastSeenZapCreatedAt,
-                    followingPubkeys: followingPubkeys,
-                    privateFollowingPubkeys: pendingSilentFollows,
-                    followingHashtags: followingHashtags,
+                    followingPubkeys: membership.people,
+                    privateFollowingPubkeys: membership.pendingSilent,
+                    followingHashtags: membership.hashtags,
                     picture: picture_,
                     flags: flagsSet,
                     isNC: isNC,

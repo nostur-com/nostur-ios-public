@@ -449,7 +449,7 @@ private struct YearReviewProfilePicker: View {
             }
             Section {
                 NavigationLink {
-                    ContactsSearch(followingPubkeys: activeAccount.followingPubkeys,
+                    ContactsSearch(followingPubkeys: activeAccount.followingMembership.people,
                         prompt: "Search profiles", onSelectContact: { contact in
                             YearReviewRecentProfiles.remember(contact.pubkey)
                             onSelectContact(contact)

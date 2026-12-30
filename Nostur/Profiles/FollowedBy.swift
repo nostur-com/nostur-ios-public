@@ -102,7 +102,7 @@ struct FollowedBy: View {
         .task(id: FollowedByQuery(target: pubkey, profileFollows: profileFollows)) {
             commonFollowerPFPs = []
             guard let pubkey,
-                  let follows = profileFollows ?? AccountsState.shared.loggedInAccount?.account.followingPubkeys,
+                  let follows = profileFollows ?? AccountsState.shared.loggedInAccount?.account.followingMembership.people,
                   !follows.isEmpty else { return }
 
             let query = FollowedByQuery(target: pubkey, profileFollows: profileFollows)

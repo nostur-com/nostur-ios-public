@@ -140,6 +140,8 @@ enum CloudFollowingStorage {
         }
     }
 
+    static let revisionSaved = Notification.Name("FollowingRevisionSaved")
+
     private static func insertInitial(_ revision: FollowingMigration.Revision, context writer: NSManagedObjectContext) throws {
         if try existingCopy(revision, context: writer) { return }
         let payload = try PropertyListEncoder().encode(Payload(version: 1, revision: revision))
@@ -151,6 +153,7 @@ enum CloudFollowingStorage {
         head.ownerPubkey = revision.owner
         head.revisionID = revision.id.uuidString
         try writer.save()
+        NotificationCenter.default.post(name: revisionSaved, object: writer.persistentStoreCoordinator)
     }
 
     /// Reopen a known initial revision independently of the legacy row.
@@ -265,7 +268,10 @@ extension CloudFollowingStorage {
                     parentID: entry.parentID, day: entry.day, stableID: entry.stableID, publications: entry.publications, merge: entry.merge))
                 head.revisionID = row.revisionID
             }
-            if writer.hasChanges { try writer.save() }
+            if writer.hasChanges {
+                try writer.save()
+                NotificationCenter.default.post(name: revisionSaved, object: writer.persistentStoreCoordinator)
+            }
         }
         let reader = container.newBackgroundContext()
         try await reader.perform {
@@ -883,9 +889,10 @@ extension CloudFollowingStorage {
     }
 }
 
-#if DEBUG
 extension CloudFollowingStorage {
+    #if DEBUG
     private final class ComparisonContainer: NSPersistentContainer, @unchecked Sendable {}
+    #endif
 
     struct ReadComparison: Equatable, Sendable {
         var activeMatched = false
@@ -913,6 +920,7 @@ extension CloudFollowingStorage {
         }
     }
 
+    #if DEBUG
     /// Inspect only the existing on-device mirror. Starting the normal app
     /// or the parallel writer here could repair the very drift we want to see.
     static func compareLocalReads(directory: URL, probeCache: Bool = false) async throws -> ReadComparison {
@@ -929,12 +937,16 @@ extension CloudFollowingStorage {
         let input = try await context.perform {
             ReadInput(try context.fetch(CloudAccount.fetchRequest()))
         }
-        return try await compareReads(input, directory: directory, in: container)
+        return try await compareReads(input, directory: directory, in: container).report
     }
 
+    #endif
+
     static func compareReads(_ input: ReadInput, directory: URL,
-                             in container: NSPersistentContainer) async throws -> ReadComparison {
+                             in container: NSPersistentContainer) async throws
+        -> (report: ReadComparison, verified: [String: ProtectedRead]) {
         var report = ReadComparison()
+        var verified = [String: ProtectedRead]()
         for (owner, snapshots) in input.accounts {
             try Task.checkCancellation()
             guard snapshots.count == 1 else {
@@ -952,6 +964,7 @@ extension CloudFollowingStorage {
                     guard read.matches(snapshot) else { report.different += 1; continue }
                     if case .equivalentRoots = decision { report.duplicates += 1 }
                     else {
+                        verified[owner] = read
                         report.matched += 1
                         if owner == input.active { report.activeMatched = true }
                     }
@@ -966,9 +979,13 @@ extension CloudFollowingStorage {
                 report.unreadable += 1
             }
         }
-        return report
+        return (report, verified)
     }
 
+}
+
+#if DEBUG
+extension CloudFollowingStorage {
     /// Simulate separate import transactions across process launches, without
     /// creating any journal, editor state, or CloudKit mirroring delegate.
     enum Arrival: String { case account, head, revision, restart }

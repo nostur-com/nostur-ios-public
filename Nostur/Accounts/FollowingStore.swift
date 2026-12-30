@@ -14,9 +14,8 @@ final class FollowingStore {
     @MainActor private var retryCopy: Task<Void, Never>?
     #if DEBUG
     @MainActor var startupChecks: [String: FollowingStartupCheck] = [:]
-    @MainActor private lazy var liveComparison: FollowingLiveComparison? =
-        CommandLine.arguments.contains("--following-live-compare") ? FollowingLiveComparison() : nil
     #endif
+    @MainActor private lazy var liveComparison = FollowingLiveComparison()
 
     @MainActor
     func awaitingStartup(_ owner: String) -> Bool {
@@ -70,9 +69,7 @@ final class FollowingStore {
     /// generated can start without relay evidence.
     @MainActor
     func activate(_ account: CloudAccount) -> Bool {
-        #if DEBUG
-        liveComparison?.schedule()
-        #endif
+        liveComparison.schedule()
         entries = entries.filter { $0.value.account != nil }
         guard let entry = entries.removeValue(forKey: account.publicKey),
               entry.account === account, entry.source == .generatedHere else { return false }
@@ -101,13 +98,42 @@ extension FollowingStore {
             hashtags = account.followingHashtags
         }
 
-        var feedAuthors: Set<String> {
-            people.union(PrivateFollowsState.shared.pending(silent, owner: key)).union([key])
-        }
+        // Change events already carry the latest local edit. Never substitute
+        // an older cached revision for that value.
+        var feedAuthors: Set<String> { Membership(self).feedAuthors }
 
         func matches(_ event: NEvent) -> Bool {
             key == event.publicKey && people.isDisjoint(with: silent)
                 && people == Set(event.pTags()) && hashtags == Set(event.tTags().map { $0.lowercased() })
+        }
+    }
+
+    /// Display and background consumers use this value. Guardian and the
+    /// publisher still inspect the raw snapshot, including all private keys.
+    struct Membership: Sendable {
+        let owner: String
+        let people: Set<String>
+        let hashtags: Set<String>
+        let pendingSilent: Set<String>
+        let revisionID: UUID?
+
+        fileprivate init(_ source: Snapshot, verified: CloudFollowingStorage.ProtectedRead? = nil) {
+            owner = source.key
+            people = verified?.people ?? source.people
+            hashtags = verified?.hashtags ?? source.hashtags
+            revisionID = verified?.revisionID
+            pendingSilent = PrivateFollowsState.shared.pending(source.silent, owner: owner)
+        }
+
+        var publicAuthors: Set<String> { people.union([owner]) }
+        var followedAuthors: Set<String> { people.union(pendingSilent) }
+        var feedAuthors: Set<String> { followedAuthors.union([owner]) }
+
+        /// Reserve one relay filter slot for the account itself.
+        func requestAuthors() -> Set<String> {
+            let authors = followedAuthors
+            guard authors.count > 1999 else { return authors.union([owner]) }
+            return Set(authors.shuffled().prefix(1999)).union([owner])
         }
     }
 
@@ -149,8 +175,8 @@ extension FollowingStore {
         enqueueCopy { await $0.forget(key) }
         #if DEBUG
         startupChecks[key] = nil
-        liveComparison?.schedule()
         #endif
+        liveComparison.schedule()
         entries[key] = nil
         latest[key] = nil
         snapshots[key] = nil
@@ -189,9 +215,7 @@ extension FollowingStore {
         let old = snapshots[snapshot.key]
         guard old != snapshot else { return }
         snapshots[snapshot.key] = snapshot
-        #if DEBUG
-        liveComparison?.schedule()
-        #endif
+        liveComparison.schedule()
         if parallelCopy != nil, origin != .cloud, reviews[snapshot.key] == nil {
             let input = FollowingMigration(owner: snapshot.key, rows: [LegacyFollowingRow(account)])
             let date = Date()
@@ -282,9 +306,7 @@ extension FollowingStore {
 
     @MainActor
     func refreshParallelCopy() {
-        #if DEBUG
-        liveComparison?.schedule()
-        #endif
+        liveComparison.schedule()
         guard UserDefaults.standard.bool(forKey: FollowingParallelCopy.enrollmentKey),
               NSClassFromString("XCTestCase") == nil else { return }
         let provider = DataProvider.shared()
@@ -326,21 +348,67 @@ extension FollowingStore {
     }
 }
 
-#if DEBUG
-/// Opt-in observer for the normal app. No enrollment, recovery writer, or
-/// reference to Guardian's publication gates. Never report account identities.
+extension CloudAccount {
+    // Capture on the account's context. Only the value can cross queues.
+    var followingMembership: FollowingStore.Membership {
+        FollowingReadCache.shared.resolve(self)
+    }
+}
+
+final class FollowingReadCache: @unchecked Sendable {
+    // Preserve the comparison-only diagnostic without changing normal launches.
+    static let enabled: Bool = {
+        #if DEBUG
+        return !CommandLine.arguments.contains("--following-live-compare")
+            || CommandLine.arguments.contains("--following-protected-reads")
+        #else
+        return true
+        #endif
+    }()
+    static let shared = FollowingReadCache()
+    private let lock = NSLock()
+    private var reads: [String: CloudFollowingStorage.ProtectedRead] = [:]
+
+    func replace(_ values: [String: CloudFollowingStorage.ProtectedRead]) {
+        lock.withLock { reads = values }
+    }
+
+    func resolve(_ account: CloudAccount) -> FollowingStore.Membership {
+        let source = FollowingStore.Snapshot(account)
+        let read = lock.withLock { reads[source.key] }
+        guard account.followingPubkeys_ != nil, let read, read.matches(source) else { return .init(source) }
+        return .init(source, verified: read)
+    }
+}
+
+/// Verify existing revisions independently of writer enrollment and publication.
 @MainActor
 final class FollowingLiveComparison {
     typealias Storage = CloudFollowingStorage
     private var work: Task<Void, Never>?
     private var imports: AnyCancellable?
+    private var saves: AnyCancellable?
+    #if DEBUG
     private var sequence = 0
+    private let diagnostics = CommandLine.arguments.contains("--following-live-compare")
+        || CommandLine.arguments.contains("--following-protected-reads")
+    #endif
 
     func schedule() {
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        work?.cancel()
+        let cache = FollowingReadCache.enabled ? FollowingReadCache.shared : nil
+        cache?.replace([:])
         let provider = DataProvider.shared()
         guard !provider.databaseProblem else { return }
         let container = provider.container
         if imports == nil {
+            // A grouped edit can finalize locally long after the original tap.
+            saves = NotificationCenter.default.publisher(for: Storage.revisionSaved,
+                                                         object: container.persistentStoreCoordinator)
+                .sink { [weak self] _ in
+                    Task { @MainActor in self?.schedule() }
+                }
             imports = NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification,
                                                           object: container)
                 .filter { notification in
@@ -352,27 +420,36 @@ final class FollowingLiveComparison {
                     Task { @MainActor in self?.schedule() }
                 }
         }
-        work?.cancel()
         work = Task { [weak self] in
             do {
-                // Coalesce startup, relay and account changes. Check once more
-                // after the app has had time to receive delayed updates.
-                for seconds in [2, 15] {
+                // Normal operation is event driven. Only diagnostics need a second sample.
+                var delays = [2]
+                #if DEBUG
+                if self?.diagnostics == true { delays.append(15) }
+                #endif
+                for seconds in delays {
                     try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
-                    guard let self else { return }
+                    guard self != nil else { return }
                     let report = try await Self.evaluate(directory: NSPersistentContainer.defaultDirectoryURL(),
-                                                         container: container) {
+                                                         container: container, cache: cache) {
                         let state = AccountsState.shared
                         guard !provider.databaseProblem, !provider.hasActiveCloudKitImport else { return nil }
                         return Storage.ReadInput(state.accounts, active: state.activeAccountPublicKey)
                     }
                     try Task.checkCancellation()
-                    guard let report else { continue }
+                    #if DEBUG
+                    guard let self, diagnostics, let report else { continue }
                     sequence += 1
-                    let message = "FollowingLive #\(sequence) activeMatched=\(report.activeMatched) matched=\(report.matched) duplicates=\(report.duplicates) missingLegacy=\(report.missingLegacy) waiting=\(report.waiting) different=\(report.different) conflicts=\(report.conflicts) pending=\(report.pending) unreadable=\(report.unreadable)"
+                    let state = AccountsState.shared
+                    let active = state.accounts.first { !$0.isDeleted && $0.publicKey == state.activeAccountPublicKey }
+                    let selected = cache != nil && active?.followingMembership.revisionID != nil
+                    let message = "FollowingLive #\(sequence) activeMatched=\(report.activeMatched) protectedActive=\(selected) matched=\(report.matched) duplicates=\(report.duplicates) missingLegacy=\(report.missingLegacy) waiting=\(report.waiting) different=\(report.different) conflicts=\(report.conflicts) pending=\(report.pending) unreadable=\(report.unreadable)"
                     L.cloud.notice("\(message, privacy: .public)")
                     #if !targetEnvironment(macCatalyst)
                     await Self.saveDiagnostic(message)
+                    #endif
+                    #else
+                    _ = report
                     #endif
                 }
             } catch is CancellationError {
@@ -383,15 +460,18 @@ final class FollowingLiveComparison {
         }
     }
 
-    static func evaluate(directory: URL, container: NSPersistentContainer,
+    static func evaluate(directory: URL, container: NSPersistentContainer, cache: FollowingReadCache? = nil,
                          capture: @MainActor () -> Storage.ReadInput?) async throws -> Storage.ReadComparison? {
+        cache?.replace([:])
         guard let before = capture(), !before.accounts.isEmpty else { return nil }
-        let report = try await Storage.compareReads(before, directory: directory, in: container)
+        let result = try await Storage.compareReads(before, directory: directory, in: container)
         try Task.checkCancellation()
         guard before == capture() else { return nil }
-        return report
+        cache?.replace(result.verified)
+        return result.report
     }
 
+    #if DEBUG
     // One aggregate result for retrieval with devicectl, even after detaching
     // the debugger. Never copy the app's general console or its database.
     private nonisolated static func saveDiagnostic(_ message: String) async {
@@ -400,5 +480,5 @@ final class FollowingLiveComparison {
         let line = "\(Date().ISO8601Format()) \(message)\n"
         try? Data(line.utf8).write(to: file, options: .atomic)
     }
+    #endif
 }
-#endif

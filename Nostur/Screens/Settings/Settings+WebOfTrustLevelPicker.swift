@@ -28,11 +28,7 @@ struct WebOfTrustLevelPicker: View {
         }
         .onChange(of: settings.webOfTrustLevel) { newValue in
             if newValue == SettingsStore.WebOfTrustLevel.on.rawValue {
-                bg().perform {
-                    guard let account = account() else { return }
-                    let wotFollowingPubkeys = account.getFollowingPublicKeys(includeBlocked: true).subtracting(account.privateFollowingPubkeys) // We don't include silent follows in WoT
-                    wot.loadNormal(wotFollowingPubkeys: wotFollowingPubkeys, force: false)
-                }
+                wot.loadWoT()
             }
             else if newValue == SettingsStore.WebOfTrustLevel.off.rawValue {
                 Task { @MainActor in

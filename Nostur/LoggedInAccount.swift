@@ -42,7 +42,8 @@ class LoggedInAccount: ObservableObject, Equatable, Hashable {
     }
     
     @MainActor
-    public init(_ account: CloudAccount) {
+    public init(_ account: CloudAccount, onboardingTracker: NewOnboardingTracker? = nil) {
+        self.onboardingTracker = onboardingTracker
         self.bg = Nostur.bg()
         self.account = account
         self.pubkey = account.publicKey
@@ -98,6 +99,7 @@ class LoggedInAccount: ObservableObject, Equatable, Hashable {
     
     // Other
     private var bg: NSManagedObjectContext
+    private let onboardingTracker: NewOnboardingTracker?
 }
 
 extension LoggedInAccount {
@@ -271,8 +273,7 @@ extension LoggedInAccount {
         FollowingGuardian.shared.accountChanged(to: account)
         FollowingGuardian.shared.reconcileCloud(account)
         
-        let follows = account.getFollowingPublicKeys(includeBlocked: true)
-            .union(account.pendingSilentFollows) // if we do this in bg.perform it loads too late for other views
+        let follows = account.followingMembership.feedAuthors // if we do this in bg.perform it loads too late for other views
         self.viewFollowingPublicKeys = follows
         self.followingPublicKeys = follows
         self.hasLoadedFollowingList = follows.count > 1 || account.flagsSet.contains("nostur_created")
@@ -376,7 +377,8 @@ extension LoggedInAccount {
         let pubkey = self.pubkey
         Task { @MainActor [weak self] in
             do {
-                try await NewOnboardingTracker.shared.start(pubkey: pubkey, retryFollowingList: retrying)
+                guard let self, self.pubkey == pubkey else { return }
+                try await (self.onboardingTracker ?? .shared).start(pubkey: pubkey, retryFollowingList: retrying)
             }
             catch {
                 L.onboarding.error("Failed to resume account onboarding: \(error)")
@@ -410,8 +412,7 @@ extension LoggedInAccount {
 
     @MainActor
     func refreshDerivedFollows() {
-        let follows = account.getFollowingPublicKeys(includeBlocked: true)
-            .union(account.pendingSilentFollows)
+        let follows = account.followingMembership.feedAuthors
         viewFollowingPublicKeys = follows
         followingPublicKeys = follows
         bg.perform { [weak self] in

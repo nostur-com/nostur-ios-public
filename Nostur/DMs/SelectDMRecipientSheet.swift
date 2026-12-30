@@ -22,7 +22,7 @@ struct SelectDMRecipientSheet: View {
             switch viewState {
             case .contactSelection:
                 ContactsSearch(
-                    followingPubkeys: account(by: accountPubkey)?.followingPubkeys ?? [],
+                    followingPubkeys: account(by: accountPubkey)?.followingMembership.people ?? [],
                     prompt: "Search contacts",
                     doneButtonText: "Start",
                     disabledPubkeys: [accountPubkey],

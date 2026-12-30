@@ -211,6 +211,29 @@ class WebOfTrust: ObservableObject {
         }
     }
     
+    // A second account contributes direct trust, never another graph to expand.
+    struct TrustInputs: Sendable {
+        let owner: String
+        let direct: Set<String>
+        let expansion: Set<String>
+
+        @MainActor
+        init(main: CloudAccount, active: CloudAccount?) {
+            let membership = main.followingMembership
+            owner = membership.owner
+            expansion = membership.publicAuthors.subtracting(main.privateFollowingPubkeys)
+            if let active, active.publicKey != owner {
+                direct = expansion.union(active.followingMembership.people.subtracting(active.privateFollowingPubkeys))
+            } else {
+                direct = expansion
+            }
+        }
+    }
+
+    private var trustInputs: TrustInputs? {
+        didSet { followingPubkeys = trustInputs?.direct ?? [] }
+    }
+
     // Only follows
     private var followingPubkeys: Set<String> = [] {
         didSet {
@@ -275,7 +298,7 @@ class WebOfTrust: ObservableObject {
             return
         }
 
-        let startupData: (mainPubkey: String, followingPubkeys: Set<String>, ownFollowingPubkeys: Set<String>)? = await MainActor.run {
+        let startupData: TrustInputs? = await MainActor.run {
             if self.mainAccountWoTpubkey.isEmpty {
                 self.guessMainAccount()
             }
@@ -284,28 +307,25 @@ class WebOfTrust: ObservableObject {
             guard !mainPubkey.isEmpty else { return nil }
 
             let accounts = AccountsState.shared.accounts.isEmpty
-                ? CloudAccount.fetchAccounts(context: context())
+                ? CloudAccount.fetchAccounts(context: viewContext())
                 : AccountsState.shared.accounts
             guard let mainAccount = accounts.first(where: { $0.publicKey == mainPubkey }) else { return nil }
 
-            let followingPubkeys = mainAccount.getFollowingPublicKeys(includeBlocked: true)
             let activeAccountPubkey = AccountsState.shared.activeAccountPublicKey.isEmpty
                 ? UserDefaults.standard.string(forKey: "activeAccountPublicKey") ?? ""
                 : AccountsState.shared.activeAccountPublicKey
-            let ownFollowingPubkeys = accounts
-                .first(where: { $0.publicKey == activeAccountPubkey && $0.publicKey != mainPubkey })?
-                .followingPubkeys ?? []
-            return (mainPubkey, followingPubkeys, ownFollowingPubkeys)
+            let active = accounts.first { !$0.isDeleted && $0.publicKey == activeAccountPubkey }
+            return TrustInputs(main: mainAccount, active: active)
         }
 
         guard let startupData else { return }
 
         let startupSnapshot = await bg().perform {
-            self.followingPubkeys = startupData.followingPubkeys.union(startupData.ownFollowingPubkeys)
-            self.followingFollowingPubkeys = self.loadData(startupData.mainPubkey)
+            self.trustInputs = startupData
+            self.followingFollowingPubkeys = self.loadData(startupData.owner)
             // Check after loading so legacy .txt migration and corrupt-snapshot
             // removal are reflected in the rebuild decision.
-            let hadPersistedSnapshot = self.snapshotStore?.containsSnapshot(for: startupData.mainPubkey) == true
+            let hadPersistedSnapshot = self.snapshotStore?.containsSnapshot(for: startupData.owner) == true
             self.updateViewData(localSnapshotLoaded: true)
             self.filteringSnapshotLock.lock()
             let count = self.filteringSnapshot.allowedKeysCount
@@ -400,6 +420,7 @@ class WebOfTrust: ObservableObject {
         }
     }
     
+    @MainActor
     public func loadWoT(force: Bool = false, mainWoTpubkey: String? = nil) {
         if let mainWoTpubkey {
             _mainAccountWoTpubkey = mainWoTpubkey
@@ -412,7 +433,7 @@ class WebOfTrust: ObservableObject {
             self.woTisReady()
             return
         }
-        guard let account = AccountsState.shared.accounts.first(where: { $0.publicKey == mainAccountWoTpubkey }) ?? (try? CloudAccount.fetchAccount(publicKey: mainAccountWoTpubkey, context: context())) else {
+        guard let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == mainAccountWoTpubkey }) ?? (try? CloudAccount.fetchAccount(publicKey: mainAccountWoTpubkey, context: viewContext())) else {
             self.woTisReady()
             return
         }
@@ -420,12 +441,15 @@ class WebOfTrust: ObservableObject {
         L.og.info("🕸️🕸️ WebOfTrust: Main account: \(account.anyName)")
 #endif
         
-        let wotFollowingPubkeys = account.getFollowingPublicKeys(includeBlocked: true).subtracting(account.privateFollowingPubkeys) // We don't include silent follows in WoT
-        let followingPubkeys = account.getFollowingPublicKeys(includeBlocked: true)
+        let state = AccountsState.shared
+        let active = state.accounts.first { !$0.isDeleted && $0.publicKey == state.activeAccountPublicKey }
+        let inputs = TrustInputs(main: account, active: active)
+        let wotFollowingPubkeys = inputs.expansion
         
         bg().perform { [weak self] in
             guard let self else { return }
-            self.followingPubkeys = followingPubkeys
+            guard self.mainAccountWoTpubkey == inputs.owner else { return }
+            self.trustInputs = inputs
             guard wotFollowingPubkeys.count > 10 else {
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
@@ -450,22 +474,11 @@ class WebOfTrust: ObservableObject {
                 L.og.info("🕸️🕸️ WebOfTrust: On")
 #endif
                 bg().perform { [weak self] in
-                    self?.loadNormal(wotFollowingPubkeys: wotFollowingPubkeys, force: force)
+                    guard let self, self.mainAccountWoTpubkey == inputs.owner else { return }
+                    self.loadNormal(wotFollowingPubkeys: wotFollowingPubkeys, force: force)
                 }
             }
         }
-    }
-    
-    // If currently logged in account is not main WoT account
-    // Also add our of follows to the main WoT.
-    // BUT only after main WoT is loaded! so follows + follows-of-follows, and then add own follows
-    // SO NOT: follows + add own follows, and then follows-of-follows
-    // Order matters.
-    private func addOwnFollowsIfNeeded() {
-        guard let account = Nostur.account() else { return }
-        guard mainAccountWoTpubkey != account.publicKey else { return }
-        let ownFollows = account.followingPubkeys
-        self.followingPubkeys = self.followingPubkeys.union(ownFollows)
     }
     
     private func updateWoTonNewFollowing() {
@@ -475,7 +488,7 @@ class WebOfTrust: ObservableObject {
                 guard let self = self else { return }
                 guard SettingsStore.shared.webOfTrustLevel != SettingsStore.WebOfTrustLevel.off.rawValue else { return }
 
-                self.loadWoT(force: true)
+                Task { @MainActor in self.loadWoT(force: true) }
             }
             .store(in: &subscriptions)
     }
@@ -598,7 +611,7 @@ class WebOfTrust: ObservableObject {
     }
     
     // Load follows + follows of follows
-    public func loadNormal(wotFollowingPubkeys: Set<String>, force: Bool = false) { // force = true to force fetching (update)
+    private func loadNormal(wotFollowingPubkeys: Set<String>, force: Bool = false) { // force = true to force fetching (update)
         guard mainAccountWoTpubkey != "" else {
             self.woTisReady()
             return
@@ -622,7 +635,6 @@ class WebOfTrust: ObservableObject {
         }
         // Load from disk
         self.followingFollowingPubkeys = self.loadData(mainAccountWoTpubkey)
-        self.addOwnFollowsIfNeeded()
         self.updateViewData(localSnapshotLoaded: true)
 
         var pubkeys = wotFollowingPubkeys
@@ -770,16 +782,13 @@ class WebOfTrust: ObservableObject {
         }
     }
     
-    public func localReload(wotFollowingPubkeys: Set<String>) {
+    public func localReload() {
         guard mainAccountWoTpubkey != "" else {
             self.woTisReady()
             return
         }
         // Load from disk
         self.followingFollowingPubkeys = self.loadData(mainAccountWoTpubkey)
-
-        var pubkeys = wotFollowingPubkeys
-        pubkeys.remove(mainAccountWoTpubkey)
 
         generateWoT()
     }
@@ -799,8 +808,12 @@ class WebOfTrust: ObservableObject {
         }
         bg().perform { [weak self] in
             guard let self = self else { return }
+            guard let inputs = self.trustInputs, inputs.owner == self.mainAccountWoTpubkey else {
+                completion?()
+                return
+            }
             let fr = Event.fetchRequest()
-            fr.predicate = NSPredicate(format: "kind == 3 AND pubkey IN %@", followingPubkeys)
+            fr.predicate = NSPredicate(format: "kind == 3 AND pubkey IN %@", inputs.expansion)
             var lists = WoTBackgroundRefresh.completedLists(account: mainAccountWoTpubkey)
             if let contactLists = try? bg().fetch(fr) {
                 for event in contactLists {
@@ -811,17 +824,20 @@ class WebOfTrust: ObservableObject {
                 }
             }
             var followFollows = Set<String>()
-            for author in followingPubkeys {
+            for author in inputs.expansion {
                 guard let list = lists[author], wotDunbarNumber == 0 || list.follows.count <= wotDunbarNumber else { continue }
                 followFollows.formUnion(list.follows)
             }
+            guard self.mainAccountWoTpubkey == inputs.owner else {
+                completion?()
+                return
+            }
             self.followingFollowingPubkeys = followFollows
-            self.addOwnFollowsIfNeeded()
 #if DEBUG
             L.sockets.debug("🕸️🕸️ WebOfTrust/WoTFol: allowList now has \(self.followingPubkeys.count) + \(self.followingFollowingPubkeys.count) pubkeys")
 #endif
             if persistSnapshot {
-                self.storeData(pubkeys: self.followingFollowingPubkeys, pubkey: mainAccountWoTpubkey)
+                self.storeData(pubkeys: followFollows, pubkey: inputs.owner)
             }
             completion?()
             DispatchQueue.main.async { [weak self] in

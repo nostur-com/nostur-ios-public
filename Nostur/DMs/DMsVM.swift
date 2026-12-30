@@ -525,58 +525,75 @@ class DMsVM: ObservableObject, Equatable, Hashable {
 
     }
 
+    @MainActor
+    static func allowsDMNotification(sender: String, owner: String, accounts: [CloudAccount], followsOnly: Bool) -> Bool {
+        guard followsOnly else { return true }
+        return accounts.first { !$0.isDeleted && $0.publicKey == owner }?.followingMembership.people.contains(sender) == true
+    }
+
+    @MainActor
     private func listenForNewMessages() {
-        Importer.shared.importedDMSub // (conversationId: groupId, event: savedEvent, nEvent: nEvent)
-            .filter { $0.nEvent.pTags().contains(self.accountPubkey) || $0.nEvent.publicKey == self.accountPubkey }
-            .sink { (conversationId, event, nEvent, newDMStateCreated) in
-
-                if newDMStateCreated {
-                    Task { @MainActor in
-#if DEBUG
-                        L.og.debug("💌💌 DMsVM.loadConversations(fullReload: true) (newDMStateCreated)")
-#endif
-                        self.loadConversations(fullReload: true)
-                    }
-                }
-
-                self.updateUnreadsCount()
-
-                Task { @MainActor in
-                    self.updateSorting()
-                }
-
-                // Only do notifications for logged in account
-                guard self.isMain else { return }
-                // Don't send notification if it is our own message
-                guard nEvent.publicKey != self.accountPubkey else { return }
-
-                guard nEvent.createdAt.timestamp > self.lastNip04Since else { return }
-
-                let followingPubkeys = account(by: self.accountPubkey)?.followingPubkeys ?? []
-
-                // Only continue if either limit to follows is not enabled, or if we are following the sender
-                guard !SettingsStore.shared.receiveLocalNotificationsLimitToFollows || followingPubkeys.contains(event.pubkey) else { return }
-
-                // Only continue if sender is in WoT, or if WoT is disabled
-                guard (!WOT_FILTER_ENABLED()) || WebOfTrust.shared.isAllowed(nEvent.publicKey) else {
-                    return
-                }
-
-                // Show notification on Mac: Only if the conversation is not currently in view
-                // On iOS: Only if app is in background
-                let conversationIsActive = IS_CATALYST && !AppState.shared.appIsInBackground && self.activeConversationId == conversationId
-                if !conversationIsActive && (IS_CATALYST || AppState.shared.appIsInBackground) {
-                    let accountPubkey = self.accountPubkey
-                    let senderPubkey = nEvent.publicKey
-                    bg().perform { // contactUsername() needs access to event from bg
-                        let name = contactUsername(fromPubkey: senderPubkey, event: event)
-                        Task { @MainActor in
-                            await scheduleDMNotification(name: name, senderPubkey: senderPubkey, pubkey: accountPubkey)
-                        }
-                    }
+        // DMHandler sends on MainActor. Drop the importer-owned Event before
+        // evaluating preferences, and only use the immutable sender for lookup.
+        Importer.shared.importedDMSub
+            .map { ($0.conversationId, $0.nEvent, $0.newDMStateCreated) }
+            .sink { [weak self] conversationId, nEvent, newDMStateCreated in
+                MainActor.assumeIsolated {
+                    guard let self, nEvent.pTags().contains(self.accountPubkey) || nEvent.publicKey == self.accountPubkey else { return }
+                    self.receivedMessage(conversationId: conversationId, nEvent: nEvent, newDMStateCreated: newDMStateCreated)
                 }
             }
             .store(in: &subscriptions)
+    }
+
+    @MainActor
+    private func receivedMessage(conversationId: String, nEvent: NEvent, newDMStateCreated: Bool) {
+        if newDMStateCreated {
+            Task { @MainActor in
+#if DEBUG
+                L.og.debug("💌💌 DMsVM.loadConversations(fullReload: true) (newDMStateCreated)")
+#endif
+                self.loadConversations(fullReload: true)
+            }
+        }
+
+        self.updateUnreadsCount()
+
+        Task { @MainActor in
+            self.updateSorting()
+        }
+
+        // Only do notifications for logged in account
+        guard self.isMain else { return }
+        // Don't send notification if it is our own message
+        guard nEvent.publicKey != self.accountPubkey else { return }
+
+        guard nEvent.createdAt.timestamp > self.lastNip04Since else { return }
+
+        guard self.accountPubkey == AccountsState.shared.activeAccountPublicKey,
+              Self.allowsDMNotification(sender: nEvent.publicKey, owner: self.accountPubkey,
+                                        accounts: AccountsState.shared.accounts,
+                                        followsOnly: SettingsStore.shared.receiveLocalNotificationsLimitToFollows) else { return }
+
+        // Only continue if sender is in WoT, or if WoT is disabled
+        guard (!WOT_FILTER_ENABLED()) || WebOfTrust.shared.isAllowed(nEvent.publicKey) else {
+            return
+        }
+
+        // Show notification on Mac: Only if the conversation is not currently in view
+        // On iOS: Only if app is in background
+        let conversationIsActive = IS_CATALYST && !AppState.shared.appIsInBackground && self.activeConversationId == conversationId
+        if !conversationIsActive && (IS_CATALYST || AppState.shared.appIsInBackground) {
+            let accountPubkey = self.accountPubkey
+            let senderPubkey = nEvent.publicKey
+            bg().perform {
+                let name = contactUsername(fromPubkey: senderPubkey)
+                Task { @MainActor in
+                    guard AccountsState.shared.activeAccountPublicKey == accountPubkey else { return }
+                    await scheduleDMNotification(name: name, senderPubkey: senderPubkey, pubkey: accountPubkey)
+                }
+            }
+        }
     }
 
     @MainActor

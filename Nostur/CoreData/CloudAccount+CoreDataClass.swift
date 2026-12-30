@@ -59,7 +59,7 @@ public class CloudAccount: NSManagedObject {
     }
     
     public func getFollowingPublicKeys(includeBlocked: Bool = false) -> Set<String> {
-        let withSelfIncluded = Set([publicKey]).union(followingPubkeys)
+        let withSelfIncluded = followingMembership.people.union([publicKey])
         if includeBlocked {
             return withSelfIncluded
         }
@@ -128,15 +128,20 @@ public class CloudAccount: NSManagedObject {
         }
     }
 
-    // Cache because:  20.00 ms    0.1%    10.00 ms                 CloudAccount.privateFollowingPubkeys.getter
-    var followingPubkeysCache: Set<String> = []
-    var privateFollowingPubkeysCache: Set<String> = []
+    // CloudKit merges and rollbacks can bypass the Swift setters. Reuse a
+    // parsed set only while the managed field still contains its source.
+    struct FollowingKeysCache {
+        let source: String
+        let people: Set<String>
+    }
+    var followingPubkeysCache: FollowingKeysCache?
+    var privateFollowingPubkeysCache: FollowingKeysCache?
 
     func invalidateFollowingCaches() {
-        followingPubkeysCache = []
-        privateFollowingPubkeysCache = []
+        followingPubkeysCache = nil
+        privateFollowingPubkeysCache = nil
     }
-    
+
     var npub: String {
         // Logout can invalidate the account while SwiftUI still holds a row for it.
         // Do not trap on cleared attributes or cache a value across key changes.

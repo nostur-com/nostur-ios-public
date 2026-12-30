@@ -2128,7 +2128,7 @@ public final class NewPostModel: ObservableObject {
 
         let accountPubkey = activeAccount.publicKey
         loadRecentCustomEmojiIds(for: accountPubkey)
-        let followedPubkeys = activeAccount.followingPubkeys.union(activeAccount.pendingSilentFollows)
+        let followedPubkeys = activeAccount.followingMembership.followedAuthors
         let savedSetKeys = SavedCustomEmojiSetsStore.shared.savedSetKeys(for: accountPubkey)
         let savedSetOwnerPubkeys = SavedCustomEmojiSetsStore.shared.savedOwnerPubkeys(for: accountPubkey)
         let candidatePubkeys = Array(followedPubkeys.union(savedSetOwnerPubkeys))
@@ -2185,7 +2185,7 @@ public final class NewPostModel: ObservableObject {
     func findMoreEmojiSetsFromRelays() {
         guard !isFindingMoreEmojiSets else { return }
         guard let activeAccount else { return }
-        let followedPubkeys = activeAccount.followingPubkeys.union(activeAccount.pendingSilentFollows)
+        let followedPubkeys = activeAccount.followingMembership.followedAuthors
             .union([activeAccount.publicKey])
         guard !followedPubkeys.isEmpty else { return }
 
@@ -2228,8 +2228,7 @@ public final class NewPostModel: ObservableObject {
         let accountPubkey = activeAccount.publicKey
         guard !didAutoFetchEmptyEmojiPickerForAccountPubkeys.contains(accountPubkey) else { return }
 
-        let followedPubkeys = activeAccount.followingPubkeys
-            .union(activeAccount.pendingSilentFollows)
+        let followedPubkeys = activeAccount.followingMembership.followedAuthors
             .union([accountPubkey])
         guard !followedPubkeys.isEmpty else { return }
 

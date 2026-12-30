@@ -105,7 +105,7 @@ enum WoTBackgroundRefresh {
               let pubkey = UserDefaults.standard.string(forKey: SettingsStore.Keys.mainWoTaccountPubkey),
               let account = try? CloudAccount.fetchAccount(publicKey: pubkey, context: viewContext()) else { return true }
         guard refreshIsDue(account: pubkey) else { return true }
-        let authors = account.getFollowingPublicKeys(includeBlocked: true).subtracting(account.privateFollowingPubkeys).subtracting([pubkey])
+        let authors = account.followingMembership.people.subtracting(account.privateFollowingPubkeys).subtracting([pubkey])
         guard authors.count > 10 else { return true }
         let dunbar = UserDefaults.standard.object(forKey: "wotDunbarNumber") as? Int ?? 1000
         let relays = Set(CloudRelay.fetchAll(context: viewContext()).map { $0.toStruct() }
@@ -197,7 +197,7 @@ enum WoTBackgroundRefresh {
                       UserDefaults.standard.string(forKey: SettingsStore.Keys.mainWoTaccountPubkey) == account,
                       (UserDefaults.standard.object(forKey: "wotDunbarNumber") as? Int ?? 1000) == dunbar,
                       let current = try? CloudAccount.fetchAccount(publicKey: account, context: viewContext()) else { return false }
-                return current.getFollowingPublicKeys(includeBlocked: true).subtracting(current.privateFollowingPubkeys).subtracting([account]) == authors
+                return current.followingMembership.people.subtracting(current.privateFollowingPubkeys).subtracting([account]) == authors
             }
             guard stillValid else { return false }
             try Task.checkCancellation()

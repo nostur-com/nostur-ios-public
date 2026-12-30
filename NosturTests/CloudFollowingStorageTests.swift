@@ -1367,6 +1367,79 @@ extension CloudFollowingStorageTests {
 #if DEBUG
 extension CloudFollowingStorageTests {
     @MainActor
+    func testProtectedReadsFollowAccountSwitchAndWaitForEditedRevision() async throws {
+        typealias Storage = CloudFollowingStorage
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("switch.sqlite"))
+        defer { try? close(store) }
+        let context = store.viewContext
+        let entity = try XCTUnwrap(store.managedObjectModel.entitiesByName["CloudAccount"])
+        let first = CloudAccount(entity: entity, insertInto: context)
+        let second = CloudAccount(entity: entity, insertInto: context)
+        let owner = String(repeating: "a", count: 64)
+        let other = String(repeating: "b", count: 64)
+        first.publicKey = owner
+        second.publicKey = other
+        let original = Set((1...1000).map { String(format: "%064x", $0) })
+        first.followingPubkeys = original
+        second.followingPubkeys = [owner]
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let cache = FollowingReadCache.shared
+        defer { cache.replace([:]) }
+        func read(_ active: String) async throws -> Storage.ReadComparison? {
+            try await FollowingLiveComparison.evaluate(directory: root, container: store, cache: cache) {
+                Storage.ReadInput([first, second], active: active)
+            }
+        }
+
+        let source = FollowingMigration(owner: owner, rows: [LegacyFollowingRow(first)])
+        let capture = try await journal.capture(source)
+        try await Storage.copyInitial(capture, journal: journal, in: store)
+        let baseline = try await read(owner)
+        XCTAssertEqual(baseline, .init(activeMatched: true, matched: 1, waiting: 1))
+        let switched = try await read(other)
+        XCTAssertEqual(switched, .init(matched: 1, waiting: 1))
+        XCTAssertNil(second.followingMembership.revisionID)
+        XCTAssertEqual(second.followingMembership.people, [owner])
+        let delayed = try await journal.capture(FollowingMigration(owner: other, rows: [LegacyFollowingRow(second)]))
+        try await Storage.copyInitial(delayed, journal: journal, in: store)
+        let delivered = try await read(other)
+        XCTAssertEqual(delivered, .init(activeMatched: true, matched: 2))
+        XCTAssertEqual(second.followingMembership.revisionID, delayed.id)
+        XCTAssertEqual(first.followingMembership.revisionID, capture.id)
+
+        // Same count, different people. Never keep displaying the removed key.
+        let initial = try await journal.verify(capture, in: store)
+        let buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: initial)
+        let edited = original.subtracting([String(format: "%064x", 1)]).union([other])
+        first.followingPubkeys = edited
+        XCTAssertNil(first.followingMembership.revisionID)
+        XCTAssertEqual(first.followingMembership.people, edited)
+        try context.save()
+        try await buffer.recordAccepted(FollowingMigration(owner: owner, rows: [LegacyFollowingRow(first)]))
+        let grouped = try await read(owner)
+        XCTAssertEqual(grouped, .init(matched: 1, pending: 1))
+        try await buffer.background()
+        let offline = try await read(owner)
+        XCTAssertEqual(offline, grouped)
+        XCTAssertNil(first.followingMembership.revisionID)
+        XCTAssertEqual(second.followingMembership.revisionID, delayed.id)
+        let state = await buffer.snapshot()
+        try await Storage.append(state, in: store)
+        let caughtUp = try await read(owner)
+        XCTAssertEqual(caughtUp, .init(activeMatched: true, matched: 2))
+        let background = store.newBackgroundContext()
+        try await background.perform {
+            let row = try XCTUnwrap(CloudAccount.fetchAccount(publicKey: owner, context: background))
+            XCTAssertEqual(row.followingMembership.revisionID, state.current.revision.id)
+            XCTAssertEqual(row.followingMembership.people, edited)
+        }
+    }
+
+    @MainActor
     func testLiveComparisonUsesAppSnapshotAndDiscardsStaleResults() async throws {
         typealias Storage = CloudFollowingStorage
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -1392,35 +1465,65 @@ extension CloudFollowingStorageTests {
         let capture = try await journal.capture(source)
         try await Storage.copyInitial(capture, journal: journal, in: store)
         let rows = [account, missing]
+        let cache = FollowingReadCache()
         func read() async throws -> Storage.ReadComparison? {
-            try await FollowingLiveComparison.evaluate(directory: root, container: store) {
+            try await FollowingLiveComparison.evaluate(directory: root, container: store, cache: cache) {
                 Storage.ReadInput(rows, active: owner)
             }
         }
         let baseline = try await read()
         XCTAssertEqual(baseline, .init(activeMatched: true, matched: 1, missingLegacy: 1))
+        XCTAssertEqual(cache.resolve(account).revisionID, capture.id)
+        XCTAssertNil(cache.resolve(missing).revisionID)
+        let background = store.newBackgroundContext()
+        try await background.perform {
+            let row = try XCTUnwrap(CloudAccount.fetchAccount(publicKey: owner, context: background))
+            let value = cache.resolve(row)
+            XCTAssertEqual(value.revisionID, capture.id)
+            XCTAssertEqual(value.people, row.toStruct().followingPubkeys)
+            XCTAssertEqual(value.hashtags, row.toStruct().followingHashtags)
+            XCTAssertEqual(value.feedAuthors, [person, owner])
+        }
+        // Imported fields bypass the convenience setters, including the
+        // private overlap check. Rollback must also restore both caches.
+        account.followingPubkeys_ = other
+        XCTAssertNil(cache.resolve(account).revisionID)
+        XCTAssertEqual(cache.resolve(account).people, [other])
+        account.followingPubkeys_ = person
+        account.privateFollowingPubkeys = [other]
+        XCTAssertEqual(cache.resolve(account).revisionID, capture.id)
+        account.privateFollowingPubkeys_ = person
+        XCTAssertNil(cache.resolve(account).revisionID)
+        XCTAssertEqual(account.privateFollowingPubkeys, [person])
+        context.rollback()
+        XCTAssertTrue(account.privateFollowingPubkeys.isEmpty)
+        XCTAssertEqual(cache.resolve(account).revisionID, capture.id)
+
         let original = Storage.ReadInput(rows, active: owner)
         // The view context has newer edits than SQLite. Comparing only the
         // two persisted rows would incorrectly report a match.
         account.followingPubkeys = [other]
+        XCTAssertNil(cache.resolve(account).revisionID)
+        XCTAssertEqual(cache.resolve(account).people, [other])
         let edited = try await read()
         XCTAssertEqual(edited, .init(missingLegacy: 1, different: 1))
         XCTAssertEqual(account.followingPubkeys, [other])
         XCTAssertTrue(context.hasChanges)
         let unsaved = Storage.ReadInput(rows, active: owner)
         context.rollback()
-        account.invalidateFollowingCaches()
         let switched = Storage.ReadInput(rows, active: other)
         for replacement in [unsaved, switched, nil] {
             var calls = 0
-            let stale = try await FollowingLiveComparison.evaluate(directory: root, container: store) {
+            let stale = try await FollowingLiveComparison.evaluate(directory: root, container: store, cache: cache) {
                 calls += 1
                 return calls == 1 ? original : replacement
             }
             XCTAssertNil(stale)
+            XCTAssertNil(cache.resolve(account).revisionID)
         }
         let stable = try await read()
         XCTAssertEqual(stable, baseline)
+        XCTAssertEqual(cache.resolve(account).revisionID, capture.id)
         XCTAssertFalse(context.hasChanges)
         XCTAssertNil(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
     }

@@ -64,11 +64,7 @@ struct SpamFilteringSettings: View {
                             .foregroundColor(.secondary)
                     }
                     .onChange(of: wotDunbarNumber) { newValue in
-                        bg().perform {
-                            guard let account = account() else { return }
-                            let wotFollowingPubkeys = account.getFollowingPublicKeys(includeBlocked: true).subtracting(account.privateFollowingPubkeys) // We don't include silent follows in WoT
-                            wot.localReload(wotFollowingPubkeys: wotFollowingPubkeys)
-                        }
+                        bg().perform { wot.localReload() }
                     }
                 }
                 

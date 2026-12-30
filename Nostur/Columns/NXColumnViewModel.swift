@@ -1998,6 +1998,55 @@ class NXColumnViewModel: ObservableObject {
         }
     }
 
+    /// One immutable decision for pending previews and saved background events.
+    struct OwnPostFilter: Sendable {
+        enum Destination: Sendable { case following, picture, vine, yak, list }
+        let authors: Set<String>
+        let destination: Destination
+        let separateKinds: Set<Int>
+
+        @MainActor
+        init(_ config: NXColumnConfig) {
+            switch config.columnType {
+            case .following(let feed):
+                destination = .following
+                separateKinds = feed.kinds.isEmpty ? currentSeparateFeedKindsToRemove() : []
+            case .picture:
+                destination = .picture
+                separateKinds = []
+            case .vine:
+                destination = .vine
+                separateKinds = []
+            case .yak:
+                destination = .yak
+                separateKinds = []
+            case .pubkeys(let feed):
+                destination = .list
+                separateKinds = []
+                authors = feed.contactPubkeys
+                return
+            default:
+                destination = .list
+                separateKinds = []
+                authors = []
+                return
+            }
+            authors = config.account?.followingMembership.publicAuthors ?? Set([config.accountPubkey].compactMap { $0 })
+        }
+
+        func accepts(author: String, kind: Int64, pictureTag: Bool) -> Bool {
+            guard authors.contains(author) else { return false }
+            let picture = kind == 20 || (kind == 1 && pictureTag)
+            switch destination {
+            case .following: return !picture && !separateKinds.contains(Int(kind))
+            case .picture: return picture
+            case .vine: return kind == 34236
+            case .yak: return kind == 1222 || kind == 1244
+            case .list: return true
+            }
+        }
+    }
+
     @MainActor
     private func listenForOwnNewPostSaved(_ config: NXColumnConfig) {
         guard newPostSavedSub == nil else { return }
@@ -2005,98 +2054,49 @@ class NXColumnViewModel: ObservableObject {
             .merge(with: receiveNotification(.pendingProofPost))
             .merge(with: receiveNotification(.publishedProofPost))
             .sink { [weak self] notification in
-                guard let self else { return }
-                if let publication = notification.object as? PublishedProofPost {
-                    self.replacePendingProofPost(publication)
-                    return
-                }
-
-                let pubkeys: Set<String> = switch config.columnType {
-                case .pubkeys(let feed):
-                    feed.contactPubkeys
-                case .following(_):
-                    (config.account?.followingPubkeys ?? []).union(Set([config.accountPubkey ?? ""]))
-                case .picture(_), .vine(_), .yak(_):
-                    (config.account?.followingPubkeys ?? []).union(Set([config.accountPubkey ?? ""]))
-                default:
-                    []
-                }
-
-                if let pending = notification.object as? PendingProofPostPresentation {
-                    let post = pending.post
-                    if let relay = pending.relay {
-                        guard case .relays(let feed) = config.columnType,
-                              feed.relaysData.contains(where: { $0.id == relay.id }) else { return }
-                    } else {
-                        guard pubkeys.contains(post.pubkey) else { return }
-                        let isPicture = post.kind == 20 || (post.kind == 1 && post.kTag == "20")
-                        switch config.columnType {
-                        case .yak where post.kind != 1222 && post.kind != 1244: return
-                        case .vine where post.kind != 34236: return
-                        case .picture where !isPicture: return
-                        case .following(let feed):
-                            guard !isPicture else { return }
-                            if feed.kinds.isEmpty && currentSeparateFeedKindsToRemove().contains(Int(post.kind)) { return }
-                        default: break
-                        }
-                    }
-                    self.putOnScreen([post], config: config, revealAtTop: self.isVisible)
-                    return
-                }
-
-                let currentIdsOnScreen = self.currentIdsOnScreen
-                let repliesEnabled = config.repliesEnabled
-                let followingSeparateFeedKinds: Set<Int> = switch config.columnType {
-                case .following(let feed) where feed.kinds.isEmpty:
-                    currentSeparateFeedKindsToRemove()
-                default:
-                    []
-                }
-                
-                let event = notification.object as! Event
-                bg().perform { [weak self] in
-                    // Make sure the post is not a reply or that replies are enabled for this feed
-                    guard event.replyToId == nil || repliesEnabled else { return }
-
-                    // Keep live inserts consistent with local and relay loads. When a
-                    // dedicated media feed is enabled, its posts belong there instead
-                    // of temporarily appearing in Following until the next reload.
-                    if followingSeparateFeedKinds.contains(Int(event.kind)) {
-                        return
-                    }
-                    
-                    // Only kind 1222/1244 on yak-only feed
-                    if case .yak(_) = config.columnType, (event.kind != 1222 && event.kind != 1244) {
-                        return
-                    }
-                    
-                    // Only kind 34236 on picture-only feed
-                    if case .vine(_) = config.columnType, event.kind != 34236 {
-                        return
-                    }
-                    
-                    // Only kind 20 on picture-only feed
-                    if case .picture(_) = config.columnType, (event.kind != 20 && !(event.kind == 1 && event.kTag == 20)) {
-                        return
-                    }
-                    
-                    // No kind 20 on following feed
-                    if case .following(_) = config.columnType, (event.kind == 20 || (event.kind == 1 && event.kTag == 20))  {
-                        return
-                    }
-                    
-                    
-                    guard pubkeys.contains(event.pubkey), !currentIdsOnScreen.contains(event.id) else { return }
-                    EventRelationsQueue.shared.addAwaitingEvent(event, debugInfo: "NXColumnViewModel.listenForOwnNewPostSaved")
-                    // If we are not hiding replies, we render leafs + parents --> withParents: true
-                    //     and we don't load replies (withReplies) because any reply we follow should already be its own leaf (PostOrThread)
-                    // If we are hiding replies (view), we show mini pfp replies instead, for that we need reply info: withReplies: true
-                    let newOwnPost = NRPost(event: event, withParents: repliesEnabled, withReplies: !repliesEnabled, withRepliesCount: true, cancellationId: event.cancellationId)
-                    Task { @MainActor in
-                        self?.putOnScreen([newOwnPost], config: config)
-                    }
-                }
+                // All producers post on main. Keep pending and published rows in order.
+                MainActor.assumeIsolated { self?.insertOwnPost(notification, config: config) }
             }
+    }
+
+    @MainActor
+    private func insertOwnPost(_ notification: Notification, config: NXColumnConfig) {
+        if let publication = notification.object as? PublishedProofPost {
+            self.replacePendingProofPost(publication)
+            return
+        }
+
+        let filter = OwnPostFilter(config)
+        if let pending = notification.object as? PendingProofPostPresentation {
+            let post = pending.post
+            if let relay = pending.relay {
+                guard case .relays(let feed) = config.columnType,
+                      feed.relaysData.contains(where: { $0.id == relay.id }) else { return }
+            } else {
+                guard filter.accepts(author: post.pubkey, kind: post.kind, pictureTag: post.kTag == "20") else { return }
+            }
+            putOnScreen([post], config: config, revealAtTop: isVisible)
+            return
+        }
+
+        guard let eventID = (notification.object as? Event)?.objectID else { return }
+        let existing = currentIdsOnScreen
+        let repliesEnabled = config.repliesEnabled
+        let insert: @MainActor @Sendable (NRPost) -> Void = { [weak self] post in
+            guard let self, self.config == config else { return }
+            self.putOnScreen([post], config: config)
+        }
+        let context = bg()
+        context.perform {
+            guard let event = (context.registeredObject(for: eventID) ?? (try? context.existingObject(with: eventID))) as? Event,
+                  !event.isDeleted, event.replyToId == nil || repliesEnabled,
+                  filter.accepts(author: event.pubkey, kind: event.kind, pictureTag: event.kTag == 20),
+                  !existing.contains(event.id) else { return }
+            EventRelationsQueue.shared.addAwaitingEvent(event, debugInfo: "NXColumnViewModel.listenForOwnNewPostSaved")
+            let post = NRPost(event: event, withParents: repliesEnabled, withReplies: !repliesEnabled,
+                              withRepliesCount: true, cancellationId: event.cancellationId)
+            Task { @MainActor in insert(post) }
+        }
     }
 
     @MainActor
@@ -2255,9 +2255,7 @@ class NXColumnViewModel: ObservableObject {
             switch source {
             case .follows:
                 if let account = feed.account {
-                    config.mediaAllowedPubkeysSnapshot = account.followingPubkeys
-                        .union(account.pendingSilentFollows)
-                        .union([account.publicKey])
+                    config.mediaAllowedPubkeysSnapshot = account.followingMembership.feedAuthors
                 }
                 else {
                     config.mediaAllowedPubkeysSnapshot = []
@@ -2268,9 +2266,7 @@ class NXColumnViewModel: ObservableObject {
                 // different main account or has not finished rebuilding yet.
                 let feedAccountPubkeys: Set<String>
                 if let account = feed.account {
-                    feedAccountPubkeys = account.followingPubkeys
-                        .union(account.pendingSilentFollows)
-                        .union([account.publicKey])
+                    feedAccountPubkeys = account.followingMembership.feedAuthors
                 }
                 else {
                     feedAccountPubkeys = []
@@ -3460,8 +3456,7 @@ class NXColumnViewModel: ObservableObject {
                 AppState.shared.rawExplorePubkeys
             }
             else if let account = feed.account {
-                account.followingPubkeys.union(Set([account.publicKey]))
-                    .union(account.pendingSilentFollows)
+                account.followingMembership.feedAuthors
             }
             else {
                 []
@@ -3775,25 +3770,11 @@ class NXColumnViewModel: ObservableObject {
         if config.accountPubkey == EXPLORER_PUBKEY { ExploreDiscovery.shared.refreshIfNeeded() }
         switch config.columnType {
         case .following(let feed):
-            // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
-            let ownPubkey: Set<String> = if let account = feed.account {
-                Set([account.publicKey])
-            }
-            else {
-                Set<String>()
-            }
-            
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
             else if let membership { membership.realtimeAuthors() }
-            else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
-                Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
-            }
-            else {
-                followingPubkeys.union(ownPubkey)
-            }
+            else { feed.account?.followingMembership.requestAuthors() ?? [] }
             
             guard !pubkeys.isEmpty else { return }
             
@@ -3822,31 +3803,14 @@ class NXColumnViewModel: ObservableObject {
                 return
             }
 
-            // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
-            let ownPubkey: Set<String> = if let account = feed.account {
-                Set([account.publicKey])
-            }
-            else {
-                Set<String>()
-            }
-            
+            let members = feed.account?.followingMembership
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
             else if let membership { membership.realtimeAuthors() }
-            else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
-                Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
-            }
-            else {
-                followingPubkeys.union(ownPubkey)
-            }
-            
-            let followingHashtags: Set<String> = (feed.account?.followingHashtags ?? [])
-            let hashtags: Set<String> = if (followingHashtags.count + pubkeys.count) <= 2000, let account = feed.account {
-                account.followingHashtags
-            }
-            else { [] } // Skip hashtags if filter is too large
+            else { members?.requestAuthors() ?? [] }
+            let tags = members?.hashtags ?? []
+            let hashtags: Set<String> = tags.count + pubkeys.count <= 2000 ? tags : []
             
             guard pubkeys.count > 0 || hashtags.count > 0 else { return }
             
@@ -3986,24 +3950,10 @@ class NXColumnViewModel: ObservableObject {
         switch config.columnType {
         case .following(let feed):
             
-            // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
-            let ownPubkey: Set<String> = if let account = feed.account {
-                Set([account.publicKey])
-            }
-            else {
-                Set<String>()
-            }
-            
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
-            else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
-                Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
-            }
-            else {
-                followingPubkeys.union(ownPubkey)
-            }
+            else { feed.account?.followingMembership.requestAuthors() ?? [] }
             
             // Remove picture/yak/vine kinds from main following feed, but only if their seperate feeds are enabled and not desktop columns
             let removeSeperateFeedKinds = currentSeparateFeedKindsToRemove()
@@ -4061,30 +4011,13 @@ class NXColumnViewModel: ObservableObject {
                 })
             }
 
-            // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
-            let ownPubkey: Set<String> = if let account = feed.account {
-                Set([account.publicKey])
-            }
-            else {
-                Set<String>()
-            }
-            
+            let members = feed.account?.followingMembership
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
-            else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
-                Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
-            }
-            else {
-                followingPubkeys.union(ownPubkey)
-            }
-            
-            let followingHashtags: Set<String> = (feed.account?.followingHashtags ?? [])
-            let hashtags: Set<String> = if (followingHashtags.count + pubkeys.count) <= 2000, let account = feed.account {
-                account.followingHashtags
-            }
-            else { [] } // Skip hashtags if filter is too large
+            else { members?.requestAuthors() ?? [] }
+            let tags = members?.hashtags ?? []
+            let hashtags: Set<String> = tags.count + pubkeys.count <= 2000 ? tags : []
             
             let removeKinds: Set<Int> = [
                 since == nil ? 5 : -1
@@ -4349,24 +4282,10 @@ class NXColumnViewModel: ObservableObject {
 #endif
         switch config.columnType {
         case .following(let feed):
-            // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
-            let ownPubkey: Set<String> = if let account = feed.account {
-                Set([account.publicKey])
-            }
-            else {
-                Set<String>()
-            }
-            
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
-            else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
-                Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
-            }
-            else {
-                followingPubkeys.union(ownPubkey)
-            }
+            else { feed.account?.followingMembership.requestAuthors() ?? [] }
             
             guard !pubkeys.isEmpty else { return false }
              
@@ -4396,30 +4315,13 @@ class NXColumnViewModel: ObservableObject {
                 return true
             }
 
-            // Make sure max pubkeys is < 2000 (relay limits)
-            let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
-            let ownPubkey: Set<String> = if let account = feed.account {
-                Set([account.publicKey])
-            }
-            else {
-                Set<String>()
-            }
-            
+            let members = feed.account?.followingMembership
             let pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                 AppState.shared.remoteExplorePubkeys
             }
-            else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
-                Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
-            }
-            else {
-                followingPubkeys.union(ownPubkey)
-            }
-            
-            let followingHashtags: Set<String> = (feed.account?.followingHashtags ?? [])
-            let hashtags: Set<String> = if (followingHashtags.count + pubkeys.count) <= 2000, let account = feed.account {
-                account.followingHashtags
-            }
-            else { [] } // Skip hashtags if filter is too large
+            else { members?.requestAuthors() ?? [] }
+            let tags = members?.hashtags ?? []
+            let hashtags: Set<String> = tags.count + pubkeys.count <= 2000 ? tags : []
             
             guard pubkeys.count > 0 || hashtags.count > 0 else { return false }
             
@@ -6253,6 +6155,7 @@ extension NXColumnViewModel {
         }
     }
     
+    @MainActor
     private func fetchProfiles(_ config: NXColumnConfig) {
         guard let feed = config.feed else { return }
         let since: Int? = if let profilesFetchedAt = feed.profilesFetchedAt {
@@ -6266,24 +6169,10 @@ extension NXColumnViewModel {
         
         switch config.columnType {
         case .following(let feed), .picture(let feed), .vine(let feed), .yak(let feed):
-                // Make sure max pubkeys is < 2000 (relay limits)
-                let followingPubkeys = (feed.account?.followingPubkeys ?? []).union(feed.account?.pendingSilentFollows ?? [])
-                let ownPubkey: Set<String> = if let account = feed.account {
-                    Set([account.publicKey])
-                }
-                else {
-                    Set<String>()
-                }
-                
                 pubkeys = if feed.accountPubkey == EXPLORER_PUBKEY {
                     AppState.shared.remoteExplorePubkeys
                 }
-                else if followingPubkeys.count > 1999 { // Take random 1999 + own pubkey if filter is too large
-                    Set(followingPubkeys.shuffled().prefix(1999)).union(ownPubkey)
-                }
-                else {
-                    followingPubkeys.union(ownPubkey)
-                }
+                else { feed.account?.followingMembership.requestAuthors() ?? [] }
             
             case .pubkeys(let feed), .followSet(let feed), .followPack(let feed):
                 pubkeys = feed.contactPubkeys.count <= 2000 ? feed.contactPubkeys : Set(feed.contactPubkeys.shuffled().prefix(2000))
