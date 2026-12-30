@@ -695,8 +695,9 @@ final class FollowingStartupCheck {
                 held = nil
             }
             switch result {
-            case .current, .resolved:
-                guard FollowingStore.Snapshot(account).matches(event) else { return }
+            case .current(let read), .resolved(let read, _):
+                let snapshot = FollowingStore.Snapshot(account)
+                guard read.matches(snapshot), snapshot.matches(event) else { return }
                 guardian.followingStore.merged(account)
                 blocked = false
                 authorizedRestoreID = nil

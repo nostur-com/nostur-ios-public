@@ -1030,7 +1030,10 @@ extension FollowListProtectionTests {
         XCTAssertEqual(try saved.current.revision.unpack(), expected)
         let after = try await restart()
         if choice == .remove {
-            XCTAssertEqual(after.decision, .resolved(saved.current.revision.id))
+            let resolved = CloudFollowingStorage.ProtectedRead(owner: owner, revisionID: saved.current.revision.id,
+                                                               people: expected, hashtags: ["after"])
+            XCTAssertEqual(after.decision, .resolved(resolved, pendingSync: true))
+            XCTAssertNil(after.decision?.protectedRead)
             XCTAssertTrue(guardian.canPublishContactList(for: account))
             // A delayed client republishes the pre-removal list with a newer timestamp.
             let stale = try list(of: account, follows: [lost, retained], hashtags: ["before"], createdAt: 1_700_000_001)

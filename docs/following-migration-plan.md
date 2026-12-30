@@ -223,6 +223,26 @@ Use a normal private CloudFeed of type pubkeys with sharing off and no public li
 
 ## 5. Switch public reads and writes to protected storage
 
+### 5A. Return verified public membership
+
+Return the owner, revision ID, public keys and hashtags from the same pinned store generation that passed the startup assessment. Only a current head or a resolution matching the stored head exposes a read. Guardian can honor a durable user decision that matches the signed list while the protected head is still catching up. Missing data, local edits awaiting sync, recovery reviews and conflicts stay distinct from an intentionally empty list. Recheck the account and membership when applying an asynchronous result. This comparison does not authorize publication. Production reads and writes still use CloudAccount and Guardian.
+
+Verification so far covers 85 passing simulator tests, including a 1,000-to-one replacement and restart after an accepted removal. Simulator build `1af048d9` launched and Mac Catalyst Debug built successfully. Physical-device comparisons are still pending.
+
+### 5B. Exercise competing and delayed changes
+
+Next, use independent SQLite stores to simulate two devices making their first copy offline. Deliver the heads and revisions in different orders, replay duplicate imports and interrupt a restart. Test identical and divergent sources, including an older client replacing 1,000 follows with one. Require convergence only when the evidence agrees. On disagreement retain all recovery evidence, withhold the protected read and publish nothing. Exercise the same cases with an edit or account switch while a verification is in flight.
+
+### 5C. Compare read paths before switching
+
+Run the protected reader alongside the existing account snapshot on iPhone, iPad and Mac. Compare exact public keys and hashtags per account, with no logging of membership. Verify restarts, actual reinstall and delayed iCloud before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
+
+### 5D. Move edits and publication
+
+Persist accepted changes to protected storage before publication. Keep the compatibility mirror and Guardian checks, including a final check for a changed owner, revision, review or queued signature. Test crashes on either side of each save and dispatch. A retry must never sign or publish twice.
+
+### Release checks
+
 Before switching, test concurrent first migration, independent offline edits, mixed client versions, duplicate records, interrupted restores and restarts at save boundaries. Verify a real reinstall and delayed, unavailable or quota-limited iCloud, including local deletion propagation. Recheck competing writes between server confirmation and cleanup. Resolve all unexplained differences per account before switching it. Never republish automatically on retry.
 
 Enable per account only after verified migration. Use the protected list for startup, feeds, background tasks, publishing and Guardian. Audit remaining CloudAccount readers, cached AccountData, web of trust, background notifications, DMs and maintenance. Keep the legacy compatibility path until older writers and delayed imports have been tested.

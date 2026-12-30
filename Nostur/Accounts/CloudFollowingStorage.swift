@@ -556,20 +556,43 @@ extension CloudFollowingStorage {
 #endif
 
 extension CloudFollowingStorage {
+    /// Immutable public membership from the same store generation as the
+    /// validated head. Never construct this from a relay or a legacy fallback.
+    struct ProtectedRead: Equatable, Sendable {
+        let owner: String
+        let revisionID: UUID
+        let people: Set<String>
+        let hashtags: Set<String>
+
+        func matches(_ snapshot: FollowingStore.Snapshot) -> Bool {
+            owner == snapshot.key && people == snapshot.people && hashtags == snapshot.hashtags
+                && people.isDisjoint(with: snapshot.silent)
+        }
+    }
+
     /// An assessment of a single pinned store generation. No case grants
     /// permission to sign, publish, mutate legacy rows or advance a head.
     enum StartupDecision: Equatable, Sendable {
         case waiting
         case conflict
-        case current(UUID)
+        case current(ProtectedRead)
         case localEdits(UUID)
         case pendingReview(UUID)
         case reconcile(FollowingRecoveryHistory.Reconciliation)
         case resumeMerge(UUID)
-        case resolved(UUID)
+        // A durable choice matching the signed event can finish Guardian's
+        // review before the protected head has caught up on this device.
+        case resolved(ProtectedRead, pendingSync: Bool)
         case awaitingRelay(UUID)
         case finishLocalRestore(LegacyFollowingRow, Set<String>, Set<String>)
         case review(StartupReview)
+
+        var protectedRead: ProtectedRead? {
+            switch self {
+            case .current(let read), .resolved(let read, pendingSync: false): return read
+            default: return nil
+            }
+        }
     }
 
     struct StartupReview: Equatable, Sendable {
@@ -741,6 +764,7 @@ extension CloudFollowingStorage {
                       trusted.hashtags == tags.sorted(),
                       tags.allSatisfy({ !$0.isEmpty && $0.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil })
                 else { return .conflict }
+                let read = ProtectedRead(owner: trusted.owner, revisionID: trusted.id, people: people, hashtags: tags)
                 if let event {
                     guard event.kind == .contactList, event.publicKey == owner,
                           (try? event.verified(logInvalidID: false)) == true else { return .conflict }
@@ -750,7 +774,7 @@ extension CloudFollowingStorage {
                     if let resolution = history?.resolution, resolution.revisionID == trusted.id,
                        history?.review == nil {
                         if legacy.people == people && legacy.hashtags == tags && matchesRow {
-                            return .resolved(trusted.id)
+                            return .resolved(read, pendingSync: offline)
                         }
                         if event.id == resolution.eventID, resolution.choice != .remove {
                             if legacy.people == people && legacy.hashtags == tags { return .awaitingRelay(trusted.id) }
@@ -763,7 +787,7 @@ extension CloudFollowingStorage {
                     guard matchesRow else { return .conflict }
                 }
                 if legacy.people == people && legacy.hashtags == tags {
-                    return offline ? .localEdits(trusted.id) : .current(id)
+                    return offline ? .localEdits(trusted.id) : .current(read)
                 }
                 // A stale legacy row must never resurrect an accepted removal.
                 guard !offline else { return .conflict }
