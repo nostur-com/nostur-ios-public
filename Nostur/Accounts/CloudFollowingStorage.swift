@@ -888,6 +888,7 @@ extension CloudFollowingStorage {
     private final class ComparisonContainer: NSPersistentContainer, @unchecked Sendable {}
 
     struct ReadComparison: Equatable, Sendable {
+        var activeMatched = false
         var matched = 0
         var duplicates = 0
         var missingLegacy = 0
@@ -896,6 +897,20 @@ extension CloudFollowingStorage {
         var conflicts = 0
         var pending = 0
         var unreadable = 0
+    }
+
+    struct ReadInput: Equatable, Sendable {
+        let active: String?
+        let accounts: [String: [FollowingStore.Snapshot?]]
+
+        // Capture the same getters used by the app on the rows' own context.
+        init(_ rows: [CloudAccount], active: String? = nil) {
+            self.active = active
+            let eligible = rows.filter { !$0.isDeleted && $0.publicKey_ != GUEST_ACCOUNT_PUBKEY }
+            accounts = Dictionary(grouping: eligible, by: \.publicKey).mapValues { rows in
+                rows.map { $0.followingPubkeys_ == nil ? nil : FollowingStore.Snapshot($0) }
+            }
+        }
     }
 
     /// Inspect only the existing on-device mirror. Starting the normal app
@@ -911,17 +926,16 @@ extension CloudFollowingStorage {
                       NSInferMappingModelAutomaticallyOption: false])
         defer { try? coordinator.remove(store) }
         let context = container.newBackgroundContext()
-        let accounts = try await context.perform {
-            let rows = try context.fetch(CloudAccount.fetchRequest()).filter { $0.publicKey_ != GUEST_ACCOUNT_PUBKEY }
-            return Dictionary(grouping: rows, by: \.publicKey).mapValues { rows in
-                rows.map { row -> FollowingStore.Snapshot? in
-                    guard row.followingPubkeys_ != nil else { return nil }
-                    return FollowingStore.Snapshot(row)
-                }
-            }
+        let input = try await context.perform {
+            ReadInput(try context.fetch(CloudAccount.fetchRequest()))
         }
+        return try await compareReads(input, directory: directory, in: container)
+    }
+
+    static func compareReads(_ input: ReadInput, directory: URL,
+                             in container: NSPersistentContainer) async throws -> ReadComparison {
         var report = ReadComparison()
-        for (owner, snapshots) in accounts {
+        for (owner, snapshots) in input.accounts {
             try Task.checkCancellation()
             guard snapshots.count == 1 else {
                 report.conflicts += 1
@@ -937,7 +951,10 @@ extension CloudFollowingStorage {
                 case .current(let read), .equivalentRoots(let read, _):
                     guard read.matches(snapshot) else { report.different += 1; continue }
                     if case .equivalentRoots = decision { report.duplicates += 1 }
-                    else { report.matched += 1 }
+                    else {
+                        report.matched += 1
+                        if owner == input.active { report.activeMatched = true }
+                    }
                 case .waiting: report.waiting += 1
                 case .membershipMismatch: report.different += 1
                 case .conflict: report.conflicts += 1

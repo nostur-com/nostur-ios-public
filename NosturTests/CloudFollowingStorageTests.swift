@@ -1363,3 +1363,66 @@ extension CloudFollowingStorageTests {
     }
 }
 #endif
+
+#if DEBUG
+extension CloudFollowingStorageTests {
+    @MainActor
+    func testLiveComparisonUsesAppSnapshotAndDiscardsStaleResults() async throws {
+        typealias Storage = CloudFollowingStorage
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("live.sqlite"))
+        defer { try? close(store) }
+        let context = store.viewContext
+        let owner = String(repeating: "a", count: 64)
+        let other = String(repeating: "b", count: 64)
+        let person = String(repeating: "c", count: 64)
+        let entity = try XCTUnwrap(store.managedObjectModel.entitiesByName["CloudAccount"])
+        let account = CloudAccount(entity: entity, insertInto: context)
+        account.publicKey = owner
+        account.followingPubkeys = [person]
+        account.followingHashtags = ["swift"]
+        let missing = CloudAccount(entity: entity, insertInto: context)
+        missing.publicKey = other
+        missing.followingPubkeys_ = nil
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let source = FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)])
+        let capture = try await journal.capture(source)
+        try await Storage.copyInitial(capture, journal: journal, in: store)
+        let rows = [account, missing]
+        func read() async throws -> Storage.ReadComparison? {
+            try await FollowingLiveComparison.evaluate(directory: root, container: store) {
+                Storage.ReadInput(rows, active: owner)
+            }
+        }
+        let baseline = try await read()
+        XCTAssertEqual(baseline, .init(activeMatched: true, matched: 1, missingLegacy: 1))
+        let original = Storage.ReadInput(rows, active: owner)
+        // The view context has newer edits than SQLite. Comparing only the
+        // two persisted rows would incorrectly report a match.
+        account.followingPubkeys = [other]
+        let edited = try await read()
+        XCTAssertEqual(edited, .init(missingLegacy: 1, different: 1))
+        XCTAssertEqual(account.followingPubkeys, [other])
+        XCTAssertTrue(context.hasChanges)
+        let unsaved = Storage.ReadInput(rows, active: owner)
+        context.rollback()
+        account.invalidateFollowingCaches()
+        let switched = Storage.ReadInput(rows, active: other)
+        for replacement in [unsaved, switched, nil] {
+            var calls = 0
+            let stale = try await FollowingLiveComparison.evaluate(directory: root, container: store) {
+                calls += 1
+                return calls == 1 ? original : replacement
+            }
+            XCTAssertNil(stale)
+        }
+        let stable = try await read()
+        XCTAssertEqual(stable, baseline)
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertNil(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+    }
+}
+#endif

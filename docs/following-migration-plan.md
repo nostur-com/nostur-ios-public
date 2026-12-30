@@ -255,7 +255,13 @@ To repeat with a new run UUID, launch `--following-sync-test read <UUID> --cold-
 
 An empty cache during import is inconclusive. Keep the legacy path available and retry after import completion or a later store change. Never rely on a fixed delay or treat missing data as a verified empty list.
 
-Next, run the protected reader alongside the existing account snapshot during normal operation on iPhone, iPad and Mac. Compare exact public keys and hashtags per account, with no logging of membership. Validate normal onboarding and a real-device reinstall on a disposable installation before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
+**Normal operation.** Launch Debug with `--following-live-compare`. The app continues using CloudAccount and its existing sync settings. A separate observer captures each loaded account's public keys, hashtags and private exclusions on the view context. It compares those values with protected reads in background contexts. It discards stale results if the active account or snapshots change or an import intervenes. Account loading, activation, membership changes, foreground refresh and import events schedule a new comparison with one follow-up after 15 seconds. The observer never enrolls a writer, publishes, restores or edits account data.
+
+Only aggregate counts and an active-account match flag appear in the diagnostic log. On iOS the latest timestamped result also replaces `Library/Caches/FollowingLive.txt` for retrieval with devicectl. Relaunch without the flag to stop the observer. Empty account sets produce no successful report.
+
+**Live comparison results.** Normal Mac Catalyst and iPhone launches both matched the active account and every populated list on repeated checks. The missing public field remained separate. No differences, conflicts, duplicates, pending edits or unreadable records were reported. No real follows were edited for the test. The simulator tests cover unsaved edits and discarding stale reports. All 93 focused tests passed, then all 23 storage tests passed again after making the test model explicit. Simulator build `a3f29e76` launched successfully.
+
+Validate normal onboarding and a real-device reinstall on a disposable installation before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
 
 ### 5D. Move edits and publication
 

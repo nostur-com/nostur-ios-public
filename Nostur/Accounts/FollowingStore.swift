@@ -14,6 +14,8 @@ final class FollowingStore {
     @MainActor private var retryCopy: Task<Void, Never>?
     #if DEBUG
     @MainActor var startupChecks: [String: FollowingStartupCheck] = [:]
+    @MainActor private lazy var liveComparison: FollowingLiveComparison? =
+        CommandLine.arguments.contains("--following-live-compare") ? FollowingLiveComparison() : nil
     #endif
 
     @MainActor
@@ -68,6 +70,9 @@ final class FollowingStore {
     /// generated can start without relay evidence.
     @MainActor
     func activate(_ account: CloudAccount) -> Bool {
+        #if DEBUG
+        liveComparison?.schedule()
+        #endif
         entries = entries.filter { $0.value.account != nil }
         guard let entry = entries.removeValue(forKey: account.publicKey),
               entry.account === account, entry.source == .generatedHere else { return false }
@@ -144,6 +149,7 @@ extension FollowingStore {
         enqueueCopy { await $0.forget(key) }
         #if DEBUG
         startupChecks[key] = nil
+        liveComparison?.schedule()
         #endif
         entries[key] = nil
         latest[key] = nil
@@ -183,6 +189,9 @@ extension FollowingStore {
         let old = snapshots[snapshot.key]
         guard old != snapshot else { return }
         snapshots[snapshot.key] = snapshot
+        #if DEBUG
+        liveComparison?.schedule()
+        #endif
         if parallelCopy != nil, origin != .cloud, reviews[snapshot.key] == nil {
             let input = FollowingMigration(owner: snapshot.key, rows: [LegacyFollowingRow(account)])
             let date = Date()
@@ -273,6 +282,9 @@ extension FollowingStore {
 
     @MainActor
     func refreshParallelCopy() {
+        #if DEBUG
+        liveComparison?.schedule()
+        #endif
         guard UserDefaults.standard.bool(forKey: FollowingParallelCopy.enrollmentKey),
               NSClassFromString("XCTestCase") == nil else { return }
         let provider = DataProvider.shared()
@@ -313,3 +325,80 @@ extension FollowingStore {
         enqueueCopy { try await $0.dispatched(event, batch: batch, row: row) }
     }
 }
+
+#if DEBUG
+/// Opt-in observer for the normal app. No enrollment, recovery writer, or
+/// reference to Guardian's publication gates. Never report account identities.
+@MainActor
+final class FollowingLiveComparison {
+    typealias Storage = CloudFollowingStorage
+    private var work: Task<Void, Never>?
+    private var imports: AnyCancellable?
+    private var sequence = 0
+
+    func schedule() {
+        let provider = DataProvider.shared()
+        guard !provider.databaseProblem else { return }
+        let container = provider.container
+        if imports == nil {
+            imports = NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification,
+                                                          object: container)
+                .filter { notification in
+                    let event = notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                        as? NSPersistentCloudKitContainer.Event
+                    return event?.type == .import
+                }
+                .sink { [weak self] _ in
+                    Task { @MainActor in self?.schedule() }
+                }
+        }
+        work?.cancel()
+        work = Task { [weak self] in
+            do {
+                // Coalesce startup, relay and account changes. Check once more
+                // after the app has had time to receive delayed updates.
+                for seconds in [2, 15] {
+                    try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
+                    guard let self else { return }
+                    let report = try await Self.evaluate(directory: NSPersistentContainer.defaultDirectoryURL(),
+                                                         container: container) {
+                        let state = AccountsState.shared
+                        guard !provider.databaseProblem, !provider.hasActiveCloudKitImport else { return nil }
+                        return Storage.ReadInput(state.accounts, active: state.activeAccountPublicKey)
+                    }
+                    try Task.checkCancellation()
+                    guard let report else { continue }
+                    sequence += 1
+                    let message = "FollowingLive #\(sequence) activeMatched=\(report.activeMatched) matched=\(report.matched) duplicates=\(report.duplicates) missingLegacy=\(report.missingLegacy) waiting=\(report.waiting) different=\(report.different) conflicts=\(report.conflicts) pending=\(report.pending) unreadable=\(report.unreadable)"
+                    L.cloud.notice("\(message, privacy: .public)")
+                    #if !targetEnvironment(macCatalyst)
+                    await Self.saveDiagnostic(message)
+                    #endif
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                L.cloud.debug("Live following comparison unavailable.")
+            }
+        }
+    }
+
+    static func evaluate(directory: URL, container: NSPersistentContainer,
+                         capture: @MainActor () -> Storage.ReadInput?) async throws -> Storage.ReadComparison? {
+        guard let before = capture(), !before.accounts.isEmpty else { return nil }
+        let report = try await Storage.compareReads(before, directory: directory, in: container)
+        try Task.checkCancellation()
+        guard before == capture() else { return nil }
+        return report
+    }
+
+    // One aggregate result for retrieval with devicectl, even after detaching
+    // the debugger. Never copy the app's general console or its database.
+    private nonisolated static func saveDiagnostic(_ message: String) async {
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FollowingLive.txt")
+        let line = "\(Date().ISO8601Format()) \(message)\n"
+        try? Data(line.utf8).write(to: file, options: .atomic)
+    }
+}
+#endif
