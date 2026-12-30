@@ -577,7 +577,7 @@ extension CloudFollowingStorage {
         case conflict
         case current(ProtectedRead)
         // Matching offline migrations agree on membership, not on a writable head.
-        case equivalentRoots(ProtectedRead)
+        case equivalentRoots(ProtectedRead, aliases: Set<UUID>)
         case localEdits(UUID)
         case pendingReview(UUID)
         case reconcile(FollowingRecoveryHistory.Reconciliation)
@@ -591,7 +591,7 @@ extension CloudFollowingStorage {
 
         var protectedRead: ProtectedRead? {
             switch self {
-            case .current(let read), .equivalentRoots(let read), .resolved(let read, pendingSync: false): return read
+            case .current(let read), .equivalentRoots(let read, _), .resolved(let read, pendingSync: false): return read
             default: return nil
             }
         }
@@ -714,17 +714,22 @@ extension CloudFollowingStorage {
         }
         let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
         request.predicate = NSPredicate(format: "ownerPubkey == %@", source.owner)
-        var seen = Set<UUID>()
+        var originals = [UUID: Data]()
+        var canonical: FollowingMigration.Revision?
         for row in try context.fetch(request) {
             guard let data = row.payload else { return .waiting }
             let payload = try PropertyListDecoder().decode(Payload.self, from: data)
             guard payload.validFormat, payload.parentID == nil,
                   row.revisionID == payload.revision.id.uuidString, matches(payload.revision) else { return .conflict }
-            seen.insert(payload.revision.id)
+            let id = payload.revision.id
+            if let previous = originals[id], previous != data { return .conflict }
+            originals[id] = data
+            if id == first { canonical = payload.revision }
         }
-        guard seen == ids else { return .waiting }
+        guard originals.count == ids.count, let canonical else { return .waiting }
         return .equivalentRoots(.init(owner: source.owner, revisionID: first,
-                                      people: legacy.people, hashtags: legacy.hashtags))
+                                      people: try canonical.unpack(), hashtags: Set(canonical.hashtags)),
+                                aliases: ids.subtracting([first]))
     }
 
     /// Pass the latest accepted event and any durable local evidence. A fresh
@@ -759,8 +764,13 @@ extension CloudFollowingStorage {
 
                 let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
                 request.predicate = NSPredicate(format: "ownerPubkey == %@ AND revisionID == %@", owner, id.uuidString)
-                request.fetchLimit = 1
-                guard try context.fetch(request).first?.payload != nil else { return .waiting }
+                request.fetchLimit = 2
+                let revisions = try context.fetch(request)
+                guard revisions.first?.payload != nil else { return .waiting }
+                if revisions.count > 1 {
+                    return try compareRoots(lists, source: source, legacy: legacy, event: event,
+                                            verified: verified, history: history, context: context)
+                }
 
                 let trusted: FollowingMigration.Revision
                 let lineage: [History.Entry]

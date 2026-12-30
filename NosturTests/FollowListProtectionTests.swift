@@ -839,12 +839,113 @@ extension FollowListProtectionTests {
         try await receive(list(of: account, follows: [person]), from: "wss://offline.example.invalid")
         try await waitUntil { check.decision != nil }
         XCTAssertEqual(check.decision, .equivalentRoots(.init(owner: owner, revisionID: capture.id,
-                                                             people: [person], hashtags: [])))
+                                                             people: [person], hashtags: []), aliases: []))
         XCTAssertTrue(check.blocked)
         XCTAssertFalse(guardian.canPublishContactList(for: account))
         let event = try XCTUnwrap(guardian.followingStore.latest[owner])
         XCTAssertFalse(guardian.followingStore.canSend(event))
         account.publishNewContactList(restoring: true)
+        XCTAssertNil(publishedList(of: account))
+    }
+
+    func testStartupDiscardsReadsAfterAccountSwitchEditAndDelayedImport() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = NSPersistentContainer(name: "Delayed", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        let url = root.appendingPathComponent("Delayed.sqlite")
+        try store.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: url)
+        let context = store.viewContext
+        let account = try makeAccount(context: context)
+        let other = try makeAccount()
+        other.followingPubkeys = [pubkey()]
+        let owner = account.publicKey
+        let person = pubkey()
+        account.followingPubkeys = [person]
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)]))
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        let check = FollowingStartupCheck(directory: root, container: store)
+        guardian.followingStore.startupChecks[owner] = check
+        defer {
+            check.beforeApplyingRead = nil
+            guardian.followingStore.forget(owner)
+            guardian.followingStore.forget(other.publicKey)
+        }
+        var unsigned = NEvent(content: "", kind: .contactList, tags: [NostrTag(["p", person])])
+        let event = try unsigned.sign(Keys(privateKeyHex: XCTUnwrap(account.privateKey)))
+        let read = CloudFollowingStorage.ProtectedRead(owner: owner, revisionID: capture.id,
+                                                       people: [person], hashtags: [])
+        await logIn(account, others: [other])
+        check.beforeApplyingRead = { result in
+            XCTAssertEqual(result, .current(read))
+            await self.logIn(other, others: [account])
+        }
+        guardian.receivedNewContactList(event)
+        let switched = try XCTUnwrap(check.assessment)
+        await switched.value
+        XCTAssertEqual(guardian.accountPubkey, other.publicKey)
+        XCTAssertNil(check.decision)
+        XCTAssertTrue(check.blocked)
+        XCTAssertFalse(guardian.followingStore.canSend(event))
+
+        await logIn(account, others: [other])
+        check.beforeApplyingRead = { result in
+            XCTAssertEqual(result, .current(read))
+            account.followingHashtags = ["edited"]
+        }
+        guardian.receivedNewContactList(event)
+        let edited = try XCTUnwrap(check.assessment)
+        await edited.value
+        XCTAssertEqual(account.followingHashtags, ["edited"])
+        XCTAssertNil(check.decision)
+        XCTAssertTrue(check.blocked)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+        context.rollback()
+        account.invalidateFollowingCaches()
+
+        // A separate coordinator won't send this check a local context save.
+        // Deliver the remote notification while an older valid read is held.
+        let remote = NSPersistentContainer(name: "Remote", managedObjectModel: store.managedObjectModel)
+        try remote.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: url)
+        let original = try XCTUnwrap(context.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")).first?.payload)
+        let duplicate = CloudFollowingRevision(context: remote.viewContext)
+        duplicate.ownerPubkey = owner
+        duplicate.revisionID = capture.id.uuidString
+        duplicate.payload = original
+        check.beforeApplyingRead = { result in
+            check.beforeApplyingRead = nil
+            XCTAssertEqual(result, .current(read))
+            do { try remote.viewContext.save() }
+            catch { return XCTFail("Could not save delayed import: \(error)") }
+            NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: store.persistentStoreCoordinator)
+            do { try await self.waitUntil { check.decision != nil } }
+            catch { return XCTFail("Interrupted waiting for remote verification: \(error)") }
+            XCTAssertEqual(check.decision, .equivalentRoots(read, aliases: []))
+        }
+        check.retry(on: account, guardian: guardian)
+        let stale = try XCTUnwrap(check.assessment)
+        await stale.value
+        XCTAssertEqual(check.decision, .equivalentRoots(read, aliases: []))
+        XCTAssertTrue(check.blocked)
+        XCTAssertFalse(guardian.followingStore.canSend(event))
+        XCTAssertNil(publishedList(of: account))
+
+        // Same ID and decoded membership, different bytes. This is no longer
+        // an exact replay of an immutable revision.
+        let plist = try PropertyListSerialization.propertyList(from: original, format: nil)
+        let changed = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        XCTAssertNotEqual(original, changed)
+        duplicate.payload = changed
+        try remote.viewContext.save()
+        NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: store.persistentStoreCoordinator)
+        try await waitUntil { check.decision == .conflict }
+        XCTAssertEqual(check.decision, .conflict)
+        XCTAssertTrue(check.blocked)
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
         XCTAssertNil(publishedList(of: account))
     }
 

@@ -638,6 +638,10 @@ final class FollowingStartupCheck {
     }
     private(set) var blocked = true
     private(set) var decision: CloudFollowingStorage.StartupDecision?
+    // Let disposable-store tests suspend a completed read before the
+    // MainActor validates its account, generation and signed event.
+    var beforeApplyingRead: (@MainActor (CloudFollowingStorage.StartupDecision?) async -> Void)?
+    private(set) var assessment: Task<Void, Never>?
 
     init(directory: URL, container: NSPersistentContainer) {
         self.directory = directory
@@ -682,9 +686,10 @@ final class FollowingStartupCheck {
         let event = guardian.followingStore.latest[owner]
         let row = LegacyFollowingRow(account)
         guard guardian.accountPubkey == owner, guardian.didReceiveContactListThisSession, let event else { return }
-        Task { @MainActor [weak account, weak guardian] in
+        assessment = Task { @MainActor [weak account, weak guardian] in
             let result = try? await CloudFollowingStorage.startup(owner: owner, event: event,
                                                                   directory: directory, in: container)
+            await beforeApplyingRead?(result)
             guard generation == token, let account, !account.isDeleted, let guardian,
                   guardian.followingStore.startupChecks[owner] === self,
                   guardian.accountPubkey == owner, AccountsState.shared.activeAccountPublicKey == owner,

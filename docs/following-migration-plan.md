@@ -233,15 +233,19 @@ Verification so far covers 85 passing simulator tests, including a 1,000-to-one 
 
 Two independent SQLite stores now simulate first copies made offline. Tests deliver heads and revisions in opposite orders, reopen both stores halfway through import and replay duplicate records. Both stores must retain the original bytes, including when one device has 1,000 follows and the other has one.
 
-Complete first copies with matching public keys and hashtags can share a read. Use the lowest revision UUID only to give that read a stable identity across devices. Preserve every record and keep Guardian blocked. Incomplete evidence, differing membership, pending edits or edited branches cannot qualify through this path. Before enabling writes, reconcile duplicate heads without discarding recovery evidence.
+Reconcile complete first copies for reading only. Verify each stored copy against the legacy membership, any local evidence and the signed event when present. Use the lowest revision UUID as the shared read identity, retain the other IDs as aliases and read membership from the verified revision. Repeated payloads for a single ID must match byte for byte. This also covers a duplicate revision arriving before a duplicate head. Incomplete evidence, differing membership, pending edits or edited branches cannot qualify through this path.
 
-The tests simulate an account change and a hashtag edit between reading and consuming the result. Still exercise a real account switch and edit during asynchronous verification, including delayed iCloud notifications.
+The Guardian test pauses after a real SQLite read, switches accounts, then repeats with an unsaved hashtag edit. A second coordinator delivers a duplicate revision and a simulated remote-change notification while an older read is pending. The older result must never overwrite the new assessment or unblock signing or sending.
+
+Phase 5B passed 89 focused simulator tests. The delayed import test also passed a separate rerun with a changed payload under the same revision ID. Simulator build `380e1ecd` launched and Mac Catalyst Debug built successfully. The remote-change notification was simulated. Live iCloud comparisons remain in 5C.
 
 ### 5C. Compare read paths before switching
 
 Run the protected reader alongside the existing account snapshot on iPhone, iPad and Mac. Compare exact public keys and hashtags per account, with no logging of membership. Verify restarts, actual reinstall and delayed iCloud before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
 
 ### 5D. Move edits and publication
+
+Duplicate records remain intact and block publication. Before allowing edits on those accounts, establish a single writable lineage and verify that both devices can still recover their original copies. A shared read identity alone cannot authorize a write or deletion.
 
 Persist accepted changes to protected storage before publication. Keep the compatibility mirror and Guardian checks, including a final check for a changed owner, revision, review or queued signature. Test crashes on either side of each save and dispatch. A retry must never sign or publish twice.
 

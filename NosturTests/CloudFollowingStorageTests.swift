@@ -1193,7 +1193,7 @@ extension CloudFollowingStorageTests {
         let a = try await seed(mac, members: people)
         let b = try await seed(phone, members: replacement ? [other] : people)
         XCTAssertNotEqual(a.id, b.id)
-        let canonical = min(a.id.uuidString, b.id.uuidString)
+        let canonical = a.id.uuidString < b.id.uuidString ? a.id : b.id
         for (folder, incoming, headFirst) in [(mac, b, true), (phone, a, false)] {
             let url = folder.appendingPathComponent("device.sqlite")
             do {
@@ -1217,8 +1217,9 @@ extension CloudFollowingStorageTests {
             if replacement {
                 XCTAssertEqual(replay, .conflict)
             } else {
-                XCTAssertEqual(replay, .equivalentRoots(.init(owner: owner, revisionID: try XCTUnwrap(UUID(uuidString: canonical)),
-                                                             people: people, hashtags: tags)))
+                XCTAssertEqual(replay, .equivalentRoots(.init(owner: owner, revisionID: canonical,
+                                                             people: people, hashtags: tags),
+                                                        aliases: Set([a.id, b.id]).subtracting([canonical])))
             }
             let context = store.newBackgroundContext()
             try await context.perform {
