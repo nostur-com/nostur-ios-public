@@ -575,6 +575,7 @@ extension CloudFollowingStorage {
     enum StartupDecision: Equatable, Sendable {
         case waiting
         case conflict
+        case membershipMismatch
         case current(ProtectedRead)
         // Matching offline migrations agree on membership, not on a writable head.
         case equivalentRoots(ProtectedRead, aliases: Set<UUID>)
@@ -741,7 +742,15 @@ extension CloudFollowingStorage {
         guard owner.utf8.count == 64, isValidPubkey(owner) else { return .conflict }
         let context = container.newBackgroundContext()
         return try await context.perform {
+            #if DEBUG
+            // Core Data writes Z_METADATA when pinning a query generation.
+            // Only the standalone comparison runs without writers or mirroring.
+            if !(container is ComparisonContainer) {
+                try context.setQueryGenerationFrom(.current)
+            }
+            #else
             try context.setQueryGenerationFrom(.current)
+            #endif
             do {
                 let accounts = CloudAccount.fetchRequest()
                 accounts.predicate = NSPredicate(format: "publicKey_ == %@", owner)
@@ -858,7 +867,7 @@ extension CloudFollowingStorage {
                     guard try previous.unpack().isDisjoint(with: additions),
                           addedTags.isDisjoint(with: previous.hashtags) else { return .conflict }
                 }
-                guard let event else { return .waiting }
+                guard let event else { return .membershipMismatch }
                 let missing = people.subtracting(legacy.people)
                 guard !missing.isEmpty else { return .conflict }
                 return .review(.init(owner: owner, revisionID: id, eventID: event.id, lineage: lineage, row: row,
@@ -876,6 +885,73 @@ extension CloudFollowingStorage {
 
 #if DEBUG
 extension CloudFollowingStorage {
+    private final class ComparisonContainer: NSPersistentContainer, @unchecked Sendable {}
+
+    struct ReadComparison: Equatable, Sendable {
+        var matched = 0
+        var duplicates = 0
+        var missingLegacy = 0
+        var waiting = 0
+        var different = 0
+        var conflicts = 0
+        var pending = 0
+        var unreadable = 0
+    }
+
+    /// Inspect only the existing on-device mirror. Starting the normal app
+    /// or the parallel writer here could repair the very drift we want to see.
+    static func compareLocalReads(directory: URL) async throws -> ReadComparison {
+        let url = directory.appendingPathComponent("NosturCloud.sqlite")
+        guard FileManager.default.fileExists(atPath: url.path) else { throw FollowingMigration.Failure.missingSource }
+        let container = ComparisonContainer(name: "NosturCloud")
+        let coordinator = container.persistentStoreCoordinator
+        let store = try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: "Cloud",
+            at: url,
+            options: [NSReadOnlyPersistentStoreOption: true, NSMigratePersistentStoresAutomaticallyOption: false,
+                      NSInferMappingModelAutomaticallyOption: false])
+        defer { try? coordinator.remove(store) }
+        let context = container.newBackgroundContext()
+        let accounts = try await context.perform {
+            let rows = try context.fetch(CloudAccount.fetchRequest()).filter { $0.publicKey_ != GUEST_ACCOUNT_PUBKEY }
+            return Dictionary(grouping: rows, by: \.publicKey).mapValues { rows in
+                rows.map { row -> FollowingStore.Snapshot? in
+                    guard row.followingPubkeys_ != nil else { return nil }
+                    return FollowingStore.Snapshot(row)
+                }
+            }
+        }
+        var report = ReadComparison()
+        for (owner, snapshots) in accounts {
+            try Task.checkCancellation()
+            guard snapshots.count == 1 else {
+                report.conflicts += 1
+                continue
+            }
+            guard let snapshot = snapshots[0] else {
+                report.missingLegacy += 1
+                continue
+            }
+            do {
+                let decision = try await startup(owner: owner, event: nil, directory: directory, in: container)
+                switch decision {
+                case .current(let read), .equivalentRoots(let read, _):
+                    guard read.matches(snapshot) else { report.different += 1; continue }
+                    if case .equivalentRoots = decision { report.duplicates += 1 }
+                    else { report.matched += 1 }
+                case .waiting: report.waiting += 1
+                case .membershipMismatch: report.different += 1
+                case .conflict: report.conflicts += 1
+                default: report.pending += 1
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                report.unreadable += 1
+            }
+        }
+        return report
+    }
+
     /// Only disposable, local stores. Use Core Data's default error merge
     /// policy so an intervening write cannot be overwritten by this save.
     static func commitMerge(_ proposal: FollowingRecoveryHistory.Reconciliation,

@@ -1244,3 +1244,86 @@ extension CloudFollowingStorageTests {
         }
     }
 }
+
+#if DEBUG
+extension CloudFollowingStorageTests {
+    func testReadComparisonNeverCreatesAMissingStore() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        do {
+            _ = try await CloudFollowingStorage.compareLocalReads(directory: root)
+            XCTFail("Expected a missing store")
+        } catch FollowingMigration.Failure.missingSource {}
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+    }
+
+    func testReadComparisonSeparatesDuplicatesMissingAndConflictingAccountsWithoutRepair() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("NosturCloud.sqlite")
+        let person = String(repeating: "a", count: 64)
+        let hidden = String(repeating: "b", count: 64)
+        let owners = (1...8).map { String(format: "%064x", $0) }
+        let store = try open(31, at: url)
+        let context = store.newBackgroundContext()
+        let sources = try await context.perform {
+            let accounts = (owners + [GUEST_ACCOUNT_PUBKEY]).map { key in
+                let account = CloudAccount(context: context)
+                account.publicKey = key
+                account.followingPubkeys = key == owners[0] ? [] : [person]
+                if key == owners[7] { account.followingPubkeys_ = nil }
+                account.privateFollowingPubkeys = [hidden]
+                account.followingHashtags = ["swift"]
+                return account
+            }
+            try context.save()
+            return accounts.map { FollowingMigration(owner: $0.publicKey, rows: [LegacyFollowingRow($0)]) }
+        }
+        let journal = FollowingRecoveryJournal(directory: root)
+        for source in sources.prefix(6) {
+            let capture = try await journal.capture(source)
+            try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        }
+        let pending = try await context.perform {
+            let rows = try context.fetch(CloudAccount.fetchRequest())
+            let byKey = Dictionary(uniqueKeysWithValues: rows.map { ($0.publicKey, $0) })
+            let heads = try context.fetch(NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList"))
+            let duplicate = CloudFollowingList(context: context)
+            duplicate.ownerPubkey = owners[1]
+            duplicate.revisionID = try XCTUnwrap(heads.first { $0.ownerPubkey == owners[1] }?.revisionID)
+            byKey[owners[2]]?.followingPubkeys = [owners[0]]
+            byKey[owners[3]]?.followingHashtags = ["other"]
+            byKey[owners[4]]?.privateFollowingPubkeys = [person]
+            let edited = try XCTUnwrap(byKey[owners[5]])
+            edited.followingPubkeys = [person, owners[0]]
+            try context.save()
+            return (FollowingMigration(owner: edited.publicKey, rows: [LegacyFollowingRow(edited)]),
+                    try XCTUnwrap(heads.first { $0.ownerPubkey == owners[5] }?.revisionID.flatMap(UUID.init(uuidString:))))
+        }
+        let buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: sources[5].prepare(id: pending.1))
+        try await buffer.recordAccepted(pending.0)
+        try close(store)
+        let expected = CloudFollowingStorage.ReadComparison(matched: 1, duplicates: 1, missingLegacy: 1, waiting: 1,
+                                                            different: 2, conflicts: 1, pending: 1)
+        for _ in 0..<2 {
+            let report = try await CloudFollowingStorage.compareLocalReads(directory: root)
+            XCTAssertEqual(report, expected)
+        }
+        let reopened = try open(31, at: url)
+        defer { try? close(reopened) }
+        let reader = reopened.newBackgroundContext()
+        try await reader.perform {
+            XCTAssertEqual(try reader.count(for: NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")), 7)
+            XCTAssertEqual(try reader.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 6)
+            let rows = try reader.fetch(CloudAccount.fetchRequest())
+            XCTAssertEqual(rows.count, 9)
+            XCTAssertNil(rows.first { $0.publicKey == owners[7] }?.followingPubkeys_)
+            XCTAssertEqual(rows.first { $0.publicKey == owners[2] }?.followingPubkeys, [owners[0]])
+            XCTAssertEqual(rows.first { $0.publicKey == owners[3] }?.followingHashtags, ["other"])
+        }
+        XCTAssertNotNil(try FollowingRecoveryBuffer.savedHistory(owner: owners[5], directory: root)?.pending)
+    }
+}
+#endif

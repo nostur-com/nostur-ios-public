@@ -23,7 +23,9 @@ struct AppLoader {
         }
         else { // NORMAL APP
 #if DEBUG
-            if CommandLine.arguments.dropFirst().first == "--private-follows-test" || CommandLine.arguments.contains("--following-sync-test") || CommandLine.arguments.dropFirst().first == "--following-parallel-copy" {
+            let diagnostic = CommandLine.arguments.dropFirst().first ?? ""
+            if ["--private-follows-test", "--following-parallel-copy", "--following-compare"].contains(diagnostic)
+                || CommandLine.arguments.contains("--following-sync-test") {
                 FollowingSyncTestApp.main()
                 return
             }

@@ -29,6 +29,23 @@ struct FollowingSyncTestApp: App {
     @MainActor
     private func run() async {
         let args = CommandLine.arguments
+        if args.dropFirst().first == "--following-compare" {
+            status = "Comparing local following lists"
+            do {
+                let report = try await CloudFollowingStorage.compareLocalReads(directory: NSPersistentContainer.defaultDirectoryURL())
+                status = """
+                \(report.matched) matched · \(report.duplicates) matching duplicates
+                \(report.different) different · \(report.conflicts) conflicts
+                \(report.missingLegacy) missing public lists · \(report.waiting) waiting
+                \(report.pending) pending · \(report.unreadable) unreadable
+                """
+            } catch {
+                status = "Local following comparison unavailable"
+            }
+            print("FollowingCompare " + status.replacingOccurrences(of: "\n", with: " · "))
+            fflush(stdout)
+            return
+        }
         if args.dropFirst().first == "--private-follows-test" {
             await checkPrivateFollows(Array(args.dropFirst(2)))
             return

@@ -241,6 +241,12 @@ Phase 5B passed 89 focused simulator tests. The delayed import test also passed 
 
 ### 5C. Compare read paths before switching
 
+The Debug launch argument `--following-compare` opens the existing local Cloud store read-only without migration, mirroring, enrollment, account startup or relay connections. Quit the normal app first. Compare each non-guest account's public keys and hashtags with its protected read. Only aggregate outcomes leave the diagnostic. A missing public field is distinct from an intentionally empty list. Matching duplicate roots remain a separate result and cannot authorize publication.
+
+Core Data attempts a metadata write when it pins a query generation. Only the standalone read-only container skips that operation. Run this diagnostic without concurrent writers. It checks local snapshots independently on each device and cannot establish server freshness or equality between devices.
+
+**First device comparison.** All populated public lists matched on Mac Catalyst and iPhone. Both reported missing legacy data separately, with no pending, conflicting or unreadable results. Leave missing lists untouched. Normal Nostur was relaunched on both devices. All 91 focused simulator tests passed, then both diagnostic tests passed again after separating missing legacy fields from delayed records. Simulator build `bcf0cd8e` launched successfully. Keep account totals out of source control.
+
 Run the protected reader alongside the existing account snapshot on iPhone, iPad and Mac. Compare exact public keys and hashtags per account, with no logging of membership. Verify restarts, actual reinstall and delayed iCloud before switching a verified account. Route display and background consumers through the same snapshot. Keep private list membership separate.
 
 ### 5D. Move edits and publication
