@@ -738,6 +738,15 @@ final class NXFeedLayoutStabilizer: ObservableObject {
         restore(anchor: (id, 0), in: scrollView, bringOnScreen: !isOnScreen)
     }
 
+    var translationIsActive: Bool {
+        !isSuspended && !isProgrammaticScrollInProgress && scrollView?.window != nil
+    }
+
+    var canAnimateTranslation: Bool {
+        guard translationIsActive, let scrollView else { return false }
+        return !isUserScrollingOrRecently(in: scrollView) && prependSnapshot == nil
+    }
+
     func performAnchored(
         reason: String = "row layout change",
         pinByIdentity: Bool = false,
@@ -936,7 +945,7 @@ final class NXFeedLayoutStabilizer: ObservableObject {
             let isRowResize = !needsSettling && !wasParkedAtContentTop
                 && liveBefore?.id == post.id && post.visibleTopOffset <= 0
                 && oldIDs == itemIDs && leadingRowsBefore == leadingNonPostRowCount
-                && updateReasons.allSatisfy { $0 == "media row resized" || $0 == "repost row resolved" }
+                && updateReasons.allSatisfy { $0 == "media row resized" || $0 == "repost row resolved" || $0 == "translation row resized" }
             guard needsSettling || isRowResize else {
                 removePrependSnapshot()
 #if DEBUG

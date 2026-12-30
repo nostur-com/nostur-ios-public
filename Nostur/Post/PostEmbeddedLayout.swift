@@ -88,6 +88,10 @@ struct PostEmbeddedLayout<Content: View>: View {
                 }
                 
                 Spacer()
+                if !authorAtBottom {
+                    PostTranslationButton(eventID: nrPost.id)
+                        .font(.subheadline)
+                }
             }
             VStack(alignment: .leading) {
                 content

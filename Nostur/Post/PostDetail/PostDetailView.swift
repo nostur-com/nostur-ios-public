@@ -20,6 +20,7 @@ struct PostDetailView: View {
     private var navTitleHidden: Bool = false
     @State private var didLoad = false
     @State private var didScroll = false
+    @State private var translationScroll = TranslationScrollState()
     
     init(nrPost: NRPost, navTitleHidden: Bool = false) {
         self.nrPost = nrPost
@@ -66,6 +67,17 @@ struct PostDetailView: View {
                     }
 //                    .background(theme.listBackground)
 //                    .background(Color.red)
+                }
+                .modifier { scroll in
+                    if #available(iOS 18, macCatalyst 18, *) {
+                        scroll
+                            .environment(\.translationScroll, translationScroll)
+                            .onScrollPhaseChange { _, phase in
+                                translationScroll.isIdle = phase == .idle
+                            }
+                    } else {
+                        scroll
+                    }
                 }
 #if NOSTUR_RECORD
                 .overlay(alignment: .top) { OpeningStatus() }

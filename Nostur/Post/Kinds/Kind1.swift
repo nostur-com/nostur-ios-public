@@ -70,11 +70,12 @@ struct Kind1: View {
             if nrPost.plainTextOnly {
                 Text("TODO PLAINTEXTONLY") // TODO: PLAIN TEXTO ONLY
             }
-            else if isEmbedded {
-                self.embeddedView
+            else if #available(iOS 18, macCatalyst 26, *), nrPost.kind == 1,
+                    nxViewingContext.isDisjoint(with: [.screenshot, .preview]) {
+                postLayout.modifier(TranslatePost(post: nrPost))
             }
             else {
-                self.normalView
+                postLayout
             }
         }
         // Text/chevron path sets showMore; keep clip in sync.
@@ -96,6 +97,10 @@ struct Kind1: View {
         }
     }
     
+    @ViewBuilder private var postLayout: some View {
+        if isEmbedded { embeddedView } else { normalView }
+    }
+
     private func expandContent() {
         showMore = true
         clipBottomHeight = 28000.0

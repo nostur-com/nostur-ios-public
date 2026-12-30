@@ -1158,6 +1158,29 @@ final class NXFeedViewportTests: XCTestCase {
         XCTAssertEqual(collection.contentOffset.y, 930, accuracy: 0.5, actions.joined(separator: " | "))
         XCTAssertEqual(stabilizer.liveVisiblePostID(), "post-4")
 
+        // A translation finishing during a drag must wait, then preserve the
+        // same 70-point offset into the reading post as the row above shrinks.
+        collection.userIsDragging = true
+        XCTAssertFalse(stabilizer.canAnimateTranslation)
+        stabilizer.performAnchored(reason: "translation row resized") {
+            source.rowHeights[3] -= 75
+            layout.invalidateLayout()
+        }
+        XCTAssertEqual(source.rowHeights[3], 320)
+        collection.userIsDragging = false
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertTrue(stabilizer.canAnimateTranslation)
+        XCTAssertEqual(collection.contentOffset.y, 855, accuracy: 0.5)
+        XCTAssertEqual(stabilizer.liveVisiblePostID(), "post-4")
+
+        stabilizer.performAnchored(reason: "translation row resized") {
+            source.rowHeights[3] += 75
+            layout.invalidateLayout()
+        }
+        collection.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 180_000_000)
+        XCTAssertEqual(collection.contentOffset.y, 930, accuracy: 0.5)
+
         // UIKit already compensated for a shrink above the reading post.
         stabilizer.performAnchored(reason: "repost row resolved") {
             source.rowHeights[3] -= 50

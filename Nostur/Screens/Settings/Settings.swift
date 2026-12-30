@@ -41,6 +41,14 @@ struct Settings: View {
                     settingsLabel(Text("Posting & Media Uploading"), systemImage: "icloud.and.arrow.up")
                 }
                 
+                if #available(iOS 18, macCatalyst 26, *) {
+                    NavigationLink {
+                        PostTranslationSettings()
+                    } label: {
+                        settingsLabel(Text("Translation"), systemImage: "translate")
+                    }
+                }
+
                 NavigationLink {
                     ZapsSettings()
                 } label: {

@@ -129,6 +129,18 @@ struct PostMenu: View {
             }
             
             Section {
+                if let translation = postMenuContext.translation, !translation.busy {
+                    Button {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + NEXT_SHEET_DELAY) {
+                            translation.toggle()
+                        }
+                    } label: {
+                        Label {
+                            if translation.source == nil { Text("Translate") } else { Text("Show original") }
+                        } icon: { Image(systemName: "translate") }
+                    }
+                }
                 if !isOwnPost {
                     self.followButton
                 }
@@ -366,13 +378,69 @@ struct PostMenu: View {
 
 let NEXT_SHEET_DELAY = 0.05
 
+struct PostTranslationButton: View {
+    @Environment(\.postTranslation) private var translation
+    @Environment(\.theme) private var theme
+    let eventID: String
+
+    var body: some View {
+        if let translation, translation.event == eventID, translation.visible {
+            Button(action: translation.toggle) {
+                ZStack {
+                    Image(systemName: "translate")
+                        .foregroundColor(translation.source == nil ? theme.footerButtons : theme.accent)
+                        .opacity(translation.busy ? 0 : 1)
+                    if translation.busy { ProgressView().controlSize(.small) }
+                }
+                .padding(.leading, 10)
+                .padding(.trailing, 5)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(translation.busy)
+            .accessibilityLabel(translation.source == nil ? Text("Translate") : Text("Show original"))
+            .accessibilityValue(translation.source.map { Text("Translated from \($0)") } ?? Text(""))
+            .contextMenu {
+                if let source = translation.source {
+                    Text("Translated from \(source)")
+                }
+                if let language = translation.language {
+                    Button(action: translation.toggle) {
+                        if translation.source == nil { Text("Translate") } else { Text("Show original") }
+                    }
+                    if #available(iOS 26, macCatalyst 26, *) {
+                        Button(action: translation.changeAutomatic) {
+                            if translation.automatic {
+                                Text("Stop automatically translating \(language)")
+                            } else {
+                                Text("Always translate \(language)")
+                            }
+                        }
+                    }
+                    Button(action: translation.never) { Text("Never translate \(language)") }
+                }
+            }
+            .padding(.vertical, -12)
+        }
+    }
+}
+
 struct PostMenuButton: View {
+    @Environment(\.postTranslation) private var translation
     @Environment(\.pinnedPostId) var pinnedPostId
     @Environment(\.repostMenuTarget) private var repostMenuTarget
     public let nrPost: NRPost
     public let theme: Theme
     
     var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            PostTranslationButton(eventID: nrPost.id)
+            menuButton
+        }
+    }
+
+    private var menuButton: some View {
         Image(systemName: "ellipsis")
             .fontWeightBold()
             .foregroundColor(theme.footerButtons)
@@ -389,7 +457,8 @@ struct PostMenuButton: View {
                         AppSheetsModel.shared.postMenuContext = PostMenuContext(
                             nrPost: nrPost,
                             deleteTarget: repostMenuTarget,
-                            isPinnedPost: nrPost.id == pinnedPostId
+                            isPinnedPost: nrPost.id == pinnedPostId,
+                            translation: translation?.event == nrPost.id ? translation : nil
                         )
                     }
             )
@@ -401,6 +470,7 @@ struct PostMenuContext: Identifiable {
     let nrPost: NRPost
     var deleteTarget: NRPost? = nil
     var isPinnedPost: Bool = false
+    var translation: PostTranslation? = nil
 }
 
 private struct RepostMenuTargetKey: EnvironmentKey {

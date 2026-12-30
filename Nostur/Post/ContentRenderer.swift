@@ -24,6 +24,7 @@ struct ContentRenderer: View { // VIEW things
     private let hideImages: Bool
     private var zoomableId: String
     @Binding var showMore: Bool
+    @Environment(\.postTranslation) private var translation
     @State private var contentElements: [ContentElement]
     @State private var revealedMutedEmbeddedPostIds: Set<String> = []
     @State private var mutedWords: [String]
@@ -196,10 +197,13 @@ struct ContentRenderer: View { // VIEW things
     //                            guard !isDetail else { return }
     //                            navigateTo(nrPost, context: childDIM.id)
     //                        }
-                        NRContentTextRenderer(attributedStringWithPs: attributedStringWithPs, showMore: $showMore, availableWidth: availableWidth, isDetail: isDetail, primaryColor: theme.primary, accentColor: theme.accent, onTap: {
+                        let block = translation?.event == nrPost.id ? translation?.rendered[attributedStringWithPs.input] ?? attributedStringWithPs : attributedStringWithPs
+                        NRContentTextRenderer(attributedStringWithPs: block, showMore: $showMore, availableWidth: availableWidth, isDetail: isDetail, primaryColor: theme.primary, accentColor: theme.accent, onTap: {
                                 handleContentTap()
                         }, theme: theme, nxViewingContext: nxViewingContext, browserPostSource: browserPostSource)
                         .equatable()
+                        .transition(.opacity)
+                        .id(block.id)
                         
                     case .md(let markdownContentWithPs): // For long form articles
                         NRContentMarkdownRenderer(

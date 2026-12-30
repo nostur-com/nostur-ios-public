@@ -38,6 +38,7 @@ enum PostColumns {
 struct PostLayout<Content: View, TitleContent: View>: View {
     
     @ObservedObject private var settings: SettingsStore = .shared
+    @Environment(\.postTranslation) private var translation
     @Environment(\.nestedReplyPFPHidden) private var nestedReplyPFPHidden
     private let nrPost: NRPost
     @ObservedObject private var nrContact: NRContact
@@ -179,6 +180,19 @@ struct PostLayout<Content: View, TitleContent: View>: View {
         }
     }
     
+    @ViewBuilder private var translationCaption: some View {
+        if let translation, translation.event == nrPost.id, let source = translation.source {
+            HStack(spacing: 5) {
+                Text("Translated from \(source)")
+                    .foregroundColor(.secondary)
+                Button("Show original", action: translation.toggle)
+                    .buttonStyle(.plain)
+                    .foregroundColor(theme.accent)
+            }
+            .font(.caption)
+        }
+    }
+
     /// Footer interaction buttons (reply/repost/like/zap/bookmark) — not for chat messages
     private var showsInteractionFooter: Bool {
         ((!hideFooter || showFooter) && settings.rowFooterEnabled) && (!isItem || showsFooterForItem) && !nrPost.isLiveChatMessage
@@ -201,6 +215,7 @@ struct PostLayout<Content: View, TitleContent: View>: View {
             }
         } content: {
             content
+            if isDetail { translationCaption }
 
             if isItem {
                 bottomAuthorInfo
