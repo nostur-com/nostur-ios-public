@@ -3,9 +3,10 @@ import SwiftUI
 import CoreData
 import CloudKit
 import CryptoKit
+import NostrEssentials
 
 /// Explicit diagnostic launch only. No account startup, relay connection,
-/// duplicate cleanup or signing. Parallel and private copy checks use the app store.
+/// duplicate cleanup or real account signing. Parallel and private copy checks use the app store.
 struct FollowingSyncTestApp: App {
     @State private var status = "Preparing following sync test"
     @State private var started = false
@@ -135,6 +136,10 @@ struct FollowingSyncTestApp: App {
                     else { continuation.resume() }
                 }
             }
+            if let flag = args.firstIndex(of: "--concurrent"), args.indices.contains(flag + 1), mode == .write {
+                try await runConcurrent(id, action: args[flag + 1], directory: directory, container: container, report: report)
+                return
+            }
             if let flag = args.firstIndex(of: "--race") {
                 try await runRace(id, mode: mode, directory: directory, arguments: Array(args.dropFirst(flag + 1)),
                                   container: container, report: report)
@@ -231,6 +236,153 @@ struct FollowingSyncTestApp: App {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("FollowingProbe-" + id.uuidString, isDirectory: true)
     }
+
+    // Each device signs a different edit from the same base. The synthetic
+    // identity is reproducible from the run ID and has no real credentials.
+    @MainActor
+    private func runConcurrent(_ run: UUID, action: String, directory: URL,
+                               container: NSPersistentCloudKitContainer, report: (String) -> Void) async throws {
+        typealias Storage = CloudFollowingStorage
+        typealias Failure = FollowingMigration.Failure
+        let seed = Data(SHA256.hash(data: Data(("following-test-only-" + run.uuidString).utf8)))
+        let keys = try Keys(privateKeyHex: seed.hexEncodedString2)
+        let owner = keys.publicKeyHex
+        let receipt = Storage.ProbeReceipt(owner: owner, revisionID: run)
+        let root = Storage.fixture(run, receipt: receipt)
+        let people = try root.unpack()
+        let removed = Array(people.sorted().prefix(2))
+        let added = String(repeating: "c", count: 64)
+        let final = people.subtracting(removed).union([added])
+        let tags: Set<String> = ["new", "日本語"]
+        guard final.count == 999 else { throw Failure.invalidRevision }
+        #if targetEnvironment(macCatalyst)
+        let mac = true
+        #else
+        let mac = false
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        #endif
+        if action == "seed" {
+            guard mac, try await Storage.probe(run, receipt: receipt, mode: .read, in: container) == .absent,
+                  try await Storage.probe(run, receipt: receipt, migrated: root, mode: .write, in: container) == .verified
+            else { throw Failure.sourceChanged }
+            print("DisposableReceipt \(run.uuidString) \(owner)")
+            report("Seed saved · 1000 public follows")
+            return
+        }
+        let local = directory.appendingPathComponent("Concurrent", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        let legacy = local.appendingPathComponent("Legacy.sqlite")
+        func row(apply people: Set<String>? = nil, hashtags: Set<String> = []) async throws -> LegacyFollowingRow {
+            let context = container.newBackgroundContext()
+            return try await context.perform {
+                let request = CloudAccount.fetchRequest()
+                request.predicate = NSPredicate(format: "publicKey_ == %@", owner)
+                let rows = try context.fetch(request)
+                guard rows.count == 1, let account = rows.first, account.objectID.persistentStore?.url == legacy,
+                      account.privateFollowingPubkeys == [String(repeating: "b", count: 64)] else { throw Failure.conflictingRows }
+                if let people {
+                    account.followingPubkeys = people
+                    account.followingHashtags = hashtags
+                    try context.save()
+                }
+                return LegacyFollowingRow(account)
+            }
+        }
+        func signed(_ people: Set<String>, _ tags: Set<String>) throws -> NEvent {
+            var event = NEvent(content: "{}", kind: .contactList, tags:
+                people.sorted().map { NostrTag(["p", $0]) } + tags.sorted().map { NostrTag(["t", $0]) })
+            return try event.sign(keys)
+        }
+        let branch = mac ? people.subtracting([removed[0]]).union([added]) : people.subtracting([removed[1]])
+        let branchTags: Set<String> = mac ? ["日本語"] : ["Swift", "new", "日本語"]
+        let file = local.appendingPathComponent("event.json")
+        if action != "resume" {
+            for attempt in 0..<900 {
+                if try await Storage.probe(run, receipt: receipt, mode: .read, in: container) == .verified { break }
+                if attempt.isMultiple(of: 15) { report("Waiting for seed · \(attempt * 2)s") }
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            guard try await Storage.probe(run, receipt: receipt, mode: .read, in: container) == .verified
+            else { throw Failure.missingSource }
+            if action == "ready" { report("Ready · 1000 follows verified"); return }
+            guard let start = TimeInterval(action), start > Date().timeIntervalSince1970,
+                  !FileManager.default.fileExists(atPath: file.path) else { throw Failure.sourceChanged }
+            try await Storage.attachProbeLegacy(.init(verified: root, at: Date()), directory: local, in: container)
+            let buffer = try await FollowingRecoveryBuffer.open(directory: local, verified: root)
+            report("Ready for simultaneous edit")
+            let delay = start - Date().timeIntervalSince1970
+            guard delay > 0, delay < 180 else { throw Failure.sourceChanged }
+            try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            let began = Date().timeIntervalSince1970
+            let snapshot = try await row(apply: branch, hashtags: branchTags)
+            let event = try signed(branch, branchTags)
+            try JSONEncoder().encode(event).write(to: file, options: .atomic)
+            let edits: FollowingRecoveryHistory.Edits = mac
+                ? .init(added: [added], removed: [removed[0]], unfollowedTags: ["Swift"])
+                : .init(removed: [removed[1]], followedTags: ["new"])
+            try await buffer.recordPublication(event, edits: edits, source: .init(owner: owner, rows: [snapshot]))
+            try await buffer.background()
+            report("Independent edit saved · \(began)")
+            // Hold the Mac branch locally until its peer's head imports.
+            if !mac { try await Storage.append(buffer.snapshot(), in: container) }
+        } else {
+            guard let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
+                  FileManager.default.fileExists(atPath: legacy.path) else { throw Failure.missingSource }
+            try await Storage.attachProbeLegacy(saved, directory: local, in: container)
+        }
+        let event = try JSONDecoder().decode(NEvent.self, from: Data(contentsOf: file))
+        let writer = FollowingParallelCopy(directory: local, store: container)
+        for attempt in 0..<900 {
+            let context = container.newBackgroundContext()
+            let head = try await context.perform { () -> UUID? in
+                let request = NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")
+                request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+                let heads = try context.fetch(request)
+                guard heads.count == 1 else { throw Failure.conflictingRows }
+                return heads.first?.revisionID.flatMap(UUID.init(uuidString:))
+            }
+            if let head, head != run, let remote = try? await Storage.editHistory(owner: owner, head: head, in: container) {
+                if mac, remote.current.merge == nil {
+                    let result = try await writer.resolveIncoming(event, row: row()) { true }
+                    guard case .awaitingRelay = result else { throw Failure.sourceChanged }
+                    report("Mac merged both branches · stale parent held")
+                    continue
+                }
+                if remote.current.merge != nil {
+                    let proof = try await Storage.exportMerge(run, owner: owner, head: head, in: container)
+                    print("MergeReceipt \(owner) \(head.uuidString) \(proof.digest)")
+                    report("Imported and validated both edits")
+                    // Legacy is intentionally local. Simulate delivery of the
+                    // matching account row only after verifying the real import.
+                    if !mac { _ = try await row(apply: final, hashtags: tags) }
+                    let snapshot = try await row()
+                    guard try FollowingMigration(owner: owner, rows: [snapshot]).prepare(id: head) == remote.current.revision,
+                          try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }) == .awaitingRelay(head),
+                          try await writer.resolveIncoming(signed(final, tags), row: snapshot, stillCurrent: { true }) == .ordinary,
+                          try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local)?.current == remote.current
+                    else { throw Failure.sourceChanged }
+                    report("Verified 999 follows, 2 hashtags, private exclusion and stale parent protection")
+                    if mac { return }
+                    let coordinator = container.persistentStoreCoordinator
+                    guard let disk = coordinator.persistentStores.first(where: { $0.url == legacy }) else { throw Failure.missingSource }
+                    try coordinator.remove(disk)
+                    for _ in 0..<900 {
+                        if try await Storage.mergeProbe(run, owner: owner, head: head, digest: proof.digest, in: container) == .absent {
+                            report("All four test records removed on receiver")
+                            return
+                        }
+                        try await Task.sleep(nanoseconds: 2_000_000_000)
+                    }
+                    throw Failure.missingSource
+                }
+            }
+            if attempt.isMultiple(of: 15) { report("Waiting for peer edit · \(attempt * 2)s") }
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        throw Failure.missingSource
+    }
+
 
     // Seed with --disposable. Use a separate directory for the interrupted
     // writer so the seed drill's local history cannot influence the result.
