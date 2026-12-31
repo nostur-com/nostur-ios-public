@@ -1219,6 +1219,208 @@ extension FollowListProtectionTests {
 
 #if DEBUG
 extension FollowListProtectionTests {
+    private func withProtectedReviewAccount(
+        _ body: (CloudAccount, NSPersistentContainer, URL, Set<String>, String) async throws -> Void
+    ) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = NSPersistentContainer(name: "Reviews", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        try container.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: root.appendingPathComponent("Review.sqlite"))
+        let context = container.viewContext
+        context.automaticallyMergesChangesFromParent = true
+        let account = try makeAccount(context: context)
+        let owner = account.publicKey, hidden = pubkey()
+        let people = Set((1...1000).map { String(format: "%064x", $0) })
+        account.followingPubkeys = people
+        account.privateFollowingPubkeys = [hidden]
+        account.followingHashtags = ["kept"]
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(.init(owner: owner, rows: [LegacyFollowingRow(account)]))
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: container)
+        let store = guardian.followingStore
+        store.installTestWriter(FollowingParallelCopy(directory: root, store: container))
+        defer {
+            store.forget(owner)
+            store.installTestWriter(nil)
+        }
+        await logIn(account)
+        guardian.didReceiveContactListThisSession = true
+        try await body(account, container, root, people, hidden)
+        await store.waitForEdits()
+    }
+
+    func testProtectedGuardianChoicesKeepPreWipeHistoryAndOnlyRestorePublishesOnce() async throws {
+        for action in [FollowingGuardian.ReviewAction.restore, .ignore, .remove] {
+            try await withProtectedReviewAccount { account, container, root, original, hidden in
+                let store = guardian.followingStore
+                let owner = account.publicKey, newcomer = pubkey()
+                let json = try list(of: account, follows: [newcomer], hashtags: ["new"], content: oldRelays)
+                let wipe = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
+                guardian.receivedNewContactList(wipe)
+                try container.viewContext.save()
+                let review = try XCTUnwrap(store.reviews[owner])
+                XCTAssertEqual(review.pubkeys, original)
+                guardian.resolve(review, on: account, action: action)
+                guardian.resolve(review, on: account, action: .remove)
+                XCTAssertNil(publishedList(of: account))
+                XCTAssertEqual(store.reviews[owner]?.id, review.id)
+                await store.waitForEdits()
+                XCTAssertNil(store.reviews[owner])
+                let history = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+                let union = original.union([newcomer])
+                let expected: Set<String> = action == .remove ? [newcomer] : union
+                XCTAssertEqual(account.followingPubkeys, expected)
+                XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+                XCTAssertEqual(try history.current.revision.unpack(), expected)
+                XCTAssertEqual(history.current.revision.hashtags, ["kept", "new"])
+                XCTAssertEqual(try history.earlier.first?.revision.unpack(), original)
+                XCTAssertEqual(history.resolution?.eventID, wipe.id)
+                XCTAssertNil(history.mirrorIntent)
+                let imported = try await CloudFollowingStorage.editHistory(owner: owner, head: history.current.revision.id, in: container)
+                XCTAssertEqual(imported.current.revision, history.current.revision)
+                if action == .remove {
+                    XCTAssertEqual(history.resolution?.choice, .remove)
+                    XCTAssertEqual(try history.earlier.last?.revision.unpack(), union)
+                }
+                if action == .ignore { XCTAssertEqual(history.resolution?.choice, .ignore) }
+                guard action == .restore else {
+                    XCTAssertNil(publishedList(of: account))
+                    return
+                }
+                XCTAssertEqual(history.resolution?.choice, .restore)
+                let item = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+                XCTAssertEqual(item.savedEdit?.revision, history.current.revision.id)
+                XCTAssertEqual(Set(item.nEvent.pTags()), union)
+                XCTAssertEqual(item.nEvent.content, oldRelays)
+                XCTAssertTrue(try item.nEvent.verified(logInvalidID: false))
+                var sent = [String]()
+                await Unpublisher.shared.dispatchProtected(item) { sent.append($0.id) }
+                await Unpublisher.shared.dispatchProtected(item) { sent.append($0.id) }
+                XCTAssertEqual(sent, [item.nEvent.id])
+            }
+        }
+    }
+
+    func testProtectedGuardianRejectsSupersededReviewAndDuplicateHead() async throws {
+        try await withProtectedReviewAccount { account, container, _, original, _ in
+            let owner = account.publicKey, store = guardian.followingStore
+            let first = try list(of: account, follows: [])
+            guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(first.utf8)))
+            let review = try XCTUnwrap(store.reviews[owner])
+            guardian.resolve(review, on: account, action: .remove)
+            let next = try list(of: account, follows: [try XCTUnwrap(original.first)], createdAt: 1_700_000_001)
+            guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(next.utf8)))
+            await store.waitForEdits()
+            let current = try XCTUnwrap(store.reviews[owner])
+            XCTAssertNotEqual(current.id, review.id)
+            let duplicate = CloudFollowingList(context: container.viewContext)
+            duplicate.ownerPubkey = owner
+            duplicate.revisionID = UUID().uuidString
+            try container.viewContext.save()
+            guardian.resolve(current, on: account, action: .restore)
+            await store.waitForEdits()
+            XCTAssertEqual(store.reviews[owner]?.id, current.id)
+            XCTAssertEqual(account.followingPubkeys, original)
+            XCTAssertNil(publishedList(of: account))
+            guard case .saveFailed = alerts.last else { return XCTFail("Expected failed review save") }
+        }
+    }
+
+    func testMatchingNewerRelayListRetiresQueuedRestoreWithoutSending() async throws {
+        try await withProtectedReviewAccount { account, _, _, original, _ in
+            let owner = account.publicKey, store = guardian.followingStore
+            let wipe = try list(of: account, follows: [])
+            let event = try JSONDecoder().decode(NEvent.self, from: Data(wipe.utf8))
+            guardian.receivedNewContactList(event)
+            guardian.resolve(try XCTUnwrap(store.reviews[owner]), on: account, action: .restore)
+            await store.waitForEdits()
+            let item = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+            guardian.receivedNewContactList(event)
+            XCTAssertEqual(publishedList(of: account)?.id, item.nEvent.id)
+            let json = try list(of: account, follows: Array(original), hashtags: ["kept"], createdAt: 1_700_000_001)
+            let newer = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
+            guardian.receivedNewContactList(newer)
+            XCTAssertNil(publishedList(of: account))
+            await Unpublisher.shared.dispatchProtected(item) { _ in XCTFail("Sent superseded restore") }
+            _ = try await store.checkRelayEdit(account, event: newer)
+        }
+    }
+
+    func testProtectedRestoreCannotSendAfterAccountSwitchOrCompetingHead() async throws {
+        try await withProtectedReviewAccount { account, container, _, _, _ in
+            let owner = account.publicKey, store = guardian.followingStore
+            let wipe = try list(of: account, follows: [])
+            guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(wipe.utf8)))
+            let review = try XCTUnwrap(store.reviews[owner])
+            guardian.resolve(review, on: account, action: .restore)
+            await store.waitForEdits()
+            let item = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+            AccountsState.shared.activeAccountPublicKey = pubkey()
+            await Unpublisher.shared.dispatchProtected(item) { _ in XCTFail("Sent after account switch") }
+            AccountsState.shared.activeAccountPublicKey = owner
+            let duplicate = CloudFollowingList(context: container.viewContext)
+            duplicate.ownerPubkey = owner
+            duplicate.revisionID = UUID().uuidString
+            try container.viewContext.save()
+            await Unpublisher.shared.dispatchProtected(item) { _ in XCTFail("Sent after protected history changed") }
+            XCTAssertNil(publishedList(of: account))
+        }
+    }
+
+    func testLegacyRelayEditorPublishesWithVerifiedHistoryWithoutCreatingFollowRevision() async throws {
+        let connections = disconnectRelays()
+        defer { reconnectRelays(connections) }
+        try await withProtectedReviewAccount { account, container, root, original, hidden in
+            let json = try list(of: account, follows: Array(original), hashtags: ["kept"], content: oldRelays)
+            try await receive(json, from: "wss://legacy.example.invalid")
+            let owner = account.publicKey
+            let initial = try await CloudFollowingStorage.verifyInitialImport(owner: owner, in: container)
+            XCTAssertNotNil(initial)
+            var published = false
+            let editor = try LegacyRelayEditor(account: account, configuration: XCTUnwrap(LegacyRelayConfiguration(content: oldRelays))) { _ in
+                published = true
+            }
+            editor.publish()
+            try await waitUntil { published }
+            let saved = await savedList(of: account)
+            let replacement = try XCTUnwrap(saved)
+            XCTAssertEqual(Set(replacement.pTags()), original)
+            XCTAssertEqual(Set(replacement.tTags()), ["kept"])
+            XCTAssertFalse(replacement.pTags().contains(hidden))
+            XCTAssertGreaterThan(replacement.createdAt.timestamp, 1_700_000_000)
+            let state = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+            XCTAssertEqual(state.current.revision.id, initial)
+            XCTAssertNil(state.pending)
+        }
+    }
+
+    func testLegacyRelayEditPinsProtectedRevisionAcrossSigning() async throws {
+        try await withProtectedReviewAccount { account, container, _, original, _ in
+            let json = try list(of: account, follows: Array(original), hashtags: ["kept"], content: oldRelays)
+            let latest = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
+            let store = guardian.followingStore
+            store.latest[account.publicKey] = latest
+            let proof = try await store.checkRelayEdit(account, event: latest)
+            XCTAssertNotNil(proof.revision)
+            let configuration = try XCTUnwrap(LegacyRelayConfiguration(content: oldRelays))
+            var replacement = try configuration.replacementEvent(for: latest, editing: configuration.relays)
+            let signed = try replacement.sign(Keys(privateKeyHex: XCTUnwrap(account.privateKey)))
+            _ = try await store.checkRelayEdit(account, event: signed, previous: proof)
+            let duplicate = CloudFollowingList(context: container.viewContext)
+            duplicate.ownerPubkey = account.publicKey
+            duplicate.revisionID = proof.revision?.uuidString
+            try container.viewContext.save()
+            do {
+                _ = try await store.checkRelayEdit(account, event: signed, previous: proof)
+                XCTFail("Duplicate protected head authorized publication")
+            } catch is FollowingMigration.Failure {}
+            XCTAssertNil(publishedList(of: account))
+        }
+    }
+
     func testRestartDuringSigningQueueAndHandoffNeverReplaysAndGuardsAgainstOldLists() async throws {
         enum Cut { case signing, queued, handedOff, recorded }
         for cut in [Cut.signing, .queued, .handedOff, .recorded] {

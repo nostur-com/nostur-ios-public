@@ -275,7 +275,7 @@ actor FollowingParallelCopy {
 extension FollowingParallelCopy {
     /// Only a genuinely unmigrated account may use the compatibility path.
     /// A partial import, damaged history or duplicate must never downgrade it.
-    func editBase(owner: String, row: LegacyFollowingRow) async throws -> UUID? {
+    func editBase(owner: String, row: LegacyFollowingRow, reviewing: Bool = false) async throws -> UUID? {
         if let buffer = buffers[owner] {
             let state = await buffer.snapshot()
             return state.pending?.revision.id ?? state.current.revision.id
@@ -295,16 +295,45 @@ extension FollowingParallelCopy {
                 return false
             }
             if !hasRecords, try await journal.verifiedCopies(for: owner, startup: true).isEmpty { return nil }
-            guard case .current(let read) = try await CloudFollowingStorage.startup(
+            switch try await CloudFollowingStorage.startup(
                 owner: owner, event: nil, directory: directory, expectedRow: row, in: store
-            ) else { throw FollowingMigration.Failure.conflictingRows }
-            history = try await CloudFollowingStorage.editHistory(owner: owner, head: read.revisionID, in: store)
+            ) {
+            case .current(let read):
+                history = try await CloudFollowingStorage.editHistory(owner: owner, head: read.revisionID, in: store)
+            case .membershipMismatch where reviewing:
+                // Guardian may already have merged additions from the signed list.
+                // This opens the chain only. The decision must verify the union.
+                history = try await CloudFollowingStorage.reviewHistory(owner: owner, row: row, in: store)
+            default: throw FollowingMigration.Failure.conflictingRows
+            }
         }
         let buffer = try await FollowingRecoveryBuffer.open(directory: directory, seed: history, now: Date())
         await buffer.mirrorFinalizedGroups(in: store)
         buffers[owner] = buffer
         let state = await buffer.snapshot()
         return state.pending?.revision.id ?? state.current.revision.id
+    }
+
+    func appendReviewed(owner: String, revision: UUID) async throws {
+        guard let buffer = buffers[owner] else { throw FollowingMigration.Failure.missingSource }
+        let state = await buffer.snapshot()
+        guard state.current.revision.id == revision, state.mirrorIntent == nil else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        try await CloudFollowingStorage.append(state, in: store)
+    }
+
+    func prepareReview(owner: String, base: UUID, row: LegacyFollowingRow, event: NEvent?,
+                       missing: Set<String>, choice: FollowingRecoveryHistory.Resolution.Choice) async throws
+        -> FollowingRecoveryBuffer.PreparedReview {
+        guard let buffer = buffers[owner] else { throw FollowingMigration.Failure.missingSource }
+        return try await buffer.prepareReview(base: base, row: row, event: event, missing: missing,
+                                              choice: choice, in: store)
+    }
+
+    func commitReview(_ decision: FollowingRecoveryBuffer.PreparedReview, owner: String) async throws -> FollowingMigration.Revision {
+        guard let buffer = buffers[owner] else { throw FollowingMigration.Failure.missingSource }
+        return try await buffer.commitReview(decision)
     }
 
     func stage(_ edits: FollowingRecoveryHistory.Edits, owner: String, base: UUID,

@@ -327,7 +327,17 @@ The Mac imported the phone's exact three-revision history while recovery was pau
 
 The Mac verified all four records against the phone's digest before cleanup. Private iCloud confirmed all four deletions, the iPhone observed them disappear locally and both isolated caches were removed. The legacy rows and private exclusions stayed local. No relay event was sent. All 27 focused simulator tests passed and simulator build `fb6c2479` launched.
 
-**Next.** Keep the existing Guardian recovery and legacy relay editor flows separate until their own write checks are ready.
+### 5D.1. Guardian recovery and legacy relay editing
+
+On a migrated account, keep the live Guardian review open while verifying the original account row and protected history. Guardian may already have merged a new contact or hashtag. Require the signed list to support those additions and preserve every protected member before applying the user's choice. Recheck the review ID, active account and source event after preparing the decision. Persist the decision locally, reopen it, verify the compatibility save and append the finalized history to the local CloudKit store before signing. An account with no protected history or migration evidence keeps its compatibility flow.
+
+Restore queues a single checked kind 3 event. Ignore preserves the combined membership locally. Accept removes only reviewed people and preserves the complete pre-removal revision. Neither Ignore nor Accept publishes. A newer list supersedes a queued Restore. An echo of the same source leaves it intact. Recheck the account and protected revision after remote signing and at handoff.
+
+Legacy relay editing pins the original account row, latest event and protected revision across signing. Recheck the newest cached event and protected storage before immediate handoff. Preserve all contact tags and avoid creating a follow revision for a relay-content change.
+
+**Verification.** All 123 focused XCTest cases and two relay-configuration tests passed. A disposable SQLite account started with 1,000 public follows and one private exclusion. After a signed one-person replacement, Restore handed off all 1,001 once to the test receiver. Ignore and Accept sent nothing and retained recovery history. Other tests covered superseded decisions, account switching, duplicate heads, stale queued restores and relay editing with disconnected relays. Simulator build `d7077ae5` launched and Mac Catalyst compiled. This step did not exercise a physical device, a real remote signer, public relay delivery or Production iCloud sync.
+
+**Next, 5D.2.** Resolve unambiguous concurrent edits and duplicate histories without treating matching reads as write permission. Keep conflicting copies intact and publication blocked when a safe resolution cannot be established.
 
 ### Release checks
 

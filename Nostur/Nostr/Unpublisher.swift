@@ -140,19 +140,25 @@ class Unpublisher {
         Task { @MainActor in
             defer { checking.remove(item.cancellationId) }
             await dispatchProtected(item) { event in
-                // No suspension between the final check and relay handoff.
-                self.publishNow(event, skipDB: true)
+                self.handoffContactList(event)
                 FollowingGuardian.shared.followingStore.dispatched(event)
-                let context = bg()
-                context.perform {
-                    let stored = Event.fetchEvent(id: event.id, context: context) ?? Event.saveEvent(event: event, context: context)
-                    stored.flags = "sent"
-                    stored.cancellationId = nil
-                    DataProvider.shared().saveToDiskNow(.bgContext)
-                }
-                sendNotification(.publishingEvent, event.id)
             }
         }
+    }
+
+    // No suspension between the final check and relay handoff. Do not put
+    // an unapproved replacement in the event cache while checking storage.
+    @MainActor
+    func handoffContactList(_ event: NEvent) {
+        publishNow(event, skipDB: true)
+        let context = bg()
+        context.perform {
+            let stored = Event.fetchEvent(id: event.id, context: context) ?? Event.saveEvent(event: event, context: context)
+            stored.flags = "sent"
+            stored.cancellationId = nil
+            DataProvider.shared().saveToDiskNow(.bgContext)
+        }
+        sendNotification(.publishingEvent, event.id)
     }
 
     @MainActor
@@ -162,7 +168,7 @@ class Unpublisher {
         let key = event.publicKey
         let store = FollowingGuardian.shared.followingStore
         func stillQueued() -> Bool {
-            queue.contains { $0.cancellationId == item.cancellationId && $0.nEvent.id == event.id &&
+            saved.reviewIsCurrent(owner: key, store: store) && queue.contains { $0.cancellationId == item.cancellationId && $0.nEvent.id == event.id &&
                 $0.savedEdit?.revision == saved.revision }
         }
         guard stillQueued(), store.canSend(event) else { return }

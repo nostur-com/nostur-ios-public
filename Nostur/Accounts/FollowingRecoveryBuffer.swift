@@ -30,7 +30,7 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         let eventID: String?
     }
 
-    struct Resolution: Codable, Sendable {
+    struct Resolution: Codable, Equatable, Sendable {
         enum Choice: String, Codable, Sendable { case restore, remove, ignore }
         let choice: Choice
         let eventID: String
@@ -196,6 +196,40 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         resolution = Resolution(choice: choice, eventID: candidate.eventID, revisionID: current.revision.id)
     }
 
+    // Live Guardian has already merged the incoming additions. Preserve the
+    // complete pre-removal list separately, even inside a 60-second group.
+    mutating func resolveMerged(_ source: FollowingMigration, event: NEvent?, missing: Set<String>,
+                                choice: Resolution.Choice, at date: Date) throws {
+        let members = try source.membership()
+        let tip = pending?.revision ?? current.revision
+        let people = try tip.unpack()
+        let tags = Set(tip.hashtags)
+        guard !missing.isEmpty, missing.isSubset(of: members.people),
+              people.isSubset(of: members.people), tags.isSubset(of: members.hashtags),
+              mirrorIntent == nil, review == nil else { throw FollowingMigration.Failure.sourceChanged }
+        if let event {
+            guard event.kind == .contactList, event.publicKey == source.owner,
+                  try event.verified(logInvalidID: false),
+                  members.people.subtracting(people).isSubset(of: Set(event.pTags())),
+                  members.hashtags.subtracting(tags).isSubset(of: Set(event.tTags().map { $0.lowercased() }))
+            else { throw FollowingMigration.Failure.sourceChanged }
+        } else if people != members.people || tags != members.hashtags {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        try record(source.prepare(), at: date)
+        flush(at: date, background: true)
+        if choice == .remove {
+            let accepted = try FollowingMigration.pack(owner: source.owner, id: UUID(),
+                people: members.people.subtracting(missing), hashtags: members.hashtags)
+            try record(accepted, at: date)
+            flush(at: date, background: true)
+            mirrorIntent = .init(before: source.rows[0], target: current.revision.id, silent: members.silent)
+            relayGuard = .init(edits: .init(removed: missing))
+            if let event { relayGuard?.boundary = .init(timestamp: event.createdAt.timestamp, id: event.id) }
+        }
+        if let event { resolution = .init(choice: choice, eventID: event.id, revisionID: current.revision.id) }
+    }
+
     // A proposed rotation is not permission to drop anything. Keep the
     // merge parents until a later accepted edit has superseded the merge.
     func pruningCandidates(required: Set<UUID>) -> Set<UUID> {
@@ -324,6 +358,42 @@ actor FollowingRecoveryBuffer {
             try save(next, now: Date())
         }
         return base
+    }
+
+    struct PreparedReview: Sendable {
+        fileprivate let before: Data
+        fileprivate let next: History
+    }
+
+    func prepareReview(base: UUID, row: LegacyFollowingRow, event: NEvent?, missing: Set<String>,
+                       choice: History.Resolution.Choice, in store: NSPersistentContainer) async throws -> PreparedReview {
+        let tip = history.pending?.revision ?? history.current.revision
+        guard tip.id == base, let saved = lastSaved, !storeUpdateInProgress else { throw FollowingMigration.Failure.sourceChanged }
+        let decision = try await CloudFollowingStorage.startup(owner: tip.owner, event: nil, directory: directory,
+                                                              expectedRow: row, in: store)
+        switch decision {
+        case .current(let read) where read.revisionID == base: break
+        case .localEdits(let id) where id == base: break
+        case .membershipMismatch where event != nil: break // checked against the signed additions below
+        default: throw FollowingMigration.Failure.conflictingRows
+        }
+        guard lastSaved == saved else { throw FollowingMigration.Failure.sourceChanged }
+        let now = Date()
+        var next = history
+        try next.resolveMerged(.init(owner: tip.owner, rows: [row]), event: event, missing: missing, choice: choice, at: now)
+        return PreparedReview(before: saved, next: next)
+    }
+
+    // The main actor rechecks the review, event and active account between
+    // preparation and commit. Reject any intervening local writer as well.
+    func commitReview(_ decision: PreparedReview) throws -> FollowingMigration.Revision {
+        let next = decision.next
+        guard lastSaved == decision.before else { throw FollowingMigration.Failure.sourceChanged }
+        try save(next, now: Date())
+        guard let reopened = try Self.savedHistory(owner: next.current.revision.owner, directory: directory),
+              reopened.current == next.current, reopened.mirrorIntent == next.mirrorIntent,
+              reopened.resolution == next.resolution else { throw FollowingMigration.Failure.invalidRevision }
+        return reopened.current.revision
     }
 
     /// Apply only the caller's explicit operations to a verified revision.

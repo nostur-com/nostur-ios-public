@@ -152,7 +152,8 @@ public class CloudAccount: NSManagedObject {
               !self.isDeleted, self.publicKey == key else { return }
         guard (try? signed.verified(logInvalidID: false)) == true else { return }
         if let saved {
-            guard LegacyFollowingRow(self) == saved.row, store.canSend(signed),
+            guard saved.reviewIsCurrent(owner: key, store: store),
+                  LegacyFollowingRow(self) == saved.row, store.canSend(signed),
                   FollowingGuardian.shared.canPublishContactList(for: self) else { return }
         }
         let people = Set(signed.pTags()), hashtags = Set(signed.tTags().map { $0.lowercased() })

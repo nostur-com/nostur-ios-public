@@ -655,6 +655,33 @@ extension CloudFollowingStorage {
         }
     }
 
+    private static func mergeInputs(owner: String, context: NSManagedObjectContext) throws
+        -> (CloudAccount, CloudFollowingList, [History.Entry]) {
+        let accounts = CloudAccount.fetchRequest()
+        accounts.predicate = NSPredicate(format: "publicKey_ == %@", owner)
+        accounts.fetchLimit = 2
+        let rows = try context.fetch(accounts)
+        let request = NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")
+        request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+        request.fetchLimit = 2
+        let heads = try context.fetch(request)
+        guard rows.count == 1, let row = rows.first, heads.count == 1, let head = heads.first,
+              let id = head.revisionID.flatMap(UUID.init(uuidString:))
+        else { throw FollowingMigration.Failure.conflictingRows }
+        let chain = try importedChain(owner: owner, head: id, context: context)
+        return (row, head, Array(chain.reversed()))
+    }
+
+    static func reviewHistory(owner: String, row: LegacyFollowingRow, in store: NSPersistentContainer) async throws -> FollowingRecoveryHistory {
+        let context = store.newBackgroundContext()
+        return try await context.perform {
+            try context.setQueryGenerationFrom(.current)
+            let (account, _, chain) = try mergeInputs(owner: owner, context: context)
+            guard LegacyFollowingRow(account) == row else { throw FollowingMigration.Failure.sourceChanged }
+            return try FollowingRecoveryHistory(imported: chain)
+        }
+    }
+
     /// Walk back to the root or the newest verified retention checkpoint.
     /// Older checkpoints are immutable inputs to the newer one. Their former
     /// ancestors can have been legitimately removed in later rotations.
@@ -1091,23 +1118,6 @@ extension CloudFollowingStorage {
             try context.save()
             return revision.id
         }
-    }
-
-    private static func mergeInputs(owner: String, context: NSManagedObjectContext) throws
-        -> (CloudAccount, CloudFollowingList, [History.Entry]) {
-        let accounts = CloudAccount.fetchRequest()
-        accounts.predicate = NSPredicate(format: "publicKey_ == %@", owner)
-        accounts.fetchLimit = 2
-        let rows = try context.fetch(accounts)
-        let request = NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")
-        request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
-        request.fetchLimit = 2
-        let heads = try context.fetch(request)
-        guard rows.count == 1, let row = rows.first, heads.count == 1, let head = heads.first,
-              let id = head.revisionID.flatMap(UUID.init(uuidString:))
-        else { throw FollowingMigration.Failure.conflictingRows }
-        let chain = try importedChain(owner: owner, head: id, context: context)
-        return (row, head, Array(chain.reversed()))
     }
 
     /// Reopen independently after the SQLite save. The checksummed file

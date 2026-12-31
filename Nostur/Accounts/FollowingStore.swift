@@ -13,6 +13,7 @@ final class FollowingStore {
     @MainActor var publicationBatches: [String: FollowingPublicationBatch] = [:]
     @MainActor private var parallelCopy: FollowingParallelCopy?
     @MainActor private var copyTail: Task<Void, Never>?
+    @MainActor private var resolving: [String: UUID] = [:]
     @MainActor private var recoveryChecks: [String: UUID] = [:]
     @MainActor private var checkedOwners = Set<String>()
     @MainActor private var recovered: [String: FollowingRecoveryHistory.RelayGuard] = [:]
@@ -186,6 +187,7 @@ extension FollowingStore {
 
     @MainActor
     func forget(_ key: String) {
+        resolving[key] = nil
         checkedOwners.remove(key)
         recoveryChecks[key] = nil
         deferredLists[key] = nil
@@ -220,7 +222,7 @@ extension FollowingStore {
     func reconcileCloud(_ account: CloudAccount) -> Set<String> {
         account.invalidateFollowingCaches()
         let current = Snapshot(account)
-        if recoveryChecks[current.key] != nil || pendingEdits[current.key]?.mirroring == current { return [] }
+        if resolving[current.key] != nil || recoveryChecks[current.key] != nil || pendingEdits[current.key]?.mirroring == current { return [] }
         defer { record(account, origin: .cloud) }
         guard let old = snapshots[current.key], old != current else { return [] }
         let missing = old.people.subtracting(current.people).subtracting(current.silent)
@@ -275,6 +277,17 @@ extension FollowingStore {
         let writer: FollowingParallelCopy
         let revision: UUID
         let row: LegacyFollowingRow
+        // A cloud-only review can start without a relay event.
+        struct ReviewSource: Sendable { let eventID: String? }
+        var reviewSource: ReviewSource? = nil
+
+        @MainActor
+        func reviewIsCurrent(owner: String, store: FollowingStore) -> Bool {
+            guard let reviewSource else { return true }
+            return AccountsState.shared.activeAccountPublicKey == owner
+                && FollowingGuardian.shared.accountPubkey == owner
+                && store.latest[owner]?.id == reviewSource.eventID
+        }
     }
 
     @MainActor
@@ -491,6 +504,129 @@ extension FollowingStore {
 }
 
 extension FollowingStore {
+    // Only the app's account store or an explicitly installed disposable writer.
+    @MainActor
+    private func writerForAccount(_ account: CloudAccount) -> FollowingParallelCopy? {
+        if let parallelCopy { return parallelCopy }
+        let container = DataProvider.shared().container
+        guard account.managedObjectContext === container.viewContext else { return nil }
+        let writer = FollowingParallelCopy(directory: NSPersistentContainer.defaultDirectoryURL(), store: container)
+        parallelCopy = writer
+        return writer
+    }
+
+    @MainActor
+    func resolveReview(_ review: RemovedPubkeys, on account: CloudAccount,
+                       action: FollowingGuardian.ReviewAction, guardian: FollowingGuardian) -> Bool {
+        guard account.isFullAccount, let writer = writerForAccount(account) else { return false }
+        let key = review.accountPubkey
+        guard reviews[key]?.id == review.id, reviews[key]?.pubkeys == review.pubkeys,
+              resolving[key] == nil else { return true }
+        let event = latest[key]
+        let original = LegacyFollowingRow(account)
+        let expected = account.followingMembership.revisionID
+        let prior = copyTail
+        resolving[key] = review.id
+        copyTail = Task { @MainActor [weak account] in
+            await prior?.value
+            defer { if self.resolving[key] == review.id { self.resolving[key] = nil } }
+            guard let account else { return }
+            @MainActor func check(_ row: LegacyFollowingRow) throws {
+                let rows = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == key }
+                guard rows.count == 1, rows.first === account, account.isFullAccount,
+                      guardian.accountPubkey == key, AccountsState.shared.activeAccountPublicKey == key,
+                      self.resolving[key] == review.id, self.reviews[key]?.id == review.id,
+                      self.latest[key]?.id == event?.id, LegacyFollowingRow(account) == row,
+                      !self.awaitingStartup(key), !self.saving(key), self.signing[key] == nil,
+                      !DataProvider.shared().hasActiveCloudKitImport,
+                      Unpublisher.shared.queuedContactList(of: key) == nil else {
+                    throw FollowingMigration.Failure.sourceChanged
+                }
+            }
+            do {
+                try check(original)
+                let base = try await writer.editBase(owner: key, row: original, reviewing: true)
+                try check(original)
+                if let expected, base != expected { throw FollowingMigration.Failure.sourceChanged }
+                guard let base else {
+                    guardian.applyResolution(review, on: account, action: action)
+                    return
+                }
+                let choice: FollowingRecoveryHistory.Resolution.Choice
+                switch action {
+                case .restore: choice = .restore
+                case .ignore: choice = .ignore
+                case .remove: choice = .remove
+                }
+                let decision = try await writer.prepareReview(owner: key, base: base, row: original,
+                    event: event, missing: review.pubkeys, choice: choice)
+                try check(original)
+                let revision = try await writer.commitReview(decision, owner: key)
+                try check(original)
+                var row = original
+                if choice == .remove {
+                    row = try await writer.mirror(revision, replacing: original, silent: account.privateFollowingPubkeys)
+                }
+                try await writer.verify(revision.id, owner: key, row: row)
+                try check(row)
+                try await writer.appendReviewed(owner: key, revision: revision.id)
+                try await writer.verify(revision.id, owner: key, row: row)
+                try check(row)
+                account.invalidateFollowingCaches()
+                self.reviews[key] = nil
+                self.publicationBatches[key] = nil
+                self.record(account, origin: .guardian)
+                if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
+                if choice == .restore {
+                    let saved = SavedEdit(writer: writer, revision: revision.id, row: row, reviewSource: .init(eventID: event?.id))
+                    account.publishContactList(restoring: true, removing: [], removingHashtags: [], saved: saved)
+                }
+            } catch {
+                if self.reviews[key]?.id == review.id, AccountsState.shared.activeAccountPublicKey == key {
+                    guardian.showAlert(.saveFailed)
+                }
+            }
+        }
+        return true
+    }
+
+    /// The relay editor may change kind 3 content only. Pin the same row and
+    /// revision across signing, including absence of a protected history.
+    struct RelayEdit {
+        let row: LegacyFollowingRow
+        let revision: UUID?
+        let latestID: String?
+    }
+
+    @MainActor
+    func checkRelayEdit(_ account: CloudAccount, event: NEvent, previous: RelayEdit? = nil) async throws -> RelayEdit {
+        let key = event.publicKey
+        let row = LegacyFollowingRow(account)
+        let latestID = latest[key]?.id
+        let expected = account.followingMembership.revisionID
+        func check() throws {
+            guard !account.isDeleted, account.isFullAccount, account.publicKey == key,
+                  AccountsState.shared.activeAccountPublicKey == key, FollowingGuardian.shared.accountPubkey == key,
+                  AccountsState.shared.accounts.contains(where: { $0 === account }),
+                  LegacyFollowingRow(account) == row, latest[key]?.id == latestID,
+                  previous != nil || latestID == nil || latestID == event.id,
+                  previous == nil || (previous?.row == row && previous?.latestID == latestID),
+                  !saving(key), !awaitingStartup(key), Unpublisher.shared.queuedContactList(of: key) == nil,
+                  FollowingGuardian.shared.canPublishContactList(for: account), canSend(event)
+            else { throw FollowingMigration.Failure.sourceChanged }
+        }
+        try check()
+        let writer = writerForAccount(account)
+        await copyTail?.value
+        try check()
+        let revision = try await writer?.editBase(owner: key, row: row)
+        guard previous == nil || previous?.revision == revision, expected == nil || expected == revision
+        else { throw FollowingMigration.Failure.sourceChanged }
+        if let revision { try await writer?.verify(revision, owner: key, row: row) }
+        try check()
+        return RelayEdit(row: row, revision: revision, latestID: latestID)
+    }
+
     /// Preserve the order of MainActor decisions while all storage work runs
     /// on the recovery actor and its private contexts.
     @MainActor

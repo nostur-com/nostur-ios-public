@@ -173,7 +173,10 @@ struct LegacyRelayEditor: View {
                   Set(latest.tTags().map { $0.lowercased() }) == account.followingHashtags
             else { throw EditError.configurationChanged }
             var event = try configuration.replacementEvent(for: latest, editing: relays)
+            let store = FollowingGuardian.shared.followingStore
+            let proof = try await store.checkRelayEdit(account, event: latest)
             let signed = try await signPreparedEvent(event.withId(), account: account)
+            _ = try await store.checkRelayEdit(account, event: signed, previous: proof)
 
             guard account.publicKey == pubkey, signed.publicKey == pubkey,
                   FollowingGuardian.shared.accountPubkey == pubkey,
@@ -185,14 +188,14 @@ struct LegacyRelayEditor: View {
                 guard Event.fetchReplacableEvent(3, pubkey: pubkey, context: context)?.id == latest.id else {
                     throw EditError.configurationChanged
                 }
-                _ = Event.saveEvent(event: signed, context: context)
-                DataProvider.shared().saveToDiskNow(.bgContext)
             }
-            guard FollowingGuardian.shared.followingStore.canSend(signed) else { throw EditError.configurationChanged }
-            FollowingGuardian.shared.followingStore.latest[pubkey] = signed
-            Unpublisher.shared.publishNow(signed)
+            _ = try await store.checkRelayEdit(account, event: signed, previous: proof)
+            store.latest[pubkey] = signed
+            Unpublisher.shared.handoffContactList(signed)
             onPublished(LegacyRelayConfiguration(content: signed.content))
             dismiss()
+        } catch is FollowingMigration.Failure {
+            errorMessage = EditError.configurationChanged.localizedDescription
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -122,11 +122,12 @@ class FollowingGuardian: ObservableObject {
             return
         }
         #endif
+        if followingStore.resolveReview(review, on: account, action: action, guardian: self) { return }
         applyResolution(review, on: account, action: action)
     }
 
     @MainActor
-    fileprivate func applyResolution(_ review: RemovedPubkeys, on account: CloudAccount, action: ReviewAction) {
+    func applyResolution(_ review: RemovedPubkeys, on account: CloudAccount, action: ReviewAction) {
         let key = account.publicKey
         guard key == review.accountPubkey, key == AccountsState.shared.activeAccountPublicKey,
               followingStore.reviews[key]?.id == review.id else { return }
@@ -267,6 +268,13 @@ extension FollowingGuardian {
             return
         }
         #endif
+        // A restore approves one specific replacement. Once superseded it
+        // must neither be merged back nor block unrelated relay edits.
+        Unpublisher.shared.queue.removeAll { item in
+            guard item.type == .contactList, item.nEvent.publicKey == key,
+                  let source = item.savedEdit?.reviewSource else { return false }
+            return source.eventID != list.id
+        }
         let queued = Unpublisher.shared.queuedContactList(of: key)
         accounts.forEach { $0.invalidateFollowingCaches() }
         if accounts.count == 1 { followingStore.checkRecoveredList(list, account: account) }
