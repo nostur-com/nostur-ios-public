@@ -337,7 +337,17 @@ Legacy relay editing pins the original account row, latest event and protected r
 
 **Verification.** All 123 focused XCTest cases and two relay-configuration tests passed. A disposable SQLite account started with 1,000 public follows and one private exclusion. After a signed one-person replacement, Restore handed off all 1,001 once to the test receiver. Ignore and Accept sent nothing and retained recovery history. Other tests covered superseded decisions, account switching, duplicate heads, stale queued restores and relay editing with disconnected relays. Simulator build `d7077ae5` launched and Mac Catalyst compiled. This step did not exercise a physical device, a real remote signer, public relay delivery or Production iCloud sync.
 
-**Next, 5D.2.** Resolve unambiguous concurrent edits and duplicate histories without treating matching reads as write permission. Keep conflicting copies intact and publication blocked when a safe resolution cannot be established.
+### Phase 5D.2 — Concurrent edits and duplicate histories
+
+Before Guardian adds people from an incoming kind 3, check for a competing protected history on the account. A cached event can seed the display after a read-only check. Only a live, signed list can establish agreement for a new writer. Hold ambiguous incoming lists, block publication and retry after import or foreground refresh. A newer event supersedes an older pending check.
+
+**Independent edits.** Require a common revision, replayable approved edits on both branches, a signed event bound to a branch tip and a single unchanged account matching one tip. Preserve private exclusions. If the device is simply behind the signed and mirrored descendant, advance its local file without writing a new revision. For compatible branches, save the combined public membership, merge evidence and new head together, then independently reopen the store before advancing the local file. Either parent can resume after interruption. Keep stale parent events out of Guardian, including after reinstall. Later unrelated lists still go through normal wipe protection. Reconciliation never signs or republishes.
+
+**Duplicate first copies.** Require distinct original IDs, one head per original, identical public membership and hashtags, matching journal evidence and a signed list matching the account and selected tip. Only the lowest original UUID can advance. Retain all original records and recheck the other heads and payloads before writes. Disable pruning for these histories. Repeated IDs, incomplete or divergent copies, conflicting operations and unknown branches stay blocked. These checks use existing records and a local history field. No schema change is needed.
+
+**Local verification.** All 130 focused XCTest cases and two relay-configuration tests passed. Disposable SQLite stores covered compatible edits, catching up without a redundant revision, both stale parents, fresh import, matching originals in opposite arrival orders and damaged evidence. Guardian blocked a repeated head ID and resumed after its removal with 1,000 public follows and the private exclusion intact. Simulator build `d7186c40` launched and Mac Catalyst compiled.
+
+**Remaining device verification.** Exercise independent writers and delayed imports across Mac and iPhone with a disposable account. Verify that neither a stale parent nor an ambiguous duplicate can trigger a publication. Keep the compatibility mirror in place.
 
 ### Release checks
 

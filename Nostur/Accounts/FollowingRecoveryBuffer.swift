@@ -45,6 +45,18 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         let silent: Set<String>
     }
 
+    // Local certificate. The original CloudKit records remain untouched.
+    var rootAliases: Set<UUID>?
+
+    func recognizesRoot(_ copy: Revision) -> Bool {
+        guard copy.owner == current.revision.owner else { return false }
+        if initialID == copy.id { return true }
+        let base = earlier.first ?? current
+        return rootAliases?.contains(copy.id) == true && base.parentID == nil &&
+            base.revision.id == initialID && copy.packedKeys == base.revision.packedKeys &&
+            copy.hashtags == base.revision.hashtags && copy.id.uuidString > base.revision.id.uuidString
+    }
+
     var mirrorIntent: MirrorIntent?
     // A handoff gives us an ordering boundary, even when the relay has
     // not caught up yet. Never store a signed event for replay.
@@ -496,7 +508,7 @@ actor FollowingRecoveryBuffer {
 
     func prune(required: Set<UUID>, in container: NSPersistentContainer,
                source: CloudFollowingStorage.RetentionSource = .privateCloud) async throws {
-        guard !checkingRetention, !storeUpdateInProgress, try Self.read(file) == lastSaved
+        guard history.rootAliases == nil, !checkingRetention, !storeUpdateInProgress, try Self.read(file) == lastSaved
         else { throw FollowingMigration.Failure.sourceChanged }
         let before = history
         let saved = lastSaved
@@ -519,12 +531,35 @@ actor FollowingRecoveryBuffer {
     private var checkingRetention = false
     private var storeUpdateInProgress = false
 
-    #if DEBUG
-    func apply(_ proposal: History.Reconciliation, event: NEvent, in store: NSPersistentContainer) async throws -> UUID {
+    /// A signed snapshot can establish a writable primary for identical
+    /// roots. Never replace a local branch, pending decision or private edit.
+    func adoptVerifiedChain(_ next: History) throws {
+        let chain = next.earlier + [next.current]
+        guard let root = chain.first, root.parentID == nil,
+              history.pending == nil, history.review == nil, history.resolution == nil,
+              history.mirrorIntent == nil, history.relayGuard == nil || history.relayGuard?.boundary != nil,
+              history.rootAliases == nil || history.rootAliases == next.rootAliases else {
+            throw FollowingMigration.Failure.conflictingRows
+        }
+        let old = history.earlier + [history.current]
+        if old.count == 1, history.current.parentID == nil {
+            let copy = history.current.revision
+            guard next.recognizesRoot(copy), root.revision.packedKeys == copy.packedKeys,
+                  root.revision.hashtags == copy.hashtags else { throw FollowingMigration.Failure.conflictingRows }
+        } else {
+            guard old.count <= chain.count, history.initialID == root.revision.id,
+                  old.first?.revision == root.revision, old.dropFirst().elementsEqual(chain.prefix(old.count).dropFirst())
+            else { throw FollowingMigration.Failure.conflictingRows }
+        }
+        try save(next, now: Date())
+    }
+
+    func apply(_ proposal: History.Reconciliation, event: NEvent, in store: NSPersistentContainer,
+               expectedRow: LegacyFollowingRow? = nil) async throws -> UUID {
         guard !storeUpdateInProgress, try Self.read(file) == lastSaved else { throw FollowingMigration.Failure.sourceChanged }
         storeUpdateInProgress = true
         defer { storeUpdateInProgress = false }
-        let id = try await CloudFollowingStorage.commitMerge(proposal, local: history, event: event, in: store)
+        let id = try await CloudFollowingStorage.commitMerge(proposal, local: history, event: event, in: store, expectedRow: expectedRow)
         let next = try await CloudFollowingStorage.mergedHistory(id: id, local: history, in: store)
         storeUpdateInProgress = false
         try save(next, now: Date())
@@ -547,7 +582,6 @@ actor FollowingRecoveryBuffer {
         storeUpdateInProgress = false
         try save(next, now: Date())
     }
-    #endif
 
     // A bit flip in packed keys can still decode as a valid property list.
     private static func read(_ file: URL) throws -> Data? {

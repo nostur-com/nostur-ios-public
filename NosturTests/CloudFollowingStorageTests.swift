@@ -683,7 +683,11 @@ extension CloudFollowingStorageTests {
     }
     #endif
 
-    private func independentEdits(apply: Bool, interrupt: Bool = false) async throws {
+    func testLiveWriterReconcilesIndependentBranchesAndHoldsStaleParent() async throws {
+        try await independentEdits(apply: false, live: true)
+    }
+
+    private func independentEdits(apply: Bool, interrupt: Bool = false, live: Bool = false) async throws {
         typealias History = FollowingRecoveryHistory
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let lhs = root.appendingPathComponent("left")
@@ -767,6 +771,57 @@ extension CloudFollowingStorageTests {
             let head = try XCTUnwrap(verify.fetch(NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")).first)
             XCTAssertEqual(head.revisionID, remote.current.revision.id.uuidString)
             XCTAssertEqual(try verify.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 2)
+        }
+
+        if live {
+            let writer = FollowingParallelCopy(directory: lhs, store: reopened)
+            let row = try XCTUnwrap(rightRow.rows.first)
+            let behind = root.appendingPathComponent("behind")
+            try FileManager.default.createDirectory(at: behind, withIntermediateDirectories: true)
+            _ = try await FollowingRecoveryBuffer.open(directory: behind, verified: base)
+            let follower = FollowingParallelCopy(directory: behind, store: reopened)
+            let advanced = try await follower.resolveIncoming(rightEvent, row: row) { true }
+            XCTAssertEqual(advanced, .aligned(remote.current.revision.id))
+            let unrelated = try signed(rightRow, 210)
+            for candidate in [unrelated, rightEvent] {
+                do {
+                    _ = try await writer.resolveIncoming(candidate, row: row) { candidate.id != rightEvent.id }
+                    XCTFail("Unbound or superseded event changed history")
+                } catch is FollowingMigration.Failure {}
+            }
+            let held = try await writer.resolveIncoming(rightEvent, row: row) { true }
+            guard case .awaitingRelay(let id) = held else { return XCTFail("Parent must remain held") }
+            let combined = try await verify.perform {
+                verify.reset()
+                let account = try XCTUnwrap(verify.fetch(CloudAccount.fetchRequest()).first)
+                XCTAssertEqual(account.followingPubkeys, [c, d])
+                XCTAssertEqual(account.followingHashtags, ["three", "four"])
+                XCTAssertEqual(account.privateFollowingPubkeys, [silent])
+                return FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)])
+            }
+            let updated = try XCTUnwrap(combined.rows.first)
+            let replay = try await writer.resolveIncoming(rightEvent, row: updated) { true }
+            XCTAssertEqual(replay, .awaitingRelay(id))
+            let otherParent = try await writer.resolveIncoming(leftEvent, row: updated) { true }
+            XCTAssertEqual(otherParent, .awaitingRelay(id))
+            let fresh = root.appendingPathComponent("fresh")
+            try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+            let clean = FollowingParallelCopy(directory: fresh, store: reopened)
+            let delayed = try await clean.resolveIncoming(leftEvent, row: updated) { true }
+            XCTAssertEqual(delayed, .awaitingRelay(id))
+            let matching = try signed(combined, 400)
+            let accepted = try await writer.resolveIncoming(matching, row: updated) { true }
+            XCTAssertEqual(accepted, .ordinary)
+            let newer = try await writer.resolveIncoming(signed(leftRow, 500), row: updated) { true }
+            XCTAssertEqual(newer, .ordinary)
+            let other = FollowingParallelCopy(directory: rhs, store: reopened)
+            let caughtUp = try await other.resolveIncoming(matching, row: updated) { true }
+            XCTAssertEqual(caughtUp, .aligned(id))
+            try await other.verify(id, owner: owner, row: updated)
+            try await verify.perform {
+                XCTAssertEqual(try verify.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 3)
+            }
+            return
         }
 
         #if DEBUG
@@ -1303,10 +1358,15 @@ extension CloudFollowingStorageTests {
         try await exchangeFirstCopies(replacement: true)
     }
 
-    private func exchangeFirstCopies(replacement: Bool) async throws {
+    func testSignedMatchingOriginalsChooseOneWriterAndKeepBothRecoveryCopies() async throws {
+        try await exchangeFirstCopies(replacement: false, writable: true)
+    }
+
+    private func exchangeFirstCopies(replacement: Bool, writable: Bool = false) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let owner = String(repeating: "a", count: 64)
+        let keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
         let other = String(repeating: "b", count: 64)
         let people = Set((1...1000).map { String(format: "%064x", $0) })
         let tags: Set<String> = ["swift", "日本語"]
@@ -1374,6 +1434,51 @@ extension CloudFollowingStorageTests {
             XCTAssertNil(interrupted.protectedRead)
             try await deliver(incoming, head: !headFirst, to: store)
             let complete = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: folder, in: store)
+            if writable {
+                let reader = store.newBackgroundContext()
+                let row = try await reader.perform {
+                    LegacyFollowingRow(try XCTUnwrap(reader.fetch(CloudAccount.fetchRequest()).first))
+                }
+                let original = try FollowingMigration(owner: owner, rows: [row]).prepare(id: headFirst ? a.id : b.id)
+                _ = try await FollowingRecoveryBuffer.open(directory: folder, verified: original)
+                let writer = FollowingParallelCopy(directory: folder, store: store)
+                var event = NEvent(content: "{}", kind: .contactList, tags:
+                    people.sorted().map { NostrTag(["p", $0]) } + tags.sorted().map { NostrTag(["t", $0]) })
+                let signed = try event.sign(keys)
+                event.signature = nil
+                do {
+                    _ = try await writer.resolveIncoming(event, row: row) { true }
+                    XCTFail("Unsigned list authorized a writer")
+                } catch {}
+                let aligned = try await writer.resolveIncoming(signed, row: row) { true }
+                XCTAssertEqual(aligned, .aligned(canonical))
+                let revision = try await writer.stage(.init(added: [other]), owner: owner, base: canonical,
+                                                      row: row, promoting: [])
+                let result = try await writer.mirror(revision, replacing: row, silent: [])
+                try await writer.verify(revision.id, owner: owner, row: result)
+                await writer.background()
+                let restarted = FollowingParallelCopy(directory: folder, store: store)
+                let current = try await restarted.editBase(owner: owner, row: result)
+                XCTAssertEqual(current, revision.id)
+                try await restarted.verify(revision.id, owner: owner, row: result)
+                try await reader.perform {
+                    reader.reset()
+                    let records = try reader.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision"))
+                    XCTAssertEqual(records.count, 3)
+                    XCTAssertTrue(Set([a.bytes, b.bytes]).isSubset(of: Set(records.compactMap(\.payload))))
+                    let heads = try reader.fetch(NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList"))
+                    let alias = canonical == a.id ? b.id : a.id
+                    XCTAssertEqual(Set(heads.compactMap(\.revisionID)), [alias.uuidString, revision.id.uuidString])
+                    let old = try XCTUnwrap(records.first { $0.revisionID == alias.uuidString })
+                    old.payload = Data([0])
+                    try reader.save()
+                }
+                do {
+                    try await restarted.verify(revision.id, owner: owner, row: result)
+                    XCTFail("Changed alias authorized another write")
+                } catch is FollowingMigration.Failure {}
+                continue
+            }
             try await deliver(incoming, head: true, to: store)
             try await deliver(incoming, head: false, to: store)
             let replay = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: folder, in: store)

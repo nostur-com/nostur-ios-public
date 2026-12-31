@@ -1252,6 +1252,42 @@ extension FollowListProtectionTests {
         await store.waitForEdits()
     }
 
+    func testRepeatedHeadBlocksGuardianUntilImportIsComplete() async throws {
+        try await withProtectedReviewAccount { account, container, root, original, hidden in
+            let owner = account.publicKey
+            let store = guardian.followingStore
+            let writer = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(writer)
+            store.recoverInterruptedEdits([account], using: writer)
+            await store.waitForEdits()
+            let context = container.viewContext
+            let head = try XCTUnwrap(context.fetch(NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")).first)
+            let duplicate = CloudFollowingList(context: context)
+            duplicate.ownerPubkey = owner
+            duplicate.revisionID = head.revisionID
+            try context.save()
+            let json = try list(of: account, follows: original.sorted(), hashtags: ["kept"])
+            let event = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
+            guardian.receivedNewContactList(event)
+            XCTAssertTrue(store.awaitingStartup(owner))
+            await store.waitForEdits()
+            XCTAssertTrue(store.holdingList(owner))
+            XCTAssertFalse(guardian.canPublishContactList(for: account))
+            XCTAssertFalse(store.edit(account, adding: [pubkey()]))
+            XCTAssertNil(publishedList(of: account))
+
+            context.delete(duplicate)
+            try context.save()
+            guardian.receivedNewContactList(event)
+            await store.waitForEdits()
+            XCTAssertFalse(store.awaitingStartup(owner))
+            XCTAssertTrue(guardian.canPublishContactList(for: account))
+            XCTAssertEqual(account.followingPubkeys, original)
+            XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+            XCTAssertNil(publishedList(of: account))
+        }
+    }
+
     func testProtectedGuardianChoicesKeepPreWipeHistoryAndOnlyRestorePublishesOnce() async throws {
         for action in [FollowingGuardian.ReviewAction.restore, .ignore, .remove] {
             try await withProtectedReviewAccount { account, container, root, original, hidden in

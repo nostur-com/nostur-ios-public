@@ -236,19 +236,25 @@ extension FollowingGuardian {
 
     // A cached copy can seed the display but cannot prove a relay was checked.
     @MainActor
-    func mergeCachedList(_ list: NEvent) {
+    func mergeCachedList(_ list: NEvent, checked: Bool = false) {
         #if DEBUG
         guard followingStore.startupChecks[list.publicKey] == nil else { return }
         #endif
         guard let la = AccountsState.shared.loggedInAccount, la.pubkey == list.publicKey,
               la.account.publicKey == list.publicKey, !didReceiveContactListThisSession else { return }
-        if followingStore.deferListIfRecovering(list, cached: true) { return }
+        if followingStore.holdingList(list.publicKey) || followingStore.deferListIfRecovering(list, cached: true) { return }
+        if !checked, followingStore.checkCachedHistory(list, on: la.account) { return }
         merge(list, into: la.account)
         la.finishLoadingFollowingList()
     }
 
     @MainActor
     func receivedNewContactList(_ list: NEvent) {
+        processContactList(list, checked: false)
+    }
+
+    @MainActor
+    func processContactList(_ list: NEvent, checked: Bool) {
         let key = list.publicKey
         let accounts = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == key }
         guard let account = accounts.first else { return }
@@ -268,6 +274,7 @@ extension FollowingGuardian {
             return
         }
         #endif
+        if !checked, accounts.count == 1, followingStore.checkHistories(list, on: account) { return }
         // A restore approves one specific replacement. Once superseded it
         // must neither be merged back nor block unrelated relay edits.
         Unpublisher.shared.queue.removeAll { item in
