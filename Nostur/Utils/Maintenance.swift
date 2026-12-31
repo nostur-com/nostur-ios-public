@@ -90,6 +90,14 @@ struct Maintenance {
                     bootstrapRelay5.search = true
                     bootstrapRelay5.auth = false
                     bootstrapRelay5.createdAt = Date.now
+
+                    let bootstrapRelay6 = CloudRelay(context: context)
+                    bootstrapRelay6.url_ = "wss://relay.nostrcheck.me"
+                    bootstrapRelay6.read = true
+                    bootstrapRelay6.write = true
+                    bootstrapRelay6.search = true
+                    bootstrapRelay6.auth = true
+                    bootstrapRelay6.createdAt = Date.now
                 }
             }
             

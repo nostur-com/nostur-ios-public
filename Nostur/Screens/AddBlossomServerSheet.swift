@@ -18,6 +18,8 @@ struct AddBlossomServerSheet: View {
     @State private var checking = false
     @FocusState private var isFocused
     
+    private let suggestions = ["https://cdn.nostrcheck.me", "https://blossom.band", "https://blossom.primal.net"]
+    
     public var onAdd: ((String) -> Void)
     
     var body: some View {
@@ -34,6 +36,13 @@ struct AddBlossomServerSheet: View {
                         .foregroundColor(Color.red)
                 }
             }
+            .listRowBackground(theme.background)
+            
+            Section {
+                ForEach(suggestions, id: \.self) { suggestion in
+                    Button(suggestion) { server = suggestion }
+                }
+            } header: { Text("Suggestions", comment: "Header for a list of known blossom servers") }
             .listRowBackground(theme.background)
         }
 
