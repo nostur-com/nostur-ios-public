@@ -135,6 +135,11 @@ struct FollowingSyncTestApp: App {
                     else { continuation.resume() }
                 }
             }
+            if let flag = args.firstIndex(of: "--race") {
+                try await runRace(id, mode: mode, directory: directory, arguments: Array(args.dropFirst(flag + 1)),
+                                  container: container, report: report)
+                return
+            }
             if let flag = args.firstIndex(of: "--prune-test") {
                 try await runPruning(id, mode: mode, directory: directory, arguments: Array(args.dropFirst(flag + 1)),
                     container: container, database: CKContainer(identifier: identifier).privateCloudDatabase, report: report)
@@ -226,6 +231,124 @@ struct FollowingSyncTestApp: App {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("FollowingProbe-" + id.uuidString, isDirectory: true)
     }
+
+    // Seed with --disposable. Use a separate directory for the interrupted
+    // writer so the seed drill's local history cannot influence the result.
+    @MainActor
+    private func runRace(_ run: UUID, mode: CloudFollowingStorage.ProbeMode, directory: URL,
+                         arguments: [String], container: NSPersistentCloudKitContainer,
+                         report: (String) -> Void) async throws {
+        typealias Storage = CloudFollowingStorage
+        typealias Failure = FollowingMigration.Failure
+        guard arguments.count == 4, let initial = UUID(uuidString: arguments[0]),
+              isValidPubkey(arguments[1]), let head = UUID(uuidString: arguments[2]),
+              head != initial else { throw Failure.invalidRevision }
+        let owner = arguments[1], action = arguments[3]
+        let receipt = Storage.ProbeReceipt(owner: owner, revisionID: initial)
+        let root = Storage.fixture(run, receipt: receipt)
+        let people = try root.unpack()
+        let removed = people.sorted()
+        let local = directory.appendingPathComponent("Race", isDirectory: true)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        #if !targetEnvironment(macCatalyst)
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = false }
+        #endif
+
+        if action == "advance", mode == .write {
+            for attempt in 0..<900 {
+                if try await Storage.probe(run, receipt: receipt, mode: .read, in: container) == .verified { break }
+                if attempt.isMultiple(of: 30) { report("Waiting for initial import · \(attempt * 2)s") }
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            guard try await Storage.probe(run, receipt: receipt, mode: .read, in: container) == .verified
+            else { throw Failure.missingSource }
+            let now = Date()
+            var history = FollowingRecoveryHistory(verified: root, at: now)
+            let reduced = people.subtracting([removed[0]])
+            let final = reduced.union([String(repeating: "c", count: 64)])
+            try history.record(FollowingMigration.pack(owner: owner, id: UUID(), people: reduced, hashtags: ["日本語"]), at: now)
+            history.flush(at: now, background: true)
+            try history.record(FollowingMigration.pack(owner: owner, id: head, people: final, hashtags: ["recovered", "日本語"]), at: now)
+            history.flush(at: now, background: true)
+            try await Storage.attachProbeLegacy(history, directory: local, in: container)
+            try await Storage.append(history, in: container)
+            let proof = try await Storage.exportMerge(run, owner: owner, head: head, in: container)
+            print("MergeReceipt \(owner) \(head.uuidString) \(proof.digest)")
+            report("Phone advanced the head · two edits saved")
+            let coordinator = container.persistentStoreCoordinator
+            guard let legacy = coordinator.persistentStores.first(where: { $0.url == local.appendingPathComponent("Legacy.sqlite") })
+            else { throw Failure.missingSource }
+            try coordinator.remove(legacy)
+            for _ in 0..<900 {
+                if try await Storage.mergeProbe(run, owner: owner, head: head, digest: proof.digest, in: container) == .absent {
+                    report("All four test records removed on receiver")
+                    return
+                }
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            report("Timed out waiting for cleanup")
+            return
+        }
+
+        guard (action == "stage" && mode == .write) || (action == "resume" && mode == .read)
+        else { throw Failure.invalidRevision }
+        try await Storage.attachProbeLegacy(.init(verified: root, at: Date()), directory: local, in: container)
+        func legacyRow() async throws -> LegacyFollowingRow {
+            let context = container.newBackgroundContext()
+            return try await context.perform {
+                let request = CloudAccount.fetchRequest()
+                request.predicate = NSPredicate(format: "publicKey_ == %@", owner)
+                let rows = try context.fetch(request)
+                guard rows.count == 1, let row = rows.first, row.objectID.persistentStore?.url == local.appendingPathComponent("Legacy.sqlite")
+                else { throw Failure.conflictingRows }
+                return LegacyFollowingRow(row)
+            }
+        }
+        let row = try await legacyRow()
+        let writer = FollowingParallelCopy(directory: local, store: container)
+        if action == "stage" {
+            guard try await writer.editBase(owner: owner, row: row) == initial else { throw Failure.sourceChanged }
+            _ = try await writer.stage(.init(removed: [removed[1]], followedTags: ["mac"]),
+                                       owner: owner, base: initial, row: row, promoting: [])
+            report("Mac edit durable · mirror interrupted")
+            return
+        }
+
+        guard let before = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
+              let intent = before.mirrorIntent, intent.before == row else { throw Failure.sourceChanged }
+        await writer.pauseRecoveryForProbe {
+            print("FollowingProbe recovery paused before mirror")
+            fflush(stdout)
+            for _ in 0..<900 {
+                if let proof = try? await Storage.exportMerge(run, owner: owner, head: head, in: container) {
+                    print("MergeReceipt \(owner) \(head.uuidString) \(proof.digest)")
+                    fflush(stdout)
+                    return
+                }
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            throw Failure.missingSource
+        }
+        report("Recovering · waiting for the phone edit")
+        for _ in 0..<2 {
+            do {
+                _ = try await writer.recoverEdit(owner: owner, row: row)
+                throw Failure.sourceChanged
+            } catch Failure.conflictingRows {}
+            guard try await legacyRow() == row,
+                  let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
+                  saved.mirrorIntent == intent, saved.relayGuard == before.relayGuard,
+                  saved.relayGuard?.boundary == nil else { throw Failure.sourceChanged }
+            let tip = saved.pending?.revision ?? saved.current.revision
+            guard tip.id == intent.target, try tip.unpack() == people.subtracting([removed[1]]),
+                  tip.hashtags == ["Swift", "mac", "日本語"],
+                  (saved.pending?.publications ?? saved.current.publications) == nil else { throw Failure.invalidRevision }
+            _ = try await Storage.exportMerge(run, owner: owner, head: head, in: container)
+        }
+        report("Conflict held twice · Mac edit, original mirror and phone history intact")
+    }
+
 
     @MainActor
     private func runMerge(_ run: UUID, mode: CloudFollowingStorage.ProbeMode, directory: URL,

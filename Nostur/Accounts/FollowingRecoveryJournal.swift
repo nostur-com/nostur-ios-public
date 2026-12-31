@@ -146,6 +146,12 @@ actor FollowingParallelCopy {
     private let store: NSPersistentContainer
     private var buffers: [String: FollowingRecoveryBuffer] = [:]
     private var matchedOwners = Set<String>()
+    #if DEBUG
+    private var recoveryPause: (@Sendable () async throws -> Void)?
+    func pauseRecoveryForProbe(_ pause: @escaping @Sendable () async throws -> Void) {
+        recoveryPause = pause
+    }
+    #endif
 
     init(directory: URL, store: NSPersistentContainer) {
         self.directory = directory
@@ -375,6 +381,12 @@ extension FollowingParallelCopy {
         else { throw FollowingMigration.Failure.sourceChanged }
         var result = row
         if let intent = saved.mirrorIntent, row == intent.before {
+            #if DEBUG
+            if let pause = recoveryPause {
+                recoveryPause = nil
+                try await pause()
+            }
+            #endif
             result = try await mirror(tip, replacing: row, silent: intent.silent)
         }
         try await verify(id, owner: owner, row: result)

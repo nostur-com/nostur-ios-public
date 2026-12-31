@@ -321,6 +321,12 @@ Only the resulting head and three revisions entered private Production iCloud. T
 
 This verifies restart on the Mac and transfer of the recovered history to the phone. The interruptions took place before export. Concurrent iCloud updates during recovery, a physical interruption on iOS and live remote signing remain untested.
 
+**Concurrent iCloud change during recovery.** The Mac interrupted a protected unfollow and hashtag addition before the CloudAccount save. After a restart a Debug-only pause held that disposable writer inside recovery, just before it rechecked the history. The physical iPhone 18 Pro Max imported the original 1,000 follows, removed a different person, added a new one and changed the hashtags. It advanced the shared head by two revisions through private Production iCloud.
+
+The Mac imported the phone's exact three-revision history while recovery was paused. Recovery refused the conflicting write on resume and again on retry. The original CloudAccount row, pending Mac edit and phone history were all preserved. This verifies conflict detection before the mirror transaction. It does not merge the two edits or test an import after the transaction has already taken its snapshot.
+
+The Mac verified all four records against the phone's digest before cleanup. Private iCloud confirmed all four deletions, the iPhone observed them disappear locally and both isolated caches were removed. The legacy rows and private exclusions stayed local. No relay event was sent. All 27 focused simulator tests passed and simulator build `fb6c2479` launched.
+
 **Next.** Keep the existing Guardian recovery and legacy relay editor flows separate until their own write checks are ready.
 
 ### Release checks
