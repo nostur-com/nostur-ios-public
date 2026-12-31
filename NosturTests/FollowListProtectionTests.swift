@@ -1219,6 +1219,105 @@ extension FollowListProtectionTests {
 
 #if DEBUG
 extension FollowListProtectionTests {
+    func testLiveProtectedFollowBurstSavesBeforeSigningAndRechecksBeforeDispatch() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let container = NSPersistentContainer(name: "LiveEdits", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        try container.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: root.appendingPathComponent("Live.sqlite"))
+        let context = container.viewContext
+        context.automaticallyMergesChangesFromParent = true
+        let account = try makeAccount(context: context)
+        let owner = account.publicKey
+        let original = Set((1...1000).map { String(format: "%064x", $0) })
+        let removed = try XCTUnwrap(original.min())
+        let added = pubkey(), hidden = pubkey()
+        account.followingPubkeys = original
+        account.privateFollowingPubkeys = [hidden]
+        account.followingHashtags = ["before"]
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(.init(owner: owner, rows: [LegacyFollowingRow(account)]))
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: container)
+        let store = guardian.followingStore
+        let writer = FollowingParallelCopy(directory: root, store: container)
+        store.installTestWriter(writer)
+        defer {
+            store.forget(owner)
+            store.installTestWriter(nil)
+        }
+        await logIn(account)
+        guardian.didReceiveContactListThisSession = true
+        XCTAssertTrue(store.followExplicitly(added, on: account))
+        XCTAssertTrue(store.edit(account, removing: [added]))
+        await store.waitForEdits()
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertNil(store.signing[owner])
+        XCTAssertEqual(account.followingPubkeys, original)
+        XCTAssertNil(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        XCTAssertTrue(store.followExplicitly(added, on: account))
+        XCTAssertEqual(getFollowState(account, pubkey: added), .following)
+        XCTAssertTrue(store.edit(account, removing: [removed], addTags: ["after"], removeTags: ["before"]))
+        XCTAssertEqual(account.followingPubkeys, original)
+        XCTAssertNil(publishedList(of: account))
+        await store.waitForEdits()
+        XCTAssertTrue(alerts.isEmpty)
+        let item = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+        let saved = try XCTUnwrap(item.savedEdit)
+        let history = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        XCTAssertEqual(history.pending?.revision.id, saved.revision)
+        XCTAssertNil(history.pending?.publications)
+        let expected = original.subtracting([removed]).union([added])
+        XCTAssertEqual(try history.pending?.revision.unpack(), expected)
+        XCTAssertEqual(account.followingPubkeys, expected)
+        XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+        XCTAssertEqual(Set(item.nEvent.pTags()), expected)
+        XCTAssertEqual(Set(item.nEvent.tTags()), ["after"])
+        XCTAssertTrue(try item.nEvent.verified(logInvalidID: false))
+        XCTAssertEqual(item.removals.people, [removed])
+        // A remote signer returning after a newer request cannot replace
+        // the queued signature even if both requests cover the same people.
+        let replacement = UUID()
+        store.signing[owner] = (replacement, item.removals)
+        await account.finishContactListSignature(item.nEvent, owner: owner, request: UUID(),
+                                                 expectedID: item.nEvent.id, saved: saved)
+        XCTAssertEqual(store.signing[owner]?.id, replacement)
+        XCTAssertEqual(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner }?.cancellationId, item.cancellationId)
+        store.signing[owner] = nil
+        var sent = [String]()
+        await Unpublisher.shared.dispatchProtected(item) { sent.append($0.id); store.dispatched($0) }
+        await Unpublisher.shared.dispatchProtected(item) { sent.append($0.id) }
+        XCTAssertEqual(sent, [item.nEvent.id])
+        await store.waitForEdits()
+        XCTAssertEqual(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root)?.pending?.publications?.count, 1)
+
+        XCTAssertTrue(store.edit(account, removing: [added]))
+        await store.waitForEdits()
+        let next = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+        XCTAssertNotNil(next.savedEdit)
+        // A duplicate head can arrive even if the account's pubkeys still match.
+        let duplicate = CloudFollowingList(context: context)
+        duplicate.ownerPubkey = owner
+        duplicate.revisionID = capture.id.uuidString
+        try context.save()
+        let late = UUID()
+        store.signing[owner] = (late, next.removals)
+        await account.finishContactListSignature(next.nEvent, owner: owner, request: late,
+                                                 expectedID: next.nEvent.id, saved: next.savedEdit)
+        XCTAssertNil(store.signing[owner])
+        XCTAssertEqual(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner }?.cancellationId, next.cancellationId)
+        await Unpublisher.shared.dispatchProtected(next) { sent.append($0.id) }
+        XCTAssertEqual(sent, [item.nEvent.id])
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertTrue(store.edit(account, adding: [added]))
+        await store.waitForEdits()
+        XCTAssertNil(publishedList(of: account))
+        XCTAssertFalse(account.followingPubkeys.contains(added))
+        XCTAssertNil(store.signing[owner])
+        XCTAssertEqual(alerts.count, 3)
+    }
+
     func testOnlyFinalSignedListFromRapidLocalEditsEntersHistory() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

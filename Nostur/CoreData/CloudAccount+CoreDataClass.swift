@@ -70,6 +70,21 @@ public class CloudAccount: NSManagedObject {
     @MainActor
     public func publishNewContactList(_ safeMode: Bool = false, restoring: Bool = false,
                                       removing people: Set<String> = [], removingHashtags: Set<String> = []) {
+        // A relay merge cannot replace a protected queue entry with an
+        // unchecked signature while the user is waiting to publish an edit.
+        guard !Unpublisher.shared.queue.contains(where: {
+            $0.nEvent.publicKey == publicKey && $0.savedEdit != nil
+        }) else { return }
+        publishContactList(safeMode, restoring: restoring, removing: people, removingHashtags: removingHashtags, saved: nil)
+    }
+
+    @MainActor
+    func publishContactList(_ safeMode: Bool = false, restoring: Bool = false,
+                            removing people: Set<String>, removingHashtags: Set<String>, saved: FollowingStore.SavedEdit?) {
+        let store = FollowingGuardian.shared.followingStore
+        let key = publicKey
+        guard !store.saving(key) else { return }
+        if let saved, LegacyFollowingRow(self) != saved.row { return }
         // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
         guard !FollowingGuardian.shared.followingStore.awaitingStartup(publicKey),
               FollowingGuardian.shared.followingStore.reviews[publicKey] == nil,
@@ -87,8 +102,6 @@ public class CloudAccount: NSManagedObject {
             clEvent.createdAt = NTimestamp(timestamp: Int((Date().timeIntervalSince1970 - (604800))))
         }
         
-        let store = FollowingGuardian.shared.followingStore
-        let key = publicKey
         if !restoring { store.record(self, origin: .local) }
         var removals = store.pendingRemovals(for: key)
         removals.people.formUnion(people)
@@ -104,28 +117,55 @@ public class CloudAccount: NSManagedObject {
             Unpublisher.shared.queue.removeAll { $0.type == .contactList && $0.nEvent.publicKey == key }
             RemoteSignerManager.shared.requestSignature(forEvent: expected, usingAccount: self) { [weak self] signed in
                 Task { @MainActor in
-                    guard let pending = store.signing[key], pending.id == request else { return }
-                    store.signing[key] = nil
-                    guard signed.publicKey == key, signed.id == expected.id,
-                          let self, !self.isDeleted, self.publicKey == key else { return }
-                    guard (try? signed.verified(logInvalidID: false)) == true else { return }
-                    let people = Set(signed.pTags()), hashtags = Set(signed.tTags().map { $0.lowercased() })
-                    // Only re-sign additive changes. A smaller snapshot can be
-                    // a stale cloud import and must never trigger publication.
-                    guard people.isSubset(of: self.followingPubkeys),
-                          hashtags.isSubset(of: self.followingHashtags) else { return }
-                    guard people == self.followingPubkeys, hashtags == self.followingHashtags else {
-                        self.publishNewContactList(restoring: true, removing: pending.removals.people,
-                                                   removingHashtags: pending.removals.hashtags)
+                    guard let self else {
+                        if store.signing[key]?.id == request { store.signing[key] = nil }
                         return
                     }
-                    _ = Unpublisher.shared.publishLast(signed, ofType: .contactList, removals: pending.removals)
+                    await self.finishContactListSignature(signed, owner: key, request: request,
+                                                          expectedID: expected.id, saved: saved)
                 }
             }
         }
         else {
-            _ = Unpublisher.shared.publishLast(clEvent, ofType: .contactList, removals: removals)
+            _ = Unpublisher.shared.publishLast(clEvent, ofType: .contactList, removals: removals, savedEdit: saved)
         }
+    }
+
+    @MainActor
+    func finishContactListSignature(_ signed: NEvent, owner key: String, request: UUID,
+                                    expectedID: String, saved: FollowingStore.SavedEdit?) async {
+        let store = FollowingGuardian.shared.followingStore
+        guard store.signing[key]?.id == request else { return }
+        if let saved {
+            do { try await saved.writer.verify(saved.revision, owner: key, row: saved.row) }
+            catch {
+                if store.signing[key]?.id == request {
+                    store.signing[key] = nil
+                    FollowingGuardian.shared.showAlert(.saveFailed)
+                }
+                return
+            }
+        }
+        guard let pending = store.signing[key], pending.id == request else { return }
+        store.signing[key] = nil
+        guard signed.publicKey == key, signed.id == expectedID,
+              !self.isDeleted, self.publicKey == key else { return }
+        guard (try? signed.verified(logInvalidID: false)) == true else { return }
+        if let saved {
+            guard LegacyFollowingRow(self) == saved.row, store.canSend(signed),
+                  FollowingGuardian.shared.canPublishContactList(for: self) else { return }
+        }
+        let people = Set(signed.pTags()), hashtags = Set(signed.tTags().map { $0.lowercased() })
+        // Only re-sign additive changes. A smaller snapshot can be
+        // a stale cloud import and must never trigger publication.
+        guard people.isSubset(of: self.followingPubkeys),
+              hashtags.isSubset(of: self.followingHashtags) else { return }
+        guard people == self.followingPubkeys, hashtags == self.followingHashtags else {
+            self.publishNewContactList(restoring: true, removing: pending.removals.people,
+                                       removingHashtags: pending.removals.hashtags)
+            return
+        }
+        _ = Unpublisher.shared.publishLast(signed, ofType: .contactList, removals: pending.removals, savedEdit: saved)
     }
 
     // CloudKit merges and rollbacks can bypass the Swift setters. Reuse a

@@ -265,3 +265,73 @@ actor FollowingParallelCopy {
     }
     #endif
 }
+
+extension FollowingParallelCopy {
+    /// Only a genuinely unmigrated account may use the compatibility path.
+    /// A partial import, damaged history or duplicate must never downgrade it.
+    func editBase(owner: String, row: LegacyFollowingRow) async throws -> UUID? {
+        if let buffer = buffers[owner] {
+            let state = await buffer.snapshot()
+            return state.pending?.revision.id ?? state.current.revision.id
+        }
+        let history: FollowingRecoveryHistory
+        if let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory) {
+            history = saved
+        } else {
+            let context = store.newBackgroundContext()
+            let hasRecords = try await context.perform {
+                for entity in ["CloudFollowingList", "CloudFollowingRevision"] {
+                    let request = NSFetchRequest<NSManagedObject>(entityName: entity)
+                    request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+                    request.fetchLimit = 1
+                    if try context.count(for: request) > 0 { return true }
+                }
+                return false
+            }
+            if !hasRecords, try await journal.verifiedCopies(for: owner, startup: true).isEmpty { return nil }
+            guard case .current(let read) = try await CloudFollowingStorage.startup(
+                owner: owner, event: nil, directory: directory, expectedRow: row, in: store
+            ) else { throw FollowingMigration.Failure.conflictingRows }
+            history = try await CloudFollowingStorage.editHistory(owner: owner, head: read.revisionID, in: store)
+        }
+        let buffer = try await FollowingRecoveryBuffer.open(directory: directory, seed: history, now: Date())
+        await buffer.mirrorFinalizedGroups(in: store)
+        buffers[owner] = buffer
+        let state = await buffer.snapshot()
+        return state.pending?.revision.id ?? state.current.revision.id
+    }
+
+    func stage(_ edits: FollowingRecoveryHistory.Edits, owner: String, base: UUID,
+               row: LegacyFollowingRow, promoting: Set<String>) async throws -> FollowingMigration.Revision {
+        guard let buffer = buffers[owner] else { throw FollowingMigration.Failure.missingSource }
+        return try await buffer.stageEdit(edits, from: base, row: row, in: store, promoting: promoting)
+    }
+
+    /// Compare the raw row again on the writing context. Its default error
+    /// merge policy rejects a concurrent save instead of overwriting it.
+    func mirror(_ revision: FollowingMigration.Revision, replacing row: LegacyFollowingRow,
+                silent: Set<String>) async throws -> LegacyFollowingRow {
+        let context = store.newBackgroundContext()
+        return try await context.perform {
+            let request = CloudAccount.fetchRequest()
+            request.predicate = NSPredicate(format: "publicKey_ == %@", revision.owner)
+            request.fetchLimit = 2
+            let rows = try context.fetch(request)
+            guard rows.count == 1, let account = rows.first, LegacyFollowingRow(account) == row else {
+                throw FollowingMigration.Failure.sourceChanged
+            }
+            let people = try revision.unpack()
+            guard people.isDisjoint(with: silent) else { throw FollowingMigration.Failure.privacyConflict }
+            if account.followingPubkeys != people { account.followingPubkeys = people }
+            if account.followingHashtags != Set(revision.hashtags) { account.followingHashtags = Set(revision.hashtags) }
+            if account.privateFollowingPubkeys != silent { account.privateFollowingPubkeys = silent }
+            try context.save()
+            return LegacyFollowingRow(account)
+        }
+    }
+
+    func verify(_ revision: UUID, owner: String, row: LegacyFollowingRow) async throws {
+        guard let buffer = buffers[owner] else { throw FollowingMigration.Failure.missingSource }
+        _ = try await buffer.verifyEditBase(revision, row: row, in: store)
+    }
+}

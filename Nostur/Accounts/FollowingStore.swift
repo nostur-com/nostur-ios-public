@@ -5,7 +5,9 @@ import Combine
 /// Session evidence is local to this process. A synced account flag cannot
 /// establish whether another client has since published a following list.
 final class FollowingStore {
+    @MainActor private var pendingEdits: [String: PendingEdit] = [:]
     @MainActor private var snapshots: [String: Snapshot] = [:]
+    @MainActor let editFinished = PassthroughSubject<String, Never>()
     @MainActor let changes = PassthroughSubject<Change, Never>()
     @MainActor var latest: [String: NEvent] = [:]
     @MainActor var publicationBatches: [String: FollowingPublicationBatch] = [:]
@@ -90,6 +92,13 @@ extension FollowingStore {
         let silent: Set<String>
         let hashtags: Set<String>
 
+        init(key: String, people: Set<String>, silent: Set<String>, hashtags: Set<String>) {
+            self.key = key
+            self.people = people
+            self.silent = silent
+            self.hashtags = hashtags
+        }
+
         // Read only on the owning context. Self and blocked-user filtering belong to the UI.
         init(_ account: CloudAccount) {
             key = account.publicKey
@@ -171,6 +180,7 @@ extension FollowingStore {
 
     @MainActor
     func forget(_ key: String) {
+        pendingEdits[key] = nil
         PrivateFollowsState.shared.replace([], owner: key)
         publicationBatches[key] = nil
         enqueueCopy { await $0.forget(key) }
@@ -200,6 +210,7 @@ extension FollowingStore {
     func reconcileCloud(_ account: CloudAccount) -> Set<String> {
         account.invalidateFollowingCaches()
         let current = Snapshot(account)
+        if pendingEdits[current.key]?.mirroring == current { return [] }
         defer { record(account, origin: .cloud) }
         guard let old = snapshots[current.key], old != current else { return [] }
         let missing = old.people.subtracting(current.people).subtracting(current.silent)
@@ -217,7 +228,7 @@ extension FollowingStore {
         guard old != snapshot else { return }
         snapshots[snapshot.key] = snapshot
         liveComparison.schedule()
-        if parallelCopy != nil, origin != .cloud, reviews[snapshot.key] == nil {
+        if parallelCopy != nil, origin != .cloud, pendingEdits[snapshot.key] == nil, reviews[snapshot.key] == nil {
             let input = FollowingMigration(owner: snapshot.key, rows: [LegacyFollowingRow(account)])
             let date = Date()
             enqueueCopy { try await $0.accepted(input, previous: previous ?? old, origin: origin, at: date) }
@@ -226,6 +237,170 @@ extension FollowingStore {
                             added: snapshot.people.subtracting(old?.people ?? []),
                             removed: old?.people.subtracting(snapshot.people) ?? [], origin: origin))
     }
+
+    // Keep UI intent separate from the managed row until its protected
+    // revision is durable. A burst shares one writer and one signing request.
+    @MainActor
+    private final class PendingEdit {
+        let id = UUID()
+        let active = AccountsState.shared.activeAccountPublicKey
+        let original: LegacyFollowingRow
+        let initial: Snapshot
+        let supersedesRequest: Bool
+        let expected: UUID?
+        var target: Snapshot
+        var mirroring: Snapshot?
+        var promotions = Set<String>()
+
+        init(_ account: CloudAccount, target: Snapshot, supersedesRequest: Bool) {
+            self.supersedesRequest = supersedesRequest
+            initial = Snapshot(account)
+            original = LegacyFollowingRow(account)
+            expected = account.followingMembership.revisionID
+            self.target = target
+        }
+    }
+
+    struct SavedEdit: Sendable {
+        let writer: FollowingParallelCopy
+        let revision: UUID
+        let row: LegacyFollowingRow
+    }
+
+    @MainActor
+    func projectedPeople(_ account: CloudAccount) -> Set<String> {
+        pendingEdits[account.publicKey]?.target.people ?? account.followingPubkeys
+    }
+
+    @MainActor
+    func saving(_ owner: String) -> Bool { pendingEdits[owner] != nil }
+
+    @MainActor
+    private func queueEdit(_ account: CloudAccount, target: Snapshot, promotion: String?,
+                           removing: Set<String>, removeTags: Set<String>) {
+        let key = target.key
+        let existing = pendingEdits[key]
+        let edit = existing ?? PendingEdit(account, target: target, supersedesRequest:
+            signing[key] != nil || Unpublisher.shared.queuedContactList(of: key) != nil)
+        edit.target = target
+        if let promotion { edit.promotions.insert(promotion) }
+        var removals = pendingRemovals(for: key)
+        removals.people.formUnion(removing)
+        removals.people.subtract(target.people)
+        removals.hashtags.formUnion(removeTags)
+        removals.hashtags.subtract(target.hashtags)
+        signing[key] = (edit.id, removals)
+        Unpublisher.shared.queue.removeAll { $0.type == .contactList && $0.nEvent.publicKey == key }
+        guard existing == nil else { return }
+        pendingEdits[key] = edit
+        if parallelCopy == nil {
+            parallelCopy = FollowingParallelCopy(directory: NSPersistentContainer.defaultDirectoryURL(),
+                                                 store: DataProvider.shared().container)
+        }
+        guard let writer = parallelCopy else { return }
+        let prior = copyTail
+        copyTail = Task { @MainActor [weak self, weak account] in
+            await prior?.value
+            guard let self, self.pendingEdits[key] === edit else { return }
+            defer { self.editFinished.send(key) }
+            do {
+                guard let account else { throw FollowingMigration.Failure.missingSource }
+                try await self.finishEdit(edit, account: account, writer: writer)
+            } catch {
+                guard self.pendingEdits[key] === edit else { return }
+                self.pendingEdits[key] = nil
+                if self.signing[key]?.id == edit.id { self.signing[key] = nil }
+                self.publicationBatches[key] = nil
+                if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
+                FollowingGuardian.shared.showAlert(.saveFailed)
+            }
+        }
+    }
+
+    @MainActor
+    private func finishEdit(_ edit: PendingEdit, account: CloudAccount, writer: FollowingParallelCopy) async throws {
+        let key = edit.target.key
+        func check(_ row: LegacyFollowingRow) throws {
+            guard pendingEdits[key] === edit, signing[key]?.id == edit.id, !account.isDeleted,
+                  account.isFullAccount, account.publicKey == key, LegacyFollowingRow(account) == row,
+                  AccountsState.shared.activeAccountPublicKey == edit.active,
+                  AccountsState.shared.accounts.filter({ !$0.isDeleted && $0.publicKey == key }).count == 1,
+                  AccountsState.shared.accounts.contains(where: { $0 === account }),
+                  FollowingGuardian.shared.canPublishContactList(for: account)
+            else { throw FollowingMigration.Failure.sourceChanged }
+        }
+
+        var row = edit.original
+        try check(row)
+        if edit.initial == edit.target && !edit.supersedesRequest {
+            pendingEdits[key] = nil
+            signing[key] = nil
+            return
+        }
+        var base = try await writer.editBase(owner: key, row: row)
+        try check(row)
+        if let expected = edit.expected, expected != base { throw FollowingMigration.Failure.sourceChanged }
+        while true {
+            let previous = Snapshot(account)
+            let target = edit.target
+            if previous == target {
+                if let base {
+                    try await writer.verify(base, owner: key, row: row)
+                    try check(row)
+                    if edit.target != target { continue }
+                }
+                break
+            }
+            let delta = FollowingRecoveryHistory.Edits(added: target.people.subtracting(previous.people),
+                removed: previous.people.subtracting(target.people),
+                followedTags: target.hashtags.subtracting(previous.hashtags),
+                unfollowedTags: previous.hashtags.subtracting(target.hashtags))
+            if let expected = base {
+                let promotions = delta.added.intersection(previous.silent)
+                guard promotions.isSubset(of: edit.promotions),
+                      promotions.isDisjoint(with: account.pendingSilentFollows) else {
+                    throw FollowingMigration.Failure.privacyConflict
+                }
+                let revision = try await writer.stage(delta, owner: key, base: expected, row: row, promoting: promotions)
+                try check(row)
+                edit.mirroring = target
+                row = try await writer.mirror(revision, replacing: row, silent: target.silent)
+                try await writer.verify(revision.id, owner: key, row: row)
+                try check(row)
+                guard Snapshot(account) == target else { throw FollowingMigration.Failure.sourceChanged }
+                base = revision.id
+                edit.mirroring = nil
+            } else {
+                // No protected records or local history exist for this account.
+                if previous.people != target.people { account.followingPubkeys = target.people }
+                if previous.hashtags != target.hashtags { account.followingHashtags = target.hashtags }
+                if previous.silent != target.silent { account.privateFollowingPubkeys = target.silent }
+                DataProvider.shared().saveToDiskNow(.viewContext)
+            }
+            if publicationBatches[key] == nil { publicationBatches[key] = FollowingPublicationBatch(start: previous) }
+            publicationBatches[key]?.record(from: previous, to: target)
+            record(account, origin: .local, previous: previous)
+            if target == edit.target { break }
+        }
+        guard let request = signing[key], request.id == edit.id else { throw FollowingMigration.Failure.sourceChanged }
+        let saved = base.map { SavedEdit(writer: writer, revision: $0, row: row) }
+        pendingEdits[key] = nil
+        signing[key] = nil
+        if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
+        if edit.initial == edit.target && !edit.supersedesRequest {
+            publicationBatches[key] = nil
+            return
+        }
+        account.publishContactList(removing: request.removals.people, removingHashtags: request.removals.hashtags, saved: saved)
+    }
+
+    #if DEBUG
+    @MainActor
+    func installTestWriter(_ writer: FollowingParallelCopy?) { parallelCopy = writer }
+
+    @MainActor
+    func waitForEdits() async { await copyTail?.value }
+    #endif
 
     @MainActor
     func followExplicitly(_ pubkey: String, on account: CloudAccount) -> Bool {
@@ -240,7 +415,7 @@ extension FollowingStore {
               addTags: Set<String> = [], removeTags: Set<String> = [],
               explicitlyFollowingMigratedKey: String? = nil) -> Bool {
         guard !account.isDeleted, !account.isFullAccount || FollowingGuardian.shared.canPublishContactList(for: account) else { return false }
-        let previous = Snapshot(account)
+        let previous = pendingEdits[account.publicKey]?.target ?? Snapshot(account)
         if snapshots[previous.key] == nil { record(account, origin: .cloud) }
         var hidden = previous.silent.subtracting(removing)
         // Only a deliberate single-person Follow can promote a migrated
@@ -250,6 +425,11 @@ extension FollowingStore {
                   !account.pendingSilentFollows.contains(key) else { return false }
             hidden.remove(key)
         }
+        // A quick undo of an explicit promotion must retain the original
+        // privacy exclusion, including when both taps precede the first save.
+        if let edit = pendingEdits[previous.key] {
+            hidden.formUnion(edit.initial.silent.intersection(removing).intersection(edit.promotions))
+        }
         let people = previous.people.union(adding.subtracting(hidden)).subtracting(removing)
         let tags = previous.hashtags.union(addTags).subtracting(removeTags)
         guard people.isDisjoint(with: hidden) else { return false }
@@ -257,6 +437,15 @@ extension FollowingStore {
             $0 !== account && !$0.isDeleted && $0.publicKey == previous.key
         }
         guard duplicates.allSatisfy({ Snapshot($0) == previous }) else { return false }
+        if account.isFullAccount, !account.objectID.isTemporaryID,
+           parallelCopy != nil || account.managedObjectContext === DataProvider.shared().container.viewContext {
+            guard duplicates.isEmpty else { return false }
+            let target = Snapshot(key: previous.key, people: people, silent: hidden, hashtags: tags)
+            guard target != previous else { return true }
+            queueEdit(account, target: target, promotion: explicitlyFollowingMigratedKey,
+                      removing: removing, removeTags: removeTags)
+            return true
+        }
         for row in [account] + duplicates {
             if people != previous.people { row.followingPubkeys = people }
             if hidden != previous.silent { row.privateFollowingPubkeys = hidden }

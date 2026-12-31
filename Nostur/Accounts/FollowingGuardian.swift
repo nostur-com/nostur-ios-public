@@ -426,6 +426,7 @@ enum ContactListAlert {
     case startNewList(onAgree: @MainActor () -> Void)
     case notLoaded
     case otherAccount
+    case saveFailed
 
     // The alert has its own window, because the sheet or menu with the button can close at the same time.
     // That would also close an alert of that sheet.
@@ -459,6 +460,7 @@ enum ContactListAlert {
     private var title: String {
         switch self {
         case .startNewList: String(localized: "No following list found. Start a new one?")
+        case .saveFailed: String(localized: "Couldn’t publish your following list")
         case .notLoaded, .otherAccount: String(localized: "Your following list has not loaded yet")
         }
     }
@@ -467,6 +469,7 @@ enum ContactListAlert {
         switch self {
         case .startNewList: String(localized: "If you already follow people in another app, the new list can replace that list.")
         case .notLoaded: String(localized: "Nothing was changed. Try again when the list has loaded.")
+        case .saveFailed: String(localized: "Nostur couldn’t verify the saved list. Check your follows before trying again.")
         case .otherAccount: String(localized: "Nothing was changed. Switch to this account first, then try again.")
         }
     }

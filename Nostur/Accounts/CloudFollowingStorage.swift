@@ -635,6 +635,16 @@ extension CloudFollowingStorage {
         }
     }
 
+    /// Adopt a verified imported chain without creating a second migration root.
+    static func editHistory(owner: String, head: UUID, in store: NSPersistentContainer) async throws -> FollowingRecoveryHistory {
+        let context = store.newBackgroundContext()
+        return try await context.perform {
+            try context.setQueryGenerationFrom(.current)
+            let entries = try importedChain(owner: owner, head: head, context: context)
+            return try FollowingRecoveryHistory(imported: Array(entries.reversed()))
+        }
+    }
+
     /// Walk back to the root or the newest verified retention checkpoint.
     /// Older checkpoints are immutable inputs to the newer one. Their former
     /// ancestors can have been legitimately removed in later rotations.

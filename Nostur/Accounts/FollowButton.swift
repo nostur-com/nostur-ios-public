@@ -193,9 +193,10 @@ struct FollowLink: View {
 
 // Keep the legacy privacy indicator until the account has a verified
 // private list. There is no longer an action that enters this state.
+@MainActor
 func getFollowState(_ account: CloudAccount, pubkey: String) -> FollowState {
     if account.pendingSilentFollows.contains(pubkey) { return .privateFollowing }
-    return account.followingPubkeys.contains(pubkey) ? .following : .unfollowed
+    return FollowingGuardian.shared.followingStore.projectedPeople(account).contains(pubkey) ? .following : .unfollowed
 }
 
 enum FollowState {

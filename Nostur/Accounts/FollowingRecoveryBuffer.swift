@@ -218,7 +218,7 @@ actor FollowingRecoveryBuffer {
         try await open(directory: directory, seed: History(verified: verified, at: now), now: now)
     }
 
-    private static func open(directory: URL, seed: History, now: Date) async throws -> FollowingRecoveryBuffer {
+    static func open(directory: URL, seed: History, now: Date) async throws -> FollowingRecoveryBuffer {
         let verified = seed.current.revision
         guard verified.owner.utf8.count == 64, isValidPubkey(verified.owner) else {
             throw FollowingMigration.Failure.wrongAccount
@@ -283,7 +283,7 @@ actor FollowingRecoveryBuffer {
     /// Apply only the caller's explicit operations to a verified revision.
     /// The result is a durable local edit, never permission to sign or send.
     func stageEdit(_ edits: History.Edits, from expected: UUID, row: LegacyFollowingRow,
-                   in store: NSPersistentContainer, at date: Date = Date()) async throws -> FollowingMigration.Revision {
+                   in store: NSPersistentContainer, promoting: Set<String> = [], at date: Date = Date()) async throws -> FollowingMigration.Revision {
         let base = try await verifyEditBase(expected, row: row, in: store)
         guard (history.pending?.revision ?? history.current.revision) == base, history.review == nil else {
             throw FollowingMigration.Failure.sourceChanged
@@ -292,7 +292,9 @@ actor FollowingRecoveryBuffer {
         var people = try base.unpack()
         var tags = Set(base.hashtags)
         try edits.apply(to: &people, tags: &tags)
-        guard people.isDisjoint(with: source.silent) else { throw FollowingMigration.Failure.privacyConflict }
+        guard promoting.isSubset(of: edits.added), promoting.isSubset(of: source.silent),
+              people.isDisjoint(with: source.silent.subtracting(promoting))
+        else { throw FollowingMigration.Failure.privacyConflict }
         let revision = try FollowingMigration.pack(owner: base.owner, id: UUID(), people: people, hashtags: tags)
         var next = history
         try next.record(revision, at: date)

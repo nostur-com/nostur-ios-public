@@ -163,6 +163,14 @@ struct MultiFollowSheet: View {
                     .map({ $0.publicKey })
             )
         }
+        .onReceive(FollowingGuardian.shared.followingStore.editFinished) { owner in
+            guard let account = accounts.first(where: { $0.publicKey == owner }) else { return }
+            if account.getFollowingPublicKeys(includeBlocked: true).contains(pubkey) {
+                followingOn.insert(owner)
+            } else {
+                followingOn.remove(owner)
+            }
+        }
         .toolbar {
 
             ToolbarItem(placement: .cancellationAction) {

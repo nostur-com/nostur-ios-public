@@ -47,10 +47,10 @@ class Unpublisher {
     // Removes any existing ofType from the queue, before adding this one
     // For example after rapid follow/unfollow, creates new clEvents, only publish the last one
     // Also, we can have multiple of same type from different accounts, so check if pubkey is the same too before removing
-    func publishLast(_ nEvent: NEvent, ofType: Unpublisher.type, removals: FollowingStore.Removals = .init()) -> UUID {
+    func publishLast(_ nEvent: NEvent, ofType: Unpublisher.type, removals: FollowingStore.Removals = .init(), savedEdit: FollowingStore.SavedEdit? = nil) -> UUID {
         queue.removeAll(where: { $0.type == ofType && nEvent.publicKey == $0.nEvent.publicKey })
         let cancellationId = UUID()
-        queue.append(Unpublished(type: ofType, cancellationId: cancellationId, nEvent: nEvent, createdAt: Date.now, removals: removals))
+        queue.append(Unpublished(type: ofType, cancellationId: cancellationId, nEvent: nEvent, createdAt: Date.now, removals: removals, savedEdit: savedEdit))
         return cancellationId
     }
     
@@ -126,7 +126,58 @@ class Unpublisher {
     
     @MainActor
     private func readyToSend(_ item: Unpublished) -> Bool {
-        item.type != .contactList || FollowingGuardian.shared.followingStore.canSend(item.nEvent)
+        guard item.type == .contactList else { return true }
+        return item.savedEdit == nil && FollowingGuardian.shared.followingStore.canSend(item.nEvent)
+    }
+
+    // Keep the item cancellable while checking disk. Timer, background and
+    // Send Now must all claim the same queue entry exactly once.
+    @MainActor private var checking = Set<UUID>()
+
+    @MainActor
+    private func checkProtected(_ item: Unpublished) {
+        guard item.savedEdit != nil, checking.insert(item.cancellationId).inserted else { return }
+        Task { @MainActor in
+            defer { checking.remove(item.cancellationId) }
+            await dispatchProtected(item) { event in
+                // No suspension between the final check and relay handoff.
+                self.publishNow(event, skipDB: true)
+                FollowingGuardian.shared.followingStore.dispatched(event)
+                let context = bg()
+                context.perform {
+                    let stored = Event.fetchEvent(id: event.id, context: context) ?? Event.saveEvent(event: event, context: context)
+                    stored.flags = "sent"
+                    stored.cancellationId = nil
+                    DataProvider.shared().saveToDiskNow(.bgContext)
+                }
+                sendNotification(.publishingEvent, event.id)
+            }
+        }
+    }
+
+    @MainActor
+    func dispatchProtected(_ item: Unpublished, deliver: (NEvent) -> Void) async {
+        guard item.type == .contactList, let saved = item.savedEdit else { return }
+        let event = item.nEvent
+        let key = event.publicKey
+        let store = FollowingGuardian.shared.followingStore
+        func stillQueued() -> Bool {
+            queue.contains { $0.cancellationId == item.cancellationId && $0.nEvent.id == event.id &&
+                $0.savedEdit?.revision == saved.revision }
+        }
+        guard stillQueued(), store.canSend(event) else { return }
+        do { try await saved.writer.verify(saved.revision, owner: key, row: saved.row) }
+        catch {
+            guard stillQueued() else { return }
+            queue.removeAll { $0.cancellationId == item.cancellationId }
+            FollowingGuardian.shared.showAlert(.saveFailed)
+            return
+        }
+        guard stillQueued(), store.canSend(event),
+              let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == key }),
+              LegacyFollowingRow(account) == saved.row else { return }
+        queue.removeAll { $0.cancellationId == item.cancellationId }
+        deliver(event)
     }
 
     @MainActor
@@ -136,6 +187,7 @@ class Unpublisher {
                 || (eventId != nil && $0.nEvent.id == eventId)
         }) else { return false }
 
+        if queued.savedEdit != nil { checkProtected(queued); return true }
         guard readyToSend(queued) else { return false }
         queue.removeAll { $0.nEvent.id == queued.nEvent.id }
         sendToRelays(queued.nEvent, lockToThisRelay: queued.lockToThisRelay)
@@ -145,8 +197,9 @@ class Unpublisher {
     @MainActor @objc func onNextTick(notification: NSNotification) {
         guard !queue.isEmpty else { return }
         
-        queue
-            .filter { $0.createdAt < Date.now.addingTimeInterval(-Self.publishDelay) && readyToSend($0) }
+        let due = queue.filter { $0.createdAt < Date.now.addingTimeInterval(-Self.publishDelay) }
+        due.forEach { checkProtected($0) }
+        due.filter { readyToSend($0) }
             .forEach({ [weak self] item in
                 self?.sendToRelays(item.nEvent, lockToThisRelay: item.lockToThisRelay)
                 self?.queue.removeAll { q in
@@ -157,6 +210,7 @@ class Unpublisher {
     
     @MainActor @objc func appMovedToBackground(notification: NSNotification) {
         guard !queue.isEmpty else { return }
+        queue.forEach { checkProtected($0) }
         let ready = queue.filter { readyToSend($0) }
         let sending = Set(ready.map(\.cancellationId))
         queue.removeAll { sending.contains($0.cancellationId) }
@@ -336,5 +390,6 @@ extension Unpublisher {
         var createdAt: Date
         var lockToThisRelay: RelayData?
         var removals = FollowingStore.Removals()
+        var savedEdit: FollowingStore.SavedEdit?
     }
 }

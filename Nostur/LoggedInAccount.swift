@@ -118,7 +118,7 @@ extension LoggedInAccount {
     @MainActor
     func toggleFollow(_ pubkey: String) {
         // Use the owning account, even if a feed cache has not refreshed yet.
-        if account.followingPubkeys.contains(pubkey) || account.pendingSilentFollows.contains(pubkey) {
+        if FollowingGuardian.shared.followingStore.projectedPeople(account).contains(pubkey) || account.pendingSilentFollows.contains(pubkey) {
             unfollow(pubkey)
         } else {
             follow(pubkey)
