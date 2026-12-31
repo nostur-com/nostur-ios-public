@@ -17,6 +17,63 @@ enum FollowingRecoveryDrill {
         return store
     }
 
+    // Run each cut in a separate process. Only the validated public history
+    // leaves Disposable.sqlite, after both interrupted saves have recovered.
+    static func interrupted(_ run: UUID, directory: URL, cut: String) async throws -> (String, UUID, NSPersistentContainer) {
+        let local = try localStore(directory)
+        let context = local.newBackgroundContext()
+        let original = try CloudFollowingStorage.fixture(run).unpack()
+        guard let removed = original.min() else { throw Failure.invalidRevision }
+        let writer = FollowingParallelCopy(directory: directory, store: local)
+        if cut == "stage" {
+            let owner = try Keys.newKeys().publicKeyHex
+            let row = try await context.perform {
+                guard try context.count(for: CloudAccount.fetchRequest()) == 0 else { throw Failure.conflictingRows }
+                let account = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+                account.publicKey = owner
+                account.followingPubkeys = original
+                account.followingHashtags = ["Swift", "日本語"]
+                account.privateFollowingPubkeys = [silent]
+                try context.save()
+                return LegacyFollowingRow(account)
+            }
+            let journal = FollowingRecoveryJournal(directory: directory)
+            let capture = try await journal.capture(.init(owner: owner, rows: [row]))
+            try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: local)
+            guard let base = try await writer.editBase(owner: owner, row: row) else { throw Failure.missingSource }
+            let tip = try await writer.stage(.init(removed: [removed], unfollowedTags: ["Swift"]),
+                owner: owner, base: base, row: row, promoting: [])
+            return (owner, tip.id, local)
+        }
+        let (owner, before) = try await context.perform {
+            let rows = try context.fetch(CloudAccount.fetchRequest())
+            guard rows.count == 1, let row = rows.first else { throw Failure.missingSource }
+            return (row.publicKey, LegacyFollowingRow(row))
+        }
+        guard let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory),
+              let intent = saved.mirrorIntent, let pending = saved.pending?.revision,
+              intent.target == pending.id, (before == intent.before) == (cut == "mirror"),
+              let result = try await writer.recoverEdit(owner: owner, row: before),
+              let history = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory),
+              history.current.revision == pending, history.current.publications == nil,
+              history.pending == nil, history.mirrorIntent == nil, history.relayGuard?.boundary == nil
+        else { throw Failure.sourceChanged }
+        let members = try FollowingMigration(owner: owner, rows: [result.row]).membership()
+        guard members.silent == [silent], members.people == (try pending.unpack()) else { throw Failure.privacyConflict }
+        let reduced = original.subtracting([removed])
+        if cut == "mirror" {
+            guard members.people == reduced, members.hashtags == ["日本語"] else { throw Failure.invalidRevision }
+            let tip = try await writer.stage(.init(added: [added], followedTags: ["recovered"]),
+                owner: owner, base: pending.id, row: result.row, promoting: [])
+            _ = try await writer.mirror(tip, replacing: result.row, silent: [silent])
+            return (owner, tip.id, local)
+        }
+        guard cut == "finish", members.people == reduced.union([added]), members.hashtags == ["recovered", "日本語"],
+              history.earlier.count == 2, try history.earlier.first?.revision.unpack() == original,
+              try history.earlier.last?.revision.unpack() == reduced else { throw Failure.invalidRevision }
+        return (owner, pending.id, local)
+    }
+
     /// Two independently authorized edits on a disposable account. The
     /// signer, legacy row, silent follow and both edit buffers stay local.
     static func merge(_ run: UUID, directory: URL, retention: Bool = false, beforeFinalPrune: Bool = false) async throws -> (String, UUID, NSPersistentContainer) {

@@ -1176,6 +1176,22 @@ extension CloudFollowingStorage {
                 return
             }
             let result = try decoder.decode(Payload.self, from: data)
+            if result.version == 2 {
+                guard result.validFormat, result.revision.owner == owner, result.revision.id == head,
+                      let parent = result.parentID, let branch = payloads[parent.uuidString],
+                      try result.revision.unpack() == base.subtracting([removed[0]]).union([added]),
+                      result.revision.hashtags == ["recovered", "日本語"] else { throw FollowingMigration.Failure.invalidRevision }
+                let first = try decoder.decode(Payload.self, from: branch)
+                guard first.validFormat, first.version == 2, first.revision.owner == owner, first.revision.id == parent,
+                      try first.revision.unpack() == base.subtracting([removed[0]]), first.revision.hashtags == ["日本語"],
+                      let initial = first.parentID, let bytes = payloads[initial.uuidString]
+                else { throw FollowingMigration.Failure.invalidRevision }
+                let root = try decoder.decode(Payload.self, from: bytes)
+                guard root.validFormat, root.version == 1,
+                      root.revision == CloudFollowingStorage.fixture(run, receipt: .init(owner: owner, revisionID: initial))
+                else { throw FollowingMigration.Failure.invalidRevision }
+                return
+            }
             guard result.version == 4, result.validFormat, result.revision.owner == owner, result.revision.id == head,
                   let merge = result.merge, let parent = result.parentID,
                   let original = payloads[merge.base.uuidString], let branch = payloads[parent.uuidString],

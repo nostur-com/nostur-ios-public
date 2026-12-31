@@ -315,7 +315,13 @@ Never recreate a signing request or queue item after restart. Before a known han
 
 **Restart verification.** All 117 focused simulator tests passed. SQLite reopened with 1,000 follows on both sides of the mirror save. The tests covered changed private fields, duplicate heads and a second restart. Simulated interruptions covered an outstanding signature, a queued event, a handoff without a receipt and a recorded handoff. Late callbacks and queue retries sent nothing. An older list preserved the edit, a matching list cleared the guard, and a fresh tap got its own publication record. Simulator build `b18e5310` launched and Mac Catalyst compiled. Physical devices, production iCloud timing, a real remote signer and public relay publication remain untested for this step.
 
-**Next.** Test real iCloud timing with a disposable account before broadening migration enrollment. Keep the existing Guardian recovery and legacy relay editor flows separate until their own write checks are ready.
+**Physical restart and sync verification.** Three separate Mac Catalyst launches used one disposable account and isolated SQLite. The first stopped after saving a protected unfollow and hashtag removal. The second repaired the old CloudAccount, then saved a different follow and hashtag to both stores and stopped before verification. The third verified that completed save and the original and intermediate revisions. Neither repair produced publication evidence.
+
+Only the resulting head and three revisions entered private Production iCloud. The Mac and iPhone 18 Pro Max independently checked the four exact server records. After about nine minutes the phone imported and verified the revision chain, exact membership (1,000 → 999 → 1,000) and both final hashtags. The private key, legacy row and silent membership stayed off iCloud. No event was sent to relays. The Mac verified the records again before deleting them. Private iCloud confirmed all four deletions, the iPhone observed all four disappear and both test caches were discarded. Simulator build `d03e6862` launched.
+
+This verifies restart on the Mac and transfer of the recovered history to the phone. The interruptions took place before export. Concurrent iCloud updates during recovery, a physical interruption on iOS and live remote signing remain untested.
+
+**Next.** Keep the existing Guardian recovery and legacy relay editor flows separate until their own write checks are ready.
 
 ### Release checks
 

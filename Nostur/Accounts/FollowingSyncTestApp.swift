@@ -87,6 +87,11 @@ struct FollowingSyncTestApp: App {
         }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if mode == .write, let cut = args.last, ["stage", "mirror"].contains(cut), args.contains("--interrupted") {
+                _ = try await FollowingRecoveryDrill.interrupted(id, directory: directory, cut: cut)
+                report(cut == "stage" ? "Protected save complete, mirror pending" : "First repair verified, second mirror saved before verification")
+                return
+            }
             if let flag = args.firstIndex(of: "--cold-read") {
                 guard mode == .read, args.count > flag + 1,
                       let arrival = CloudFollowingStorage.Arrival(rawValue: args[flag + 1])
@@ -228,15 +233,18 @@ struct FollowingSyncTestApp: App {
                           report: (String) -> Void) async throws {
         typealias Storage = CloudFollowingStorage
         let retention = arguments.contains("--retention")
+        let interrupted = arguments.contains("--interrupted")
         if mode == .write {
-            let (owner, head, store) = try await FollowingRecoveryDrill.merge(run, directory: directory, retention: retention)
+            let (owner, head, store) = try await interrupted
+                ? FollowingRecoveryDrill.interrupted(run, directory: directory, cut: "finish")
+                : FollowingRecoveryDrill.merge(run, directory: directory, retention: retention)
             let probe = try await Storage.exportMerge(run, owner: owner, head: head, in: store)
             print("MergeReceipt \(owner) \(head.uuidString) \(probe.digest)")
             fflush(stdout)
             _ = try await Storage.mergeProbe(run, owner: owner, head: head, digest: probe.digest, write: probe, in: container)
             guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: probe.digest, in: container) == .verified
             else { throw FollowingMigration.Failure.invalidRevision }
-            report(retention ? "Verified three retained revisions · 1,000 follows" : "Verified four local records · 999 follows and 2 hashtags")
+            report(interrupted ? "Both repairs verified · four records saved" : retention ? "Verified three retained revisions · 1,000 follows" : "Verified four local records · 999 follows and 2 hashtags")
             return
         }
         guard arguments.count >= 3, isValidPubkey(arguments[0]), let head = UUID(uuidString: arguments[1]),
@@ -305,7 +313,7 @@ struct FollowingSyncTestApp: App {
             let result = try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, in: container)
             if result == .verified && !verified {
                 verified = true
-                report((retention ? "Verified two rotations · 1,000 follows and 2 hashtags · " : "Verified both branches · 999 follows and 2 hashtags · ") + head.uuidString)
+                report((interrupted ? "Verified recovered history · 1000 → 999 → 1000 · 2 hashtags · " : retention ? "Verified two rotations · 1,000 follows and 2 hashtags · " : "Verified both branches · 999 follows and 2 hashtags · ") + head.uuidString)
             } else if verified && result == .absent {
                 report("All four test records removed on receiver")
                 return
