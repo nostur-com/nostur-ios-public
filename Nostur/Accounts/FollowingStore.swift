@@ -13,6 +13,10 @@ final class FollowingStore {
     @MainActor var publicationBatches: [String: FollowingPublicationBatch] = [:]
     @MainActor private var parallelCopy: FollowingParallelCopy?
     @MainActor private var copyTail: Task<Void, Never>?
+    @MainActor private var recoveryChecks: [String: UUID] = [:]
+    @MainActor private var checkedOwners = Set<String>()
+    @MainActor private var recovered: [String: FollowingRecoveryHistory.RelayGuard] = [:]
+    @MainActor private var deferredLists: [String: (event: NEvent, cached: Bool)] = [:]
     @MainActor private var retryCopy: Task<Void, Never>?
     #if DEBUG
     @MainActor var startupChecks: [String: FollowingStartupCheck] = [:]
@@ -21,6 +25,7 @@ final class FollowingStore {
 
     @MainActor
     func awaitingStartup(_ owner: String) -> Bool {
+        if recoveryChecks[owner] != nil { return true }
         #if DEBUG
         return startupChecks[owner]?.blocked == true
         #else
@@ -50,9 +55,10 @@ final class FollowingStore {
 
     @MainActor
     func pendingRemovals(for key: String) -> Removals {
-        signing[key]?.removals ?? Unpublisher.shared.queue.last {
+        let edits = recovered[key]?.edits
+        return signing[key]?.removals ?? Unpublisher.shared.queue.last {
             $0.type == .contactList && $0.nEvent.publicKey == key
-        }?.removals ?? Removals()
+        }?.removals ?? Removals(people: edits?.removed ?? [], hashtags: edits?.unfollowedTags ?? [])
     }
 
     private var entries: [String: Entry] = [:]
@@ -168,7 +174,7 @@ extension FollowingStore {
         #if DEBUG
         if let check = startupChecks[event.publicKey], check.blocked, !check.permitsQueuedRestore(event) { return false }
         #endif
-        guard event.kind == .contactList, !DataProvider.shared().hasActiveCloudKitImport,
+        guard recoveryChecks[event.publicKey] == nil, event.kind == .contactList, !DataProvider.shared().hasActiveCloudKitImport,
               reviews[event.publicKey] == nil, signing[event.publicKey] == nil else { return false }
         let rows = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == event.publicKey }
         // An identical duplicate can diverge on the next import. Keep the
@@ -180,6 +186,10 @@ extension FollowingStore {
 
     @MainActor
     func forget(_ key: String) {
+        checkedOwners.remove(key)
+        recoveryChecks[key] = nil
+        deferredLists[key] = nil
+        recovered[key] = nil
         pendingEdits[key] = nil
         PrivateFollowsState.shared.replace([], owner: key)
         publicationBatches[key] = nil
@@ -210,7 +220,7 @@ extension FollowingStore {
     func reconcileCloud(_ account: CloudAccount) -> Set<String> {
         account.invalidateFollowingCaches()
         let current = Snapshot(account)
-        if pendingEdits[current.key]?.mirroring == current { return [] }
+        if recoveryChecks[current.key] != nil || pendingEdits[current.key]?.mirroring == current { return [] }
         defer { record(account, origin: .cloud) }
         guard let old = snapshots[current.key], old != current else { return [] }
         let missing = old.people.subtracting(current.people).subtracting(current.silent)
@@ -228,7 +238,7 @@ extension FollowingStore {
         guard old != snapshot else { return }
         snapshots[snapshot.key] = snapshot
         liveComparison.schedule()
-        if parallelCopy != nil, origin != .cloud, pendingEdits[snapshot.key] == nil, reviews[snapshot.key] == nil {
+        if parallelCopy != nil, recoveryChecks[snapshot.key] == nil, origin != .cloud, pendingEdits[snapshot.key] == nil, reviews[snapshot.key] == nil {
             let input = FollowingMigration(owner: snapshot.key, rows: [LegacyFollowingRow(account)])
             let date = Date()
             enqueueCopy { try await $0.accepted(input, previous: previous ?? old, origin: origin, at: date) }
@@ -361,7 +371,7 @@ extension FollowingStore {
                       promotions.isDisjoint(with: account.pendingSilentFollows) else {
                     throw FollowingMigration.Failure.privacyConflict
                 }
-                let revision = try await writer.stage(delta, owner: key, base: expected, row: row, promoting: promotions)
+                let revision = try await writer.stage(delta, owner: key, base: expected, row: row, promoting: promotions, targetSilent: target.silent)
                 try check(row)
                 edit.mirroring = target
                 row = try await writer.mirror(revision, replacing: row, silent: target.silent)
@@ -495,29 +505,118 @@ extension FollowingStore {
     }
 
     @MainActor
-    func refreshParallelCopy() {
-        liveComparison.schedule()
-        guard UserDefaults.standard.bool(forKey: FollowingParallelCopy.enrollmentKey),
-              NSClassFromString("XCTestCase") == nil else { return }
-        let provider = DataProvider.shared()
-        guard !provider.databaseProblem else { return }
-        if provider.hasActiveCloudKitImport {
-            if retryCopy == nil {
-                retryCopy = Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
-                    self?.retryCopy = nil
-                    self?.refreshParallelCopy()
+    func deferListIfRecovering(_ event: NEvent, cached: Bool) -> Bool {
+        let key = event.publicKey
+        guard recoveryChecks[key] != nil else { return false }
+        if let old = deferredLists[key] {
+            if old.cached != cached {
+                if cached { return true }
+            } else if old.event.createdAt.timestamp > event.createdAt.timestamp ||
+                        (old.event.createdAt.timestamp == event.createdAt.timestamp && old.event.id <= event.id) {
+                return true
+            }
+        }
+        deferredLists[key] = (event, cached)
+        return true
+    }
+
+    @MainActor
+    func recoveredAdditions(for key: String) -> Set<String> { recovered[key]?.edits.added ?? [] }
+
+    @MainActor
+    func checkRecoveredList(_ event: NEvent, account: CloudAccount) {
+        let key = event.publicKey
+        guard let guardState = recovered[key] else { return }
+        if let boundary = guardState.boundary {
+            guard boundary.precedesOrMatches(event) else { return }
+        } else {
+            guard Snapshot(account).matches(event) else { return }
+            // Matching membership ends the guard without claiming we sent it.
+            enqueueCopy { try await $0.observedMatchingList(event) }
+        }
+        recovered[key] = nil
+    }
+
+    // Install the gate synchronously, before login can merge a cached or relay list.
+    // Failed checks stay held for the next refresh. Never recreate a signing request.
+    @MainActor
+    func recoverInterruptedEdits(_ accounts: [CloudAccount], using writer: FollowingParallelCopy) {
+        for account in accounts where !account.isDeleted && account.isFullAccount {
+            let key = account.publicKey
+            guard key != GUEST_ACCOUNT_PUBKEY, !checkedOwners.contains(key), pendingEdits[key] == nil,
+                  reviews[key] == nil, signing[key] == nil, Unpublisher.shared.queuedContactList(of: key) == nil else { continue }
+            let token = UUID()
+            recoveryChecks[key] = token
+            let prior = copyTail
+            copyTail = Task { @MainActor [weak self, weak account] in
+                await prior?.value
+                guard let self, self.recoveryChecks[key] == token, let account, !account.isDeleted,
+                      account.publicKey == key else { return }
+                if DataProvider.shared().hasActiveCloudKitImport {
+                    self.retryAfterImport()
+                    return
+                }
+                do {
+                    let result = try await writer.recoverEdit(owner: key, row: LegacyFollowingRow(account))
+                    guard self.recoveryChecks[key] == token, !account.isDeleted, account.publicKey == key else { return }
+                    if DataProvider.shared().hasActiveCloudKitImport {
+                        self.retryAfterImport()
+                        return
+                    }
+                    if let result {
+                        guard LegacyFollowingRow(account) == result.row else { throw FollowingMigration.Failure.sourceChanged }
+                        account.invalidateFollowingCaches()
+                        self.recovered[key] = result.relayGuard
+                        self.record(account, origin: .cloud)
+                        if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
+                    }
+                    self.checkedOwners.insert(key)
+                    self.recoveryChecks[key] = nil
+                    if result == nil { FollowingGuardian.shared.reconcileCloud(account) }
+                    if let list = self.deferredLists.removeValue(forKey: key) {
+                        if list.cached { FollowingGuardian.shared.mergeCachedList(list.event) }
+                        else { FollowingGuardian.shared.receivedNewContactList(list.event) }
+                    }
+                } catch {
+                    if DataProvider.shared().hasActiveCloudKitImport { self.retryAfterImport() }
+                    L.cloud.debug("Interrupted following edit held for reconciliation.")
                 }
             }
-            return
         }
+    }
+
+    @MainActor
+    func refreshParallelCopy() {
+        liveComparison.schedule()
+        guard NSClassFromString("XCTestCase") == nil else { return }
+        let provider = DataProvider.shared()
+        guard !provider.databaseProblem else { return }
         if parallelCopy == nil {
             parallelCopy = FollowingParallelCopy(directory: NSPersistentContainer.defaultDirectoryURL(), store: provider.container)
         }
-        let held = Set(reviews.keys)
-        enqueueCopy { copy in
+        if let parallelCopy { recoverInterruptedEdits(AccountsState.shared.accounts, using: parallelCopy) }
+        if provider.hasActiveCloudKitImport {
+            retryAfterImport()
+            return
+        }
+        guard UserDefaults.standard.bool(forKey: FollowingParallelCopy.enrollmentKey) else { return }
+        enqueueCopy { [weak self] copy in
+            let held = await MainActor.run { [weak self] in
+                guard let self else { return Set<String>() }
+                return Set(self.reviews.keys).union(self.recoveryChecks.keys)
+            }
             let report = try await copy.refresh(excluding: held)
             L.cloud.debug("Following comparison: \(report.matched) matched, \(report.missing) missing lists, \(report.deferred) deferred.")
+        }
+    }
+
+    @MainActor
+    private func retryAfterImport() {
+        guard retryCopy == nil else { return }
+        retryCopy = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            self?.retryCopy = nil
+            self?.refreshParallelCopy()
         }
     }
 
@@ -532,6 +631,7 @@ extension FollowingStore {
         guard parallelCopy != nil, let batch = publicationBatches[owner],
               let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == owner }),
               Snapshot(account).matches(event) else { return }
+        recovered[owner] = nil
         publicationBatches[owner] = nil
         let row = LegacyFollowingRow(account)
         enqueueCopy { try await $0.dispatched(event, batch: batch, row: row) }

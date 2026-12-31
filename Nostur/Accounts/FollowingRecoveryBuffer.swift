@@ -37,6 +37,32 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         let revisionID: UUID
     }
 
+    // Local only. The raw before-image exists only until the compatibility
+    // save is verified. Neither private keys nor this marker enter a payload.
+    struct MirrorIntent: Codable, Equatable, Sendable {
+        let before: LegacyFollowingRow
+        let target: UUID
+        let silent: Set<String>
+    }
+
+    var mirrorIntent: MirrorIntent?
+    // A handoff gives us an ordering boundary, even when the relay has
+    // not caught up yet. Never store a signed event for replay.
+    struct RelayGuard: Codable, Equatable, Sendable {
+        let edits: Edits
+        var boundary: Boundary?
+
+        struct Boundary: Codable, Equatable, Sendable {
+            let timestamp: Int
+            let id: String
+
+            func precedesOrMatches(_ event: NEvent) -> Bool {
+                event.createdAt.timestamp > timestamp || (event.createdAt.timestamp == timestamp && event.id <= id)
+            }
+        }
+    }
+    var relayGuard: RelayGuard?
+
     // Keep the journal identity across pruning without retaining its payload.
     private(set) var initialID: UUID?
     private(set) var current: Entry
@@ -254,8 +280,20 @@ actor FollowingRecoveryBuffer {
 
     func recordPublication(_ event: NEvent, edits: History.Edits, source: FollowingMigration, at date: Date = Date()) throws {
         var next = history
+        guard next.mirrorIntent == nil else { throw FollowingMigration.Failure.sourceChanged }
         try next.recordPublication(event, edits: edits, source: source, at: date)
+        next.relayGuard?.boundary = .init(timestamp: event.createdAt.timestamp, id: event.id)
         try save(next, now: date)
+    }
+
+    func observedMatchingList(_ event: NEvent) throws {
+        let tip = history.pending?.revision ?? history.current.revision
+        guard history.mirrorIntent == nil, history.relayGuard != nil, history.relayGuard?.boundary == nil,
+              event.publicKey == tip.owner, event.kind == .contactList, try tip.unpack() == Set(event.pTags()),
+              Set(tip.hashtags) == Set(event.tTags()), try event.verified(logInvalidID: false) else { return }
+        var next = history
+        next.relayGuard?.boundary = .init(timestamp: event.createdAt.timestamp, id: event.id)
+        try save(next, now: Date())
     }
 
     /// Recheck the exact mirror and the durable tip before an edit or after
@@ -277,13 +315,22 @@ actor FollowingRecoveryBuffer {
         guard !storeUpdateInProgress, lastSaved == saved, try Self.read(file) == saved else {
             throw FollowingMigration.Failure.sourceChanged
         }
+        if let intent = history.mirrorIntent {
+            guard intent.target == expected, intent.before.sourceID == row.sourceID,
+                  try FollowingMigration(owner: base.owner, rows: [row]).membership().silent == intent.silent
+            else { throw FollowingMigration.Failure.sourceChanged }
+            var next = history
+            next.mirrorIntent = nil
+            try save(next, now: Date())
+        }
         return base
     }
 
     /// Apply only the caller's explicit operations to a verified revision.
     /// The result is a durable local edit, never permission to sign or send.
     func stageEdit(_ edits: History.Edits, from expected: UUID, row: LegacyFollowingRow,
-                   in store: NSPersistentContainer, promoting: Set<String> = [], at date: Date = Date()) async throws -> FollowingMigration.Revision {
+                   in store: NSPersistentContainer, promoting: Set<String> = [],
+                   targetSilent: Set<String>? = nil, at date: Date = Date()) async throws -> FollowingMigration.Revision {
         let base = try await verifyEditBase(expected, row: row, in: store)
         guard (history.pending?.revision ?? history.current.revision) == base, history.review == nil else {
             throw FollowingMigration.Failure.sourceChanged
@@ -298,16 +345,33 @@ actor FollowingRecoveryBuffer {
         let revision = try FollowingMigration.pack(owner: base.owner, id: UUID(), people: people, hashtags: tags)
         var next = history
         try next.record(revision, at: date)
-        try save(next, now: date)
         // Undoing a whole group can return to the original revision ID.
         let tip = next.pending?.revision ?? next.current.revision
+        let silent = targetSilent ?? source.silent.subtracting(promoting)
+        guard silent.isDisjoint(with: people), silent.isSubset(of: source.silent.union(edits.removed)) else {
+            throw FollowingMigration.Failure.privacyConflict
+        }
+        next.mirrorIntent = .init(before: row, target: tip.id, silent: silent)
+        var pending = history.relayGuard.flatMap { $0.boundary == nil ? $0.edits : nil } ?? History.Edits()
+        pending.added.formUnion(edits.added)
+        pending.added.subtract(edits.removed)
+        pending.removed.formUnion(edits.removed)
+        pending.removed.subtract(edits.added)
+        pending.followedTags.formUnion(edits.followedTags)
+        pending.followedTags.subtract(edits.unfollowedTags)
+        pending.unfollowedTags.formUnion(edits.unfollowedTags)
+        pending.unfollowedTags.subtract(edits.followedTags)
+        next.relayGuard = .init(edits: pending)
+        try save(next, now: date)
         guard let reopened = try Self.savedHistory(owner: base.owner, directory: directory),
               (reopened.pending?.revision ?? reopened.current.revision) == tip,
+              reopened.mirrorIntent == next.mirrorIntent, reopened.relayGuard == next.relayGuard,
               reopened.review == nil else { throw FollowingMigration.Failure.invalidRevision }
         return tip
     }
 
     func recordAccepted(_ source: FollowingMigration, at date: Date = Date()) throws {
+        guard history.mirrorIntent == nil else { throw FollowingMigration.Failure.sourceChanged }
         var next = history
         try next.record(source.prepare(), at: date)
         try save(next, now: date)

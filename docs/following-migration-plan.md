@@ -307,7 +307,15 @@ The send timer, background flush and Send Now leave the protected entry cancella
 
 **Live path verification.** All 115 focused simulator tests passed. The 1,000-person SQLite fixture used the app’s actual follow and unfollow entry points, local signature and queue. It checked rapid reversal, grouped edits, private exclusions, stale remote-signature callbacks, duplicate heads and one simulated handoff across two attempts. Simulator build `e2bbfa04` launched and Mac Catalyst compiled. No real signer service, relay publication, physical phone or production iCloud write was used for this test.
 
-**Next.** Implement recovery for an interruption between protected and compatibility saves. Preserve both versions and hold publication until the difference is resolved. Exercise the restart boundaries around remote signing and relay handoff. Test real iCloud timing with a disposable account before broadening migration enrollment. Keep the existing Guardian recovery and legacy relay editor flows separate until their own write checks are ready.
+**Interrupted edits on iOS and Mac.** Save the exact previous CloudAccount row, the target revision ID, the intended private exclusions and the explicit changes in the same checksummed local file as the protected edit. Keep these recovery fields local. Clear the previous row only after verifying the saved mirror against the protected tip.
+
+At startup, hold cached and incoming lists for that account until the local check finishes. Complete a missing compatibility save only when the original row, including its identity and private fields, still matches and the stored lineage is unambiguous. Verify a save that already landed without repeating it. If the rows or histories disagree, preserve both, block publication and check again on refresh. Close an interrupted edit group before the next deliberate action so its publication can be attributed separately.
+
+Never recreate a signing request or queue item after restart. Before a known handoff, protect the explicit changes against older lists until a matching list arrives. After a recorded handoff, use the event timestamp and ID to recognize stale replies. A matching list can establish ordering without proving Nostur sent it. A saved local edit can remain unpublished after an interruption.
+
+**Restart verification.** All 117 focused simulator tests passed. SQLite reopened with 1,000 follows on both sides of the mirror save. The tests covered changed private fields, duplicate heads and a second restart. Simulated interruptions covered an outstanding signature, a queued event, a handoff without a receipt and a recorded handoff. Late callbacks and queue retries sent nothing. An older list preserved the edit, a matching list cleared the guard, and a fresh tap got its own publication record. Simulator build `b18e5310` launched and Mac Catalyst compiled. Physical devices, production iCloud timing, a real remote signer and public relay publication remain untested for this step.
+
+**Next.** Test real iCloud timing with a disposable account before broadening migration enrollment. Keep the existing Guardian recovery and legacy relay editor flows separate until their own write checks are ready.
 
 ### Release checks
 

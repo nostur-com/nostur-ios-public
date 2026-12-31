@@ -241,6 +241,7 @@ extension FollowingGuardian {
         #endif
         guard let la = AccountsState.shared.loggedInAccount, la.pubkey == list.publicKey,
               la.account.publicKey == list.publicKey, !didReceiveContactListThisSession else { return }
+        if followingStore.deferListIfRecovering(list, cached: true) { return }
         merge(list, into: la.account)
         la.finishLoadingFollowingList()
     }
@@ -252,6 +253,7 @@ extension FollowingGuardian {
         guard let account = accounts.first else { return }
         let previous = followingStore.latest[key]
         guard list.kind == .contactList, list.createdAt.timestamp < Int.max else { return }
+        if followingStore.deferListIfRecovering(list, cached: false) { return }
         if let previous, previous.createdAt.timestamp > list.createdAt.timestamp ||
             (previous.createdAt.timestamp == list.createdAt.timestamp && previous.id < list.id) { return }
         #if DEBUG
@@ -266,8 +268,9 @@ extension FollowingGuardian {
         }
         #endif
         let queued = Unpublisher.shared.queuedContactList(of: key)
-        let pending = followingStore.pendingRemovals(for: key)
         accounts.forEach { $0.invalidateFollowingCaches() }
+        if accounts.count == 1 { followingStore.checkRecoveredList(list, account: account) }
+        let pending = followingStore.pendingRemovals(for: key)
         var protected = accounts.reduce(into: Set<String>()) { $0.formUnion($1.followingPubkeys) }
         let hidden = accounts.reduce(into: Set<String>()) { $0.formUnion($1.privateFollowingPubkeys) }
         guard protected.isDisjoint(with: hidden) else {
@@ -279,6 +282,7 @@ extension FollowingGuardian {
             protected.formIntersection(previous.pTags())
         }
         let missing = protected.subtracting(list.pTags()).subtracting(pending.people)
+            .subtracting(followingStore.recoveredAdditions(for: key))
         let repeated = previous?.id == list.id
         followingStore.latest[key] = list
         for row in accounts {

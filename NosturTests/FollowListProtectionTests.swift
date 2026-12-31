@@ -1219,6 +1219,95 @@ extension FollowListProtectionTests {
 
 #if DEBUG
 extension FollowListProtectionTests {
+    func testRestartDuringSigningQueueAndHandoffNeverReplaysAndGuardsAgainstOldLists() async throws {
+        enum Cut { case signing, queued, handedOff, recorded }
+        for cut in [Cut.signing, .queued, .handedOff, .recorded] {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let container = NSPersistentContainer(name: "Restart", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+            try container.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+                configurationName: "Cloud", at: root.appendingPathComponent("Restart.sqlite"))
+            let context = container.viewContext
+            context.automaticallyMergesChangesFromParent = true
+            let account = try makeAccount(context: context)
+            let owner = account.publicKey
+            let kept = pubkey(), removed = pubkey(), added = pubkey()
+            account.followingPubkeys = [kept, removed]
+            account.followingHashtags = ["before"]
+            try context.save()
+            let journal = FollowingRecoveryJournal(directory: root)
+            let capture = try await journal.capture(.init(owner: owner, rows: [LegacyFollowingRow(account)]))
+            try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: container)
+            let store = guardian.followingStore
+            store.installTestWriter(FollowingParallelCopy(directory: root, store: container))
+            defer {
+                store.forget(owner)
+                store.installTestWriter(nil)
+            }
+            await logIn(account)
+            guardian.didReceiveContactListThisSession = true
+            let stale = try list(of: account, follows: [kept, removed], hashtags: ["before"])
+            XCTAssertTrue(store.edit(account, adding: [added], removing: [removed], addTags: ["after"], removeTags: ["before"]))
+            await store.waitForEdits()
+            let item = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+            let request = UUID()
+            var sent = [String]()
+            if cut == .signing {
+                Unpublisher.shared.queue.removeAll { $0.nEvent.publicKey == owner }
+                store.signing[owner] = (request, item.removals)
+            } else if cut == .handedOff || cut == .recorded {
+                await Unpublisher.shared.dispatchProtected(item) { event in
+                    sent.append(event.id)
+                    if cut == .recorded { store.dispatched(event) }
+                }
+            }
+            store.forget(owner)
+            await store.waitForEdits()
+            let restarted = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(restarted)
+            guardian.accountChanged(to: account)
+            store.recoverInterruptedEdits([account], using: restarted)
+            XCTAssertTrue(store.awaitingStartup(owner))
+            XCTAssertFalse(store.canSend(item.nEvent))
+            guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(stale.utf8)))
+            XCTAssertNil(store.latest[owner])
+            await store.waitForEdits()
+            XCTAssertFalse(store.awaitingStartup(owner))
+            XCTAssertNotNil(store.latest[owner])
+            await account.finishContactListSignature(item.nEvent, owner: owner, request: request,
+                                                     expectedID: item.nEvent.id, saved: item.savedEdit)
+            await Unpublisher.shared.dispatchProtected(item) { sent.append($0.id) }
+            XCTAssertEqual(sent, cut == .handedOff || cut == .recorded ? [item.nEvent.id] : [])
+            XCTAssertNil(store.signing[owner])
+            XCTAssertNil(store.reviews[owner])
+            XCTAssertNil(publishedList(of: account))
+            XCTAssertEqual(account.followingPubkeys, [kept, added])
+            XCTAssertEqual(account.followingHashtags, ["after"])
+            let state = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+            XCTAssertEqual(state.current.revision.id, item.savedEdit?.revision)
+            XCTAssertEqual(state.relayGuard?.boundary != nil, cut == .recorded)
+            XCTAssertEqual(state.current.publications?.count ?? 0, cut == .recorded ? 1 : 0)
+            guardian.receivedNewContactList(item.nEvent)
+            await store.waitForEdits()
+            XCTAssertTrue(store.pendingRemovals(for: owner).people.isEmpty)
+            let matched = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+            XCTAssertEqual(matched.relayGuard?.boundary?.id, item.nEvent.id)
+            XCTAssertEqual(matched.current.publications?.count ?? 0, cut == .recorded ? 1 : 0)
+
+            // Only a new tap can start another signing batch.
+            XCTAssertTrue(store.edit(account, adding: [removed]))
+            await store.waitForEdits()
+            let next = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+            XCTAssertNotEqual(next.nEvent.id, item.nEvent.id)
+            await Unpublisher.shared.dispatchProtected(next) { store.dispatched($0) }
+            await store.waitForEdits()
+            let updated = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+            XCTAssertEqual(updated.current.revision, matched.current.revision)
+            XCTAssertEqual(updated.pending?.publications?.map(\.eventID), [next.nEvent.id])
+        }
+    }
+
     func testLiveProtectedFollowBurstSavesBeforeSigningAndRechecksBeforeDispatch() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

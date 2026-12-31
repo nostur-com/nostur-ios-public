@@ -238,6 +238,16 @@ extension CloudFollowingStorage {
         return (head, result)
     }
 
+    /// A delayed head may lag finalized local groups, but the complete
+    /// prefix up to that head must still be the one we verified.
+    static func checkMirrorLineage(_ state: FollowingRecoveryHistory, in context: NSManagedObjectContext) throws {
+        let (head, copies) = try readLineage(state, context: context)
+        let chain = state.earlier + [state.current]
+        guard let index = chain.firstIndex(where: { $0.revision.id.uuidString == head.revisionID }),
+              Set(chain.prefix(index + 1).map({ $0.revision.id })) == Set(copies.keys)
+        else { throw FollowingMigration.Failure.conflictingRows }
+    }
+
     private static func checkLegacy(_ current: FollowingMigration.Revision, in writer: NSManagedObjectContext) throws {
         let request = CloudAccount.fetchRequest()
         request.predicate = NSPredicate(format: "publicKey_ == %@", current.owner)

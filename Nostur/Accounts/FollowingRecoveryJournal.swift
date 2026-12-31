@@ -302,17 +302,32 @@ extension FollowingParallelCopy {
     }
 
     func stage(_ edits: FollowingRecoveryHistory.Edits, owner: String, base: UUID,
-               row: LegacyFollowingRow, promoting: Set<String>) async throws -> FollowingMigration.Revision {
+               row: LegacyFollowingRow, promoting: Set<String>, targetSilent: Set<String>? = nil) async throws -> FollowingMigration.Revision {
         guard let buffer = buffers[owner] else { throw FollowingMigration.Failure.missingSource }
-        return try await buffer.stageEdit(edits, from: base, row: row, in: store, promoting: promoting)
+        return try await buffer.stageEdit(edits, from: base, row: row, in: store, promoting: promoting, targetSilent: targetSilent)
     }
 
     /// Compare the raw row again on the writing context. Its default error
     /// merge policy rejects a concurrent save instead of overwriting it.
     func mirror(_ revision: FollowingMigration.Revision, replacing row: LegacyFollowingRow,
                 silent: Set<String>) async throws -> LegacyFollowingRow {
+        guard let buffer = buffers[revision.owner] else { throw FollowingMigration.Failure.missingSource }
+        let state = await buffer.snapshot()
+        let copies = try await journal.verifiedCopies(for: revision.owner, startup: true)
+        let chain = state.earlier + [state.current]
+        guard copies.allSatisfy({ copy in
+            if let entry = chain.first(where: { $0.revision.id == copy.id }) { return entry.revision == copy }
+            return copy.owner == revision.owner && state.initialID == copy.id
+        }), let saved = try FollowingRecoveryBuffer.savedHistory(owner: revision.owner, directory: directory),
+              saved.mirrorIntent == state.mirrorIntent, saved.review == nil,
+              (saved.pending?.revision ?? saved.current.revision) == revision,
+              state.review == nil, (state.pending?.revision ?? state.current.revision) == revision,
+              state.mirrorIntent == .init(before: row, target: revision.id, silent: silent)
+        else { throw FollowingMigration.Failure.sourceChanged }
         let context = store.newBackgroundContext()
         return try await context.perform {
+            try context.setQueryGenerationFrom(.current)
+            try CloudFollowingStorage.checkMirrorLineage(state, in: context)
             let request = CloudAccount.fetchRequest()
             request.predicate = NSPredicate(format: "publicKey_ == %@", revision.owner)
             request.fetchLimit = 2
@@ -328,6 +343,53 @@ extension FollowingParallelCopy {
             try context.save()
             return LegacyFollowingRow(account)
         }
+    }
+
+    struct Recovery: Sendable {
+        let row: LegacyFollowingRow
+        let relayGuard: FollowingRecoveryHistory.RelayGuard
+    }
+
+    /// No signing or relay work. A completed save is only verified, never
+    /// replayed. A changed row must be reconciled separately.
+    func recoverEdit(owner: String, row: LegacyFollowingRow) async throws -> Recovery? {
+        guard let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory),
+              saved.mirrorIntent != nil || saved.relayGuard != nil else { return nil }
+        // A completed handoff can be superseded by later cloud changes.
+        // Its local ordering guard only belongs to the matching tip.
+        if saved.mirrorIntent == nil, saved.relayGuard?.boundary != nil {
+            let tip = saved.pending?.revision ?? saved.current.revision
+            guard saved.review == nil, try FollowingMigration(owner: owner, rows: [row]).prepare(id: tip.id) == tip
+            else { return nil }
+            if saved.pending == nil, let relayGuard = saved.relayGuard {
+                return Recovery(row: row, relayGuard: relayGuard)
+            }
+        }
+        guard saved.review == nil, let relayGuard = saved.relayGuard,
+              let id = try await editBase(owner: owner, row: row),
+              let buffer = buffers[owner] else { throw FollowingMigration.Failure.conflictingRows }
+        let state = await buffer.snapshot()
+        let tip = state.pending?.revision ?? state.current.revision
+        guard id == tip.id, tip == (saved.pending?.revision ?? saved.current.revision),
+              saved.mirrorIntent == state.mirrorIntent, saved.relayGuard == state.relayGuard
+        else { throw FollowingMigration.Failure.sourceChanged }
+        var result = row
+        if let intent = saved.mirrorIntent, row == intent.before {
+            result = try await mirror(tip, replacing: row, silent: intent.silent)
+        }
+        try await verify(id, owner: owner, row: result)
+        // The original signing batch is gone. Close its group so the next
+        // deliberate edit can prove its own delta from this exact revision.
+        if state.pending != nil { try await buffer.background() }
+        let finalized = await buffer.snapshot()
+        guard finalized.current.revision == tip, finalized.pending == nil, finalized.mirrorIntent == nil
+        else { throw FollowingMigration.Failure.sourceChanged }
+        try await CloudFollowingStorage.append(finalized, in: store)
+        return Recovery(row: result, relayGuard: relayGuard)
+    }
+
+    func observedMatchingList(_ event: NEvent) async throws {
+        try await buffers[event.publicKey]?.observedMatchingList(event)
     }
 
     func verify(_ revision: UUID, owner: String, row: LegacyFollowingRow) async throws {

@@ -22,6 +22,87 @@ final class CloudFollowingStorageTests: XCTestCase {
     }
 
     @MainActor
+    func testInterruptedMirrorRepairsOnlyExactPredecessorAndSurvivesSecondRestart() async throws {
+        for alreadySaved in [false, true] {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let url = root.appendingPathComponent("restart.sqlite")
+            let store = try open(31, at: url)
+            let context = store.viewContext
+            let owner = String(repeating: "a", count: 64)
+            let hidden = String(repeating: "b", count: 64)
+            let added = String(repeating: "c", count: 64)
+            let original = Set((1...1000).map { String(format: "%064x", $0) })
+            let removed = try XCTUnwrap(original.min())
+            let account = CloudAccount(entity: try XCTUnwrap(store.managedObjectModel.entitiesByName["CloudAccount"]),
+                                       insertInto: context)
+            account.publicKey = owner
+            account.followingPubkeys = original
+            account.privateFollowingPubkeys = [hidden]
+            account.followingHashtags = ["before"]
+            try context.save()
+            let row = LegacyFollowingRow(account)
+            let journal = FollowingRecoveryJournal(directory: root)
+            let capture = try await journal.capture(.init(owner: owner, rows: [row]))
+            try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+            let writer = FollowingParallelCopy(directory: root, store: store)
+            let base = try await writer.editBase(owner: owner, row: row)
+            let delta = FollowingRecoveryHistory.Edits(added: [added], removed: [removed],
+                                                       followedTags: ["after"], unfollowedTags: ["before"])
+            let tip = try await writer.stage(delta, owner: owner, base: XCTUnwrap(base), row: row, promoting: [])
+            if alreadySaved { _ = try await writer.mirror(tip, replacing: row, silent: [hidden]) }
+            try close(store)
+
+            let reopened = try open(31, at: url)
+            defer { try? close(reopened) }
+            let view = reopened.viewContext
+            let active = try XCTUnwrap(view.fetch(CloudAccount.fetchRequest()).first)
+            let recovery = FollowingParallelCopy(directory: root, store: reopened)
+            let before = LegacyFollowingRow(active)
+            if !alreadySaved {
+                active.privateFollowingPubkeys = []
+                try view.save()
+                do {
+                    _ = try await recovery.recoverEdit(owner: owner, row: LegacyFollowingRow(active))
+                    XCTFail("Overwrote an independent private edit")
+                } catch is FollowingMigration.Failure {}
+                XCTAssertEqual(active.followingPubkeys, original)
+                active.privateFollowingPubkeys = [hidden]
+                let duplicate = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingList", into: view) as! CloudFollowingList
+                duplicate.ownerPubkey = owner
+                duplicate.revisionID = capture.id.uuidString
+                try view.save()
+                do {
+                    _ = try await recovery.recoverEdit(owner: owner, row: before)
+                    XCTFail("Repaired despite competing heads")
+                } catch is FollowingMigration.Failure {}
+                view.delete(duplicate)
+                try view.save()
+                XCTAssertNotNil(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root)?.mirrorIntent)
+            }
+            let result = try await recovery.recoverEdit(owner: owner, row: before)
+            XCTAssertEqual(result?.relayGuard.edits, delta)
+            view.refresh(active, mergeChanges: false)
+            active.invalidateFollowingCaches()
+            XCTAssertEqual(active.followingPubkeys, original.subtracting([removed]).union([added]))
+            XCTAssertEqual(active.privateFollowingPubkeys, [hidden])
+            XCTAssertEqual(active.followingHashtags, ["after"])
+            XCTAssertEqual(result?.row, LegacyFollowingRow(active))
+            let again = FollowingParallelCopy(directory: root, store: reopened)
+            let second = try await again.recoverEdit(owner: owner, row: LegacyFollowingRow(active))
+            XCTAssertEqual(second?.row, result?.row)
+            let history = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+            XCTAssertNil(history.pending)
+            XCTAssertEqual(history.current.revision, tip)
+            XCTAssertNil(history.current.publications)
+            XCTAssertNil(history.mirrorIntent)
+            XCTAssertEqual(history.earlier.count, 1)
+            XCTAssertEqual(try history.earlier.first?.revision.unpack(), original)
+        }
+    }
+
+    @MainActor
     func testProtectedEditRequiresExactMirrorAndSurvivesRestartBeforeMirrorSave() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
