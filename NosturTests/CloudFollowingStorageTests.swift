@@ -948,6 +948,87 @@ extension CloudFollowingStorageTests {
 
 #if DEBUG
 extension CloudFollowingStorageTests {
+    func testCompetingExportsKeepBothChildrenAndBlockWritesForEitherHead() async throws {
+        typealias Storage = CloudFollowingStorage
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let run = UUID(), keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
+        let receipt = Storage.ProbeReceipt(owner: owner, revisionID: run)
+        let base = Storage.fixture(run, receipt: receipt)
+        let people = try base.unpack(), removed = Array(people.sorted().prefix(2))
+        let added = String(repeating: "c", count: 64)
+        let store = try open(31, at: folder.appendingPathComponent("fork.sqlite"))
+        defer { try? close(store) }
+        _ = try await Storage.probe(run, receipt: receipt, migrated: base, mode: .write, in: store)
+        let context = store.newBackgroundContext()
+        var children = [FollowingRecoveryHistory.Entry]()
+        for mac in [true, false] {
+            let branch = mac ? people.subtracting([removed[0]]).union([added]) : people.subtracting([removed[1]])
+            let tags: Set<String> = mac ? ["日本語"] : ["Swift", "new", "日本語"]
+            let dir = folder.appendingPathComponent(mac ? "mac" : "phone")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+            // Use an independent store to generate each device's real payload.
+            let source = try open(31, at: dir.appendingPathComponent("source.sqlite"))
+            _ = try await Storage.probe(run, receipt: receipt, migrated: base, mode: .write, in: source)
+            let writer = source.newBackgroundContext()
+            let row = try await writer.perform {
+                let account = CloudAccount(context: writer)
+                account.publicKey = owner
+                account.followingPubkeys = branch
+                account.followingHashtags = tags
+                try writer.save()
+                return LegacyFollowingRow(account)
+            }
+            var event = NEvent(content: "{}", kind: .contactList, tags:
+                branch.sorted().map { NostrTag(["p", $0]) } + tags.sorted().map { NostrTag(["t", $0]) })
+            let signed = try event.sign(keys)
+            let edits: FollowingRecoveryHistory.Edits = mac
+                ? .init(added: [added], removed: [removed[0]], unfollowedTags: ["Swift"])
+                : .init(removed: [removed[1]], followedTags: ["new"])
+            let buffer = try await FollowingRecoveryBuffer.open(directory: dir, verified: base)
+            try await buffer.recordPublication(signed, edits: edits, source: .init(owner: owner, rows: [row]))
+            try await buffer.background()
+            let state = await buffer.snapshot()
+            children.append(state.current)
+            try await Storage.append(state, in: source)
+            let bytes = try await writer.perform {
+                try XCTUnwrap(writer.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision"))
+                    .first { $0.revisionID == state.current.revision.id.uuidString }?.payload)
+            }
+            try close(source)
+            try await context.perform {
+                let copy = CloudFollowingRevision(context: context)
+                copy.ownerPubkey = owner
+                copy.revisionID = state.current.revision.id.uuidString
+                copy.payload = bytes
+                try context.save()
+            }
+        }
+        for child in children {
+            let head = child.revision.id
+            try await context.perform {
+                let list = try XCTUnwrap(context.fetch(NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")).first)
+                list.revisionID = head.uuidString
+                try context.save()
+            }
+            let proof = try await Storage.competingReceipt(run, owner: owner, local: child, in: store)
+            let digest = try XCTUnwrap(proof?.digest)
+            do {
+                _ = try await Storage.editHistory(owner: owner, head: head, in: store)
+                XCTFail("An unexplained sibling cannot be ignored")
+            } catch FollowingMigration.Failure.conflictingRows {}
+            do {
+                _ = try await Storage.mergeProbe(run, owner: owner, head: head, digest: "wrong", cleanup: true, in: store)
+                XCTFail("Wrong receipt authorized cleanup")
+            } catch FollowingMigration.Failure.invalidRevision {}
+            let cleanup = child == children.last
+            let result = try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, cleanup: cleanup, in: store)
+            XCTAssertEqual(result, cleanup ? .removed : .verified)
+        }
+    }
+
     func testMergedProbeRoundTripAndScopedCleanup() async throws {
         try await checkProbeRoundTrip(retention: false)
     }

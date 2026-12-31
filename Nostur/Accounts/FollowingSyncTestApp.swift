@@ -255,10 +255,9 @@ struct FollowingSyncTestApp: App {
         let final = people.subtracting(removed).union([added])
         let tags: Set<String> = ["new", "日本語"]
         guard final.count == 999 else { throw Failure.invalidRevision }
-        #if targetEnvironment(macCatalyst)
-        let mac = true
-        #else
-        let mac = false
+        let mac = ProcessInfo.processInfo.isMacCatalystApp
+        let competing = CommandLine.arguments.contains("--competing-exports")
+        #if !targetEnvironment(macCatalyst)
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
@@ -313,7 +312,10 @@ struct FollowingSyncTestApp: App {
             report("Ready for simultaneous edit")
             let delay = start - Date().timeIntervalSince1970
             guard delay > 0, delay < 180 else { throw Failure.sourceChanged }
-            try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            // Recheck the wall clock to limit timer coalescing on a long wait.
+            while case let remaining = start - Date().timeIntervalSince1970, remaining > 0 {
+                try await Task.sleep(nanoseconds: UInt64(min(remaining, 0.5) * 1_000_000_000))
+            }
             let began = Date().timeIntervalSince1970
             let snapshot = try await row(apply: branch, hashtags: branchTags)
             let event = try signed(branch, branchTags)
@@ -324,8 +326,12 @@ struct FollowingSyncTestApp: App {
             try await buffer.recordPublication(event, edits: edits, source: .init(owner: owner, rows: [snapshot]))
             try await buffer.background()
             report("Independent edit saved · \(began)")
-            // Hold the Mac branch locally until its peer's head imports.
-            if !mac { try await Storage.append(buffer.snapshot(), in: container) }
+            // In competing mode neither device waits for the other export.
+            if competing || !mac {
+                let state = await buffer.snapshot()
+                try await Storage.append(state, in: container)
+                report("Submitted head \(state.current.revision.id.uuidString) · \(Date().timeIntervalSince1970)")
+            }
         } else {
             guard let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
                   FileManager.default.fileExists(atPath: legacy.path) else { throw Failure.missingSource }
@@ -333,6 +339,42 @@ struct FollowingSyncTestApp: App {
         }
         let event = try JSONDecoder().decode(NEvent.self, from: Data(contentsOf: file))
         let writer = FollowingParallelCopy(directory: local, store: container)
+        if competing {
+            guard let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
+                  saved.current.parentID == run, saved.current.publications?.first?.eventID == event.id,
+                  try event.verified(logInvalidID: false) else { throw Failure.invalidRevision }
+            let snapshot = try await row()
+            guard try FollowingMigration(owner: owner, rows: [snapshot]).prepare(id: saved.current.revision.id) == saved.current.revision
+            else { throw Failure.sourceChanged }
+            for attempt in 0..<900 {
+                if let proof = try await Storage.competingReceipt(run, owner: owner, local: saved.current, in: container) {
+                    print("MergeReceipt \(owner) \(proof.head.uuidString) \(proof.digest)")
+                    report("Both siblings imported · local head selected: \(proof.head == saved.current.revision.id)")
+                    let decision = try await Storage.startup(owner: owner, event: event, directory: local,
+                                                             expectedRow: snapshot, in: container)
+                    guard decision == .conflict, let base = try await writer.editBase(owner: owner, row: snapshot),
+                          base == saved.current.revision.id else { throw Failure.sourceChanged }
+                    do {
+                        try await writer.verify(base, owner: owner, row: snapshot)
+                        throw Failure.sourceChanged
+                    } catch Failure.conflictingRows {}
+                    do {
+                        _ = try await writer.stage(.init(added: [String(repeating: "d", count: 64)]),
+                                                   owner: owner, base: base, row: snapshot, promoting: [])
+                        throw Failure.sourceChanged
+                    } catch Failure.conflictingRows {}
+                    guard try await row() == snapshot,
+                          let after = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
+                          after.current == saved.current, after.earlier == saved.earlier, after.pending == nil,
+                          after.mirrorIntent == nil else { throw Failure.sourceChanged }
+                    report("Conflict held · publication and edit blocked · local history intact")
+                    return
+                }
+                if attempt.isMultiple(of: 15) { report("Waiting for competing export · \(attempt * 2)s") }
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            throw Failure.missingSource
+        }
         for attempt in 0..<900 {
             let context = container.newBackgroundContext()
             let head = try await context.perform { () -> UUID? in
@@ -583,12 +625,12 @@ struct FollowingSyncTestApp: App {
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
-        var verified = false
+        var verified = arguments.contains("--await-deletion")
         for attempt in 0..<900 {
             let result = try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, in: container)
             if result == .verified && !verified {
                 verified = true
-                report((interrupted ? "Verified recovered history · 1000 → 999 → 1000 · 2 hashtags · " : retention ? "Verified two rotations · 1,000 follows and 2 hashtags · " : "Verified both branches · 999 follows and 2 hashtags · ") + head.uuidString)
+                report((interrupted ? "Verified recovered history · 1000 → 999 → 1000 · 2 hashtags · " : retention ? "Verified two rotations · 1,000 follows and 2 hashtags · " : "Verified both branches and current revision · ") + head.uuidString)
             } else if verified && result == .absent {
                 report("All four test records removed on receiver")
                 return

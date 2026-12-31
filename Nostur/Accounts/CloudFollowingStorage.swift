@@ -1236,6 +1236,39 @@ extension CloudFollowingStorage {
             return Data(hash.finalize()).hexEncodedString2
         }
 
+        // Two independent children are deliberately not a linear history.
+        // Match both exact operations and replay each against this run's root.
+        fileprivate func validateFork(_ run: UUID) throws {
+            let decoder = PropertyListDecoder()
+            let expected = CloudFollowingStorage.fixture(run, receipt: .init(owner: owner, revisionID: run))
+            guard head != run, payloads.count == 3, payloads[head.uuidString] != nil,
+                  let data = payloads[run.uuidString] else { throw FollowingMigration.Failure.invalidRevision }
+            let root = try decoder.decode(Payload.self, from: data)
+            guard root.validFormat, root.version == 1, root.revision == expected else {
+                throw FollowingMigration.Failure.invalidRevision
+            }
+            let removed = Array(try expected.unpack().sorted().prefix(2))
+            var operations: [History.Edits] = [
+                .init(added: [String(repeating: "c", count: 64)], removed: [removed[0]], unfollowedTags: ["Swift"]),
+                .init(removed: [removed[1]], followedTags: ["new"])
+            ]
+            var events = Set<String>()
+            for (id, bytes) in payloads where id != run.uuidString {
+                let child = try decoder.decode(Payload.self, from: bytes)
+                guard child.validFormat, child.version == 3, child.parentID == run, child.revision.id.uuidString == id,
+                      child.revision.owner == owner, let day = child.day, child.publications?.count == 1,
+                      let publication = child.publications?.first, events.insert(publication.eventID).inserted,
+                      let index = operations.firstIndex(of: publication.edits) else { throw FollowingMigration.Failure.invalidRevision }
+                operations.remove(at: index)
+                try History.validatePublications([
+                    .init(revision: expected, parentID: nil, day: 0, stableID: nil),
+                    .init(revision: child.revision, parentID: run, day: day, stableID: child.stableID,
+                          publications: child.publications)
+                ])
+            }
+            guard operations.isEmpty else { throw FollowingMigration.Failure.invalidRevision }
+        }
+
         fileprivate func validate(_ run: UUID) throws {
             let base = try CloudFollowingStorage.fixture(run).unpack()
             let removed = Array(base.sorted().prefix(2))
@@ -1264,6 +1297,7 @@ extension CloudFollowingStorage {
                 return
             }
             let result = try decoder.decode(Payload.self, from: data)
+            if result.version == 3 { return try validateFork(run) }
             if result.version == 2 {
                 guard result.validFormat, result.revision.owner == owner, result.revision.id == head,
                       let parent = result.parentID, let branch = payloads[parent.uuidString],
@@ -1310,6 +1344,29 @@ extension CloudFollowingStorage {
         let revisions = try context.fetch(records)
         guard lists.count <= 1, revisions.count <= 3 else { throw FollowingMigration.Failure.conflictingRows }
         return (lists, revisions)
+    }
+
+    static func competingReceipt(_ run: UUID, owner: String, local: History.Entry,
+                                 in store: NSPersistentContainer) async throws -> MergeProbe? {
+        let context = store.newBackgroundContext()
+        return try await context.perform {
+            try context.setQueryGenerationFrom(.current)
+            let (lists, rows) = try probeRows(owner: owner, context: context)
+            guard rows.count == 3, let head = lists.first?.revisionID.flatMap(UUID.init(uuidString:)), head != run
+            else { return nil }
+            var bytes = [String: Data]()
+            for row in rows {
+                guard let id = row.revisionID, let data = row.payload, bytes.updateValue(data, forKey: id) == nil
+                else { throw FollowingMigration.Failure.invalidRevision }
+            }
+            let proof = MergeProbe(owner: owner, head: head, payloads: bytes)
+            try proof.validateFork(run)
+            guard let data = bytes[local.revision.id.uuidString] else { throw FollowingMigration.Failure.missingSource }
+            let child = try PropertyListDecoder().decode(Payload.self, from: data)
+            guard child.revision == local.revision, child.publications == local.publications,
+                  child.day == local.day, child.stableID == local.stableID else { throw FollowingMigration.Failure.sourceChanged }
+            return proof
+        }
     }
 
     static func exportMerge(_ run: UUID, owner: String, head: UUID, in store: NSPersistentContainer) async throws -> MergeProbe {
@@ -1365,7 +1422,11 @@ extension CloudFollowingStorage {
             let probe = MergeProbe(owner: owner, head: head, payloads: bytes)
             guard probe.digest == digest else { throw FollowingMigration.Failure.invalidRevision }
             try probe.validate(run)
-            _ = try importedChain(owner: owner, head: head, context: context)
+            // Only the exact competing-export fixture has two siblings.
+            guard let data = bytes[head.uuidString] else { throw FollowingMigration.Failure.missingSource }
+            if try Retention.decode(data).payload.version != 3 {
+                _ = try importedChain(owner: owner, head: head, context: context)
+            }
             guard cleanup else { return .verified }
             context.delete(list)
             revisions.forEach(context.delete)
