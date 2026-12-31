@@ -667,10 +667,47 @@ extension FollowingStore {
         return true
     }
 
+    // Check an actual incoming membership change before the legacy
+    // additive fallback restores contacts that were deliberately removed.
+    @MainActor
+    func checkChangedMirror(_ account: CloudAccount) -> Bool {
+        let key = account.publicKey
+        guard !awaitingStartup(key), let event = latest[key], let old = snapshots[key] else { return false }
+        account.invalidateFollowingCaches()
+        guard old != Snapshot(account) else { return false }
+        return checkHistories(event, on: account, cloudRefresh: true)
+    }
+
+    // The head and the legacy strings can arrive in separate imports. A
+    // revision-only delivery has no CloudAccount change to trigger Guardian.
+    @MainActor
+    func recheckImportedHistory() {
+        guard let writer = parallelCopy, let account = AccountsState.shared.loggedInAccount?.account,
+              !account.isDeleted, account.isFullAccount else { return }
+        let key = account.publicKey
+        guard checkedOwners.contains(key), checkingLists[key] == nil,
+              let event = heldLists[key] ?? latest[key] else { return }
+        if DataProvider.shared().hasActiveCloudKitImport {
+            retryAfterImport()
+            return
+        }
+        if holdingList(key) {
+            FollowingGuardian.shared.receivedNewContactList(event)
+            return
+        }
+        Task { @MainActor [weak self, weak account] in
+            guard (try? await writer.hasCompetingHistory(owner: key)) == true,
+                  let self, let account, !account.isDeleted, account.publicKey == key,
+                  self.latest[key]?.id == event.id, !self.awaitingStartup(key),
+                  AccountsState.shared.loggedInAccount?.account === account else { return }
+            _ = self.checkHistories(event, on: account, cloudRefresh: true)
+        }
+    }
+
     // Keep an incoming parent out of the ordinary additive relay merge until
     // we know whether it belongs to a competing protected history.
     @MainActor
-    func checkHistories(_ event: NEvent, on account: CloudAccount) -> Bool {
+    func checkHistories(_ event: NEvent, on account: CloudAccount, cloudRefresh: Bool = false) -> Bool {
         let key = event.publicKey
         guard checkedOwners.contains(key), account.isFullAccount, let writer = parallelCopy,
               pendingEdits[key] == nil, reviews[key] == nil, signing[key] == nil,
@@ -707,6 +744,9 @@ extension FollowingStore {
                     if case .aligned = result, !Snapshot(account).matches(event) {
                         throw FollowingMigration.Failure.sourceChanged
                     }
+                    if case .combined(let read) = result, !read.matches(Snapshot(account)) {
+                        throw FollowingMigration.Failure.sourceChanged
+                    }
                     self.recovered[key] = nil
                     self.record(account, origin: .cloud)
                     if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
@@ -714,7 +754,23 @@ extension FollowingStore {
                 } else if !current() { throw FollowingMigration.Failure.sourceChanged }
                 self.heldLists[key] = nil
                 self.checkingLists[key] = nil
-                FollowingGuardian.shared.processContactList(event, checked: true)
+                if case .combined = result {
+                    // Record the relay timestamp and content for a future user
+                    // edit without importing either parent's stale membership.
+                    self.latest[key] = event
+                    self.merged(account)
+                    let guardian = FollowingGuardian.shared
+                    if guardian.accountPubkey == key {
+                        guardian.didReceiveContactListThisSession = true
+                        if let la = AccountsState.shared.loggedInAccount, la.account === account {
+                            la.finishLoadingFollowingList()
+                        }
+                    }
+                } else if cloudRefresh && result == .ordinary {
+                    FollowingGuardian.shared.reconcileCloud(account, checked: true)
+                } else {
+                    FollowingGuardian.shared.processContactList(event, checked: true)
+                }
             } catch {
                 if DataProvider.shared().hasActiveCloudKitImport { self.retryAfterImport() }
                 L.cloud.debug("Held incoming list until protected history can be verified.")
@@ -821,6 +877,7 @@ extension FollowingStore {
             retryAfterImport()
             return
         }
+        recheckImportedHistory()
         for (key, event) in heldLists where checkingLists[key] == nil {
             FollowingGuardian.shared.receivedNewContactList(event)
         }

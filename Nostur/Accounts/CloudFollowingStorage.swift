@@ -283,6 +283,7 @@ extension CloudFollowingStorage {
             guard entry.revision.owner == owner, known.updateValue(entry, forKey: entry.revision.id) == nil
             else { throw FollowingMigration.Failure.invalidRevision }
         }
+        let hasExportedChild = known.values.contains { $0.merge?.exportedChildDigest != nil }
         var result = [UUID: CloudFollowingRevision]()
         var hasCheckpoint = false
         for row in try context.fetch(history) {
@@ -292,6 +293,9 @@ extension CloudFollowingStorage {
                       state.recognizesRoot(payload.revision) else { throw FollowingMigration.Failure.invalidRevision }
                 continue
             }
+            // importedChain below checks every off-chain record against
+            // the merge that retained it, including duplicates and gaps.
+            if hasExportedChild, let id = row.revisionID.flatMap(UUID.init(uuidString:)), known[id] == nil { continue }
             guard let id = row.revisionID.flatMap(UUID.init(uuidString:)), let entry = known[id],
                   result[id] == nil, let data = row.payload else { throw FollowingMigration.Failure.conflictingRows }
             let (payload, marker) = try Retention.decode(data)
@@ -304,7 +308,7 @@ extension CloudFollowingStorage {
         }
         guard aliases.isEmpty, let id = head.revisionID.flatMap(UUID.init(uuidString:)), result[id] != nil
         else { throw FollowingMigration.Failure.conflictingRows }
-        if hasCheckpoint { _ = try importedChain(owner: owner, head: id, context: context) }
+        if hasCheckpoint || hasExportedChild { _ = try importedChain(owner: owner, head: id, context: context) }
         return (head, result)
     }
 
@@ -410,6 +414,8 @@ extension CloudFollowingStorage {
     /// No context or actor reservation is held across the server round trip.
     static func confirmPrune(_ state: FollowingRecoveryHistory, required: Set<UUID>,
                              in container: NSPersistentContainer, source: RetentionSource) async throws -> ConfirmedPrune? {
+        // The current retention receipt covers linear ancestors only.
+        guard !(state.earlier + [state.current]).contains(where: { $0.merge?.exportedChildDigest != nil }) else { return nil }
         let all = (state.earlier + [state.current]).map(\.revision.id)
         let obsolete = state.pruningCandidates(required: required)
         guard !obsolete.isEmpty else { return nil }
@@ -663,6 +669,8 @@ extension CloudFollowingStorage {
         case conflict
         case membershipMismatch
         case current(ProtectedRead)
+        // A signed parent matched an already verified two-export merge.
+        case combined(ProtectedRead)
         // Matching offline migrations agree on membership, not on a writable head.
         case equivalentRoots(ProtectedRead, aliases: Set<UUID>)
         case localEdits(UUID)
@@ -725,7 +733,7 @@ extension CloudFollowingStorage {
         }
     }
 
-    private static func mergeInputs(owner: String, context: NSManagedObjectContext) throws
+    private static func mergeInputs(owner: String, context: NSManagedObjectContext, sibling: History.Entry? = nil) throws
         -> (CloudAccount, CloudFollowingList, [History.Entry]) {
         let accounts = CloudAccount.fetchRequest()
         accounts.predicate = NSPredicate(format: "publicKey_ == %@", owner)
@@ -738,7 +746,7 @@ extension CloudFollowingStorage {
         guard rows.count == 1, let row = rows.first, heads.count == 1, let head = heads.first,
               let id = head.revisionID.flatMap(UUID.init(uuidString:))
         else { throw FollowingMigration.Failure.conflictingRows }
-        let chain = try importedChain(owner: owner, head: id, context: context)
+        let chain = try importedChain(owner: owner, head: id, context: context, sibling: sibling)
         return (row, head, Array(chain.reversed()))
     }
 
@@ -752,10 +760,29 @@ extension CloudFollowingStorage {
         }
     }
 
+    // Bind the proposal to the exact exported child at assessment and
+    // again in the saving context. A disappearing child is not an offline edit.
+    private static func proposeMerge(local: History, chain: [History.Entry],
+                                     legacy: FollowingMigration.Membership, event: NEvent,
+                                     context: NSManagedObjectContext) throws -> History.Reconciliation {
+        var proposal = try local.reconcile(with: chain, legacy: legacy, event: event)
+        guard proposal.local != proposal.base else { return proposal }
+        let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+        request.predicate = NSPredicate(format: "ownerPubkey == %@ AND revisionID == %@",
+                                        proposal.owner, proposal.local.uuidString)
+        if let data = try context.fetch(request).first?.payload {
+            guard local.current.parentID == proposal.base, chain.last?.parentID == proposal.base,
+                  local.current.publications == proposal.evidence.publications else { throw FollowingMigration.Failure.sourceChanged }
+            proposal.evidence.exportedChildDigest = Data(SHA256.hash(data: data))
+        }
+        return proposal
+    }
+
     /// Walk back to the root or the newest verified retention checkpoint.
     /// Older checkpoints are immutable inputs to the newer one. Their former
     /// ancestors can have been legitimately removed in later rotations.
-    private static func importedChain(owner: String, head: UUID, context: NSManagedObjectContext, excluding aliases: Set<UUID> = []) throws
+    private static func importedChain(owner: String, head: UUID, context: NSManagedObjectContext, excluding aliases: Set<UUID> = [],
+                                      sibling: History.Entry? = nil) throws
         -> [History.Entry] {
         let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
         request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
@@ -799,6 +826,27 @@ extension CloudFollowingStorage {
             if let stable = entry.stableID, records[stable] == nil { throw FollowingMigration.Failure.missingSource }
             result.append(entry)
             next = entry.parentID
+        }
+        // A completed merge owns exactly one immutable secondary child.
+        // Never skip arbitrary orphan records or infer approval from a UUID.
+        for entry in result {
+            guard let merge = entry.merge, let digest = merge.exportedChildDigest else { continue }
+            guard let side = records.removeValue(forKey: merge.local), markers[merge.local] == nil,
+                  side.parentID == merge.base, side.publications == merge.publications,
+                  let data = bytes[merge.local], digest == Data(SHA256.hash(data: data)),
+                  let base = result.first(where: { $0.revision.id == merge.base }),
+                  result.contains(where: { $0.revision.id == entry.parentID && $0.parentID == merge.base })
+            else { throw FollowingMigration.Failure.conflictingRows }
+            try History.validatePublications([base, side], afterCheckpoint: 1)
+        }
+        // Only the device holding the displaced tip may propose a merge.
+        // Its own file must match that entire exported child. The device
+        // holding the selected head waits instead of creating a second merge.
+        if let sibling, let side = records.removeValue(forKey: sibling.revision.id) {
+            guard side == sibling, let parent = side.parentID, parent == result.first?.parentID,
+                  result.first?.publications?.isEmpty == false, side.publications?.isEmpty == false,
+                  markers[side.revision.id] == nil, result.dropFirst().first?.revision.id == parent
+            else { throw FollowingMigration.Failure.conflictingRows }
         }
         guard records.isEmpty else { throw FollowingMigration.Failure.conflictingRows }
         let ordered = Array(result.reversed())
@@ -921,13 +969,14 @@ extension CloudFollowingStorage {
                           }) else { return .conflict }
                     guard let index = chain.firstIndex(where: { $0.revision.id == id }) else {
                         guard history.pending == nil, history.review == nil, history.mirrorIntent == nil, history.rootAliases == nil else { return .conflict }
-                        let remote = try importedChain(owner: owner, head: id, context: context)
+                        let remote = try importedChain(owner: owner, head: id, context: context, sibling: history.current)
                         if let tip = remote.first, history.isParent(of: Array(remote.reversed())),
                            try tip.revision.unpack() == legacy.people, tip.revision.hashtags == legacy.hashtags.sorted() {
                             return .resumeMerge(tip.revision.id)
                         }
                         guard let event else { return .waiting }
-                        return .reconcile(try history.reconcile(with: Array(remote.reversed()), legacy: legacy, event: event))
+                        return .reconcile(try proposeMerge(local: history, chain: Array(remote.reversed()),
+                                                           legacy: legacy, event: event, context: context))
                     }
                     let (_, copies) = try readLineage(history, context: context)
                     let expected = Set(chain.prefix(index + 1).map { $0.revision.id })
@@ -968,7 +1017,12 @@ extension CloudFollowingStorage {
                     let matchesRow = Set(event.pTags()) == legacy.people && Set(event.tTags()) == legacy.hashtags
                     if let merge = lineage.last?.merge, trusted.id == id,
                        merge.publications.last?.eventID == event.id || lineage.dropLast().last?.publications?.last?.eventID == event.id,
-                       !matchesRow, legacy.people == people, legacy.hashtags == tags { return .awaitingRelay(id) }
+                       !matchesRow, legacy.people == people, legacy.hashtags == tags {
+                        // Both exported approvals are durable. The parent is
+                        // ordering evidence only, never a new removal request.
+                        if merge.exportedChildDigest != nil { return .combined(read) }
+                        return .awaitingRelay(id)
+                    }
                     if let resolution = history?.resolution, resolution.revisionID == trusted.id,
                        history?.review == nil {
                         if legacy.people == people && legacy.hashtags == tags && matchesRow {
@@ -1169,10 +1223,10 @@ extension CloudFollowingStorage {
         let context = container.newBackgroundContext()
         return try await context.perform {
             try context.setQueryGenerationFrom(.current)
-            let (row, head, chain) = try mergeInputs(owner: proposal.owner, context: context)
+            let (row, head, chain) = try mergeInputs(owner: proposal.owner, context: context, sibling: local.current)
             if let expectedRow, LegacyFollowingRow(row) != expectedRow { throw FollowingMigration.Failure.sourceChanged }
             let legacy = try FollowingMigration(owner: proposal.owner, rows: [LegacyFollowingRow(row)]).membership()
-            guard try local.reconcile(with: chain, legacy: legacy, event: event) == proposal,
+            guard try proposeMerge(local: local, chain: chain, legacy: legacy, event: event, context: context) == proposal,
                   let parent = chain.last, parent.revision.id == proposal.remote
             else { throw FollowingMigration.Failure.sourceChanged }
             row.followingPubkeys = proposal.people

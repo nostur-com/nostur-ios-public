@@ -949,6 +949,62 @@ extension CloudFollowingStorageTests {
 #if DEBUG
 extension CloudFollowingStorageTests {
     func testCompetingExportsKeepBothChildrenAndBlockWritesForEitherHead() async throws {
+        try await checkCompetingExports()
+    }
+
+    func testCompetingExportsReconcileAutomaticallyWithEitherDeviceSelected() async throws {
+        for selected in [0, 1] { try await checkCompetingExports(selected: selected) }
+    }
+
+    @MainActor
+    private func checkAutomaticGuardianMerge(_ event: NEvent, writer: FollowingParallelCopy,
+                                              in store: NSPersistentContainer) async throws {
+        let guardian = FollowingGuardian.shared
+        let follows = guardian.followingStore
+        let owner = event.publicKey
+        // The singleton schedules an initial account fetch on first use.
+        // Register the fixture only after startup recovery has drained.
+        let accounts = AccountsState.shared
+        store.viewContext.automaticallyMergesChangesFromParent = true
+        let account = try XCTUnwrap(store.viewContext.fetch(CloudAccount.fetchRequest()).first)
+        follows.installTestWriter(writer)
+        follows.recoverInterruptedEdits([account], using: writer)
+        await follows.waitForEdits()
+        let previousAccounts = accounts.accounts
+        let previousKey = guardian.accountPubkey
+        let received = guardian.didReceiveContactListThisSession
+        let oldAlert = guardian.showAlert
+        accounts.accounts = [account]
+        guardian.accountPubkey = owner
+        guardian.didReceiveContactListThisSession = false
+        guardian.showAlert = { _ in XCTFail("Compatible edits must not ask the user to choose a list") }
+        defer {
+            follows.forget(owner)
+            follows.installTestWriter(nil)
+            guardian.showAlert = oldAlert
+            guardian.accountPubkey = previousKey
+            guardian.didReceiveContactListThisSession = received
+            AccountsState.shared.accounts = previousAccounts
+        }
+        XCTAssertFalse(follows.awaitingStartup(owner))
+        XCTAssertTrue(AccountsState.shared.accounts.first === account)
+        XCTAssertTrue(account.isFullAccount)
+        guardian.receivedNewContactList(event)
+        XCTAssertTrue(follows.holdingList(owner))
+        await follows.waitForEdits()
+        XCTAssertFalse(follows.holdingList(owner))
+        XCTAssertTrue(AccountsState.shared.accounts.first === account)
+        XCTAssertTrue(guardian.didReceiveContactListThisSession)
+        XCTAssertTrue(guardian.canPublishContactList(for: account))
+        XCTAssertNil(follows.reviews[owner])
+        XCTAssertNil(follows.signing[owner])
+        XCTAssertNil(Unpublisher.shared.queuedContactList(of: owner))
+        XCTAssertEqual(follows.latest[owner]?.id, event.id)
+        XCTAssertEqual(account.followingPubkeys.count, 999)
+        XCTAssertEqual(account.followingHashtags, ["new", "日本語"])
+    }
+
+    private func checkCompetingExports(selected: Int? = nil) async throws {
         typealias Storage = CloudFollowingStorage
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -964,6 +1020,7 @@ extension CloudFollowingStorageTests {
         _ = try await Storage.probe(run, receipt: receipt, migrated: base, mode: .write, in: store)
         let context = store.newBackgroundContext()
         var children = [FollowingRecoveryHistory.Entry]()
+        var events = [NEvent](), directories = [URL]()
         for mac in [true, false] {
             let branch = mac ? people.subtracting([removed[0]]).union([added]) : people.subtracting([removed[1]])
             let tags: Set<String> = mac ? ["日本語"] : ["Swift", "new", "日本語"]
@@ -992,6 +1049,8 @@ extension CloudFollowingStorageTests {
             try await buffer.background()
             let state = await buffer.snapshot()
             children.append(state.current)
+            events.append(signed)
+            directories.append(dir)
             try await Storage.append(state, in: source)
             let bytes = try await writer.perform {
                 try XCTUnwrap(writer.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision"))
@@ -1005,6 +1064,107 @@ extension CloudFollowingStorageTests {
                 copy.payload = bytes
                 try context.save()
             }
+        }
+        if let selected {
+            let other = 1 - selected
+            let primary = children[selected], secondary = children[other]
+            let hidden = String(repeating: "b", count: 64)
+            let row = try await context.perform {
+                let list = try XCTUnwrap(context.fetch(NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")).first)
+                list.revisionID = primary.revision.id.uuidString
+                let account = CloudAccount(context: context)
+                account.publicKey = owner
+                account.flagsSet = ["full_account"]
+                account.followingPubkeys = try primary.revision.unpack()
+                account.followingHashtags = Set(primary.revision.hashtags)
+                account.privateFollowingPubkeys = [hidden]
+                try context.save()
+                return LegacyFollowingRow(account)
+            }
+            let winner = FollowingParallelCopy(directory: directories[selected], store: store)
+            let displaced = FollowingParallelCopy(directory: directories[other], store: store)
+            for device in [winner, displaced] {
+                let trigger = try await device.hasCompetingHistory(owner: owner)
+                XCTAssertTrue(trigger)
+            }
+            do {
+                _ = try await winner.resolveIncoming(events[other], row: row) { true }
+                XCTFail("The selected writer must not race the displaced writer")
+            } catch FollowingMigration.Failure.conflictingRows {}
+            let event = events[0]
+            do {
+                _ = try await displaced.resolveIncoming(event, row: row) { false }
+                XCTFail("Superseded check committed a merge")
+            } catch FollowingMigration.Failure.sourceChanged {}
+            var unsigned = event
+            unsigned.signature = nil
+            do {
+                _ = try await displaced.resolveIncoming(unsigned, row: row) { true }
+                XCTFail("Unsigned input committed a merge")
+            } catch is FollowingMigration.Failure {}
+            if selected == 0 {
+                let liveWriter = FollowingParallelCopy(directory: directories[other], store: store)
+                try await checkAutomaticGuardianMerge(event, writer: liveWriter, in: store)
+            }
+            let original = try await context.perform {
+                context.reset()
+                return LegacyFollowingRow(try XCTUnwrap(context.fetch(CloudAccount.fetchRequest()).first))
+            }
+            let result = try await displaced.resolveIncoming(event, row: original) { true }
+            guard case .combined(let read) = result else { return XCTFail("Expected automatic merge") }
+            XCTAssertEqual(read.people, people.subtracting(removed).union([added]))
+            XCTAssertEqual(read.hashtags, ["new", "日本語"])
+            let updated = try await context.perform {
+                context.reset()
+                let account = try XCTUnwrap(context.fetch(CloudAccount.fetchRequest()).first)
+                XCTAssertEqual(account.followingPubkeys, read.people)
+                XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+                XCTAssertEqual(account.followingHashtags, read.hashtags)
+                return LegacyFollowingRow(account)
+            }
+            let resumed = try await winner.resolveIncoming(events[1], row: updated) { true }
+            XCTAssertEqual(resumed, result)
+            let fresh = folder.appendingPathComponent("fresh")
+            try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: false)
+            for dir in directories + [fresh] {
+                let writer = FollowingParallelCopy(directory: dir, store: store)
+                for parent in events {
+                    let replay = try await writer.resolveIncoming(parent, row: updated) { true }
+                    XCTAssertEqual(replay, result)
+                }
+                let baseID = try await writer.editBase(owner: owner, row: updated)
+                XCTAssertEqual(baseID, read.revisionID)
+                try await writer.verify(read.revisionID, owner: owner, row: updated)
+            }
+            let reopened = try await Storage.editHistory(owner: owner, head: read.revisionID, in: store)
+            XCTAssertEqual(reopened.current.merge?.local, secondary.revision.id)
+            XCTAssertEqual(reopened.current.parentID, primary.revision.id)
+            XCTAssertEqual(reopened.current.merge?.exportedChildDigest?.count, 32)
+            if selected == 1 {
+                let next = String(repeating: "d", count: 64)
+                let edit = try await winner.stage(.init(added: [next]), owner: owner, base: read.revisionID,
+                                                  row: updated, promoting: [])
+                let mirrored = try await winner.mirror(edit, replacing: updated, silent: [hidden])
+                try await winner.verify(edit.id, owner: owner, row: mirrored)
+                await winner.background()
+                let later = try await Storage.editHistory(owner: owner, head: edit.id, in: store)
+                XCTAssertEqual(try later.current.revision.unpack(), read.people.union([next]))
+                XCTAssertEqual(later.current.parentID, read.revisionID)
+                return
+            }
+            try await context.perform {
+                context.reset()
+                let records = try context.fetch(NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision"))
+                XCTAssertEqual(records.count, 4)
+                let side = try XCTUnwrap(records.first { $0.revisionID == secondary.revision.id.uuidString })
+                context.delete(side)
+                try context.save()
+            }
+            do {
+                try await winner.verify(read.revisionID, owner: owner, row: updated)
+                XCTFail("Lost evidence must stop publication")
+            } catch FollowingMigration.Failure.conflictingRows {}
+            return
         }
         for child in children {
             let head = child.revision.id

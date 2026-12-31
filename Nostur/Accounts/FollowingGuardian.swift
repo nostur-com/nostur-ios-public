@@ -217,7 +217,8 @@ class FollowingGuardian: ObservableObject {
 extension FollowingGuardian {
 
     @MainActor
-    func reconcileCloud(_ account: CloudAccount) {
+    func reconcileCloud(_ account: CloudAccount, checked: Bool = false) {
+        if !checked, followingStore.checkChangedMirror(account) { return }
         let missing = followingStore.reconcileCloud(account)
         guard !missing.isEmpty else { return }
         let key = account.publicKey

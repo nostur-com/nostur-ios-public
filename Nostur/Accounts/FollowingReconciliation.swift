@@ -35,12 +35,15 @@ extension FollowingRecoveryHistory {
         let local: UUID
         let publications: [Publication]
         let eventID: String
+        // Present only when both parents were exported separately. Pin the
+        // exact secondary record so a missing or changed copy blocks writes.
+        var exportedChildDigest: Data?
     }
 
     struct Reconciliation: Equatable, Sendable {
         let owner: String
         let source: FollowingMigration.Membership
-        let evidence: Merge
+        var evidence: Merge
         let base: UUID
         let local: UUID
         let remote: UUID

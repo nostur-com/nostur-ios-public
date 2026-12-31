@@ -30,6 +30,7 @@ class AppState: ObservableObject {
             .sink { [weak self] in
                 Task { @MainActor [weak self] in
                     self?.loadBlockedPubkeys()
+                    FollowingGuardian.shared.followingStore.recheckImportedHistory()
                     PrivateFollowsCoordinator.shared.schedule()
                 }
             }

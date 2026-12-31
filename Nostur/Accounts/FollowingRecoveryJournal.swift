@@ -273,9 +273,30 @@ actor FollowingParallelCopy {
 }
 
 extension FollowingParallelCopy {
+    // A cheap trigger only. The writer must still verify the complete
+    // lineage, account and signed event before advancing anything.
+    func hasCompetingHistory(owner: String) async throws -> Bool {
+        guard let local = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory),
+              local.current.publications != nil, local.pending == nil, local.review == nil,
+              local.mirrorIntent == nil, local.rootAliases == nil else { return false }
+        let entries = local.earlier + [local.current]
+        let ids = entries.map { $0.revision.id.uuidString } + entries.compactMap { entry -> String? in
+            guard let merge = entry.merge, merge.exportedChildDigest != nil else { return nil }
+            return merge.local.uuidString
+        }
+        let context = store.newBackgroundContext()
+        return try await context.perform {
+            let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+            request.predicate = NSPredicate(format: "ownerPubkey == %@ AND NOT (revisionID IN %@)", owner, ids)
+            request.fetchLimit = 1
+            return try context.count(for: request) > 0
+        }
+    }
+
     enum Incoming: Equatable, Sendable {
         case ordinary
         case aligned(UUID)
+        case combined(CloudFollowingStorage.ProtectedRead)
         case awaitingRelay(UUID)
     }
 
@@ -335,9 +356,24 @@ extension FollowingParallelCopy {
             let check = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: directory,
                                                                expectedRow: row, in: store)
             if case .awaitingRelay(let id) = check { return .awaitingRelay(id) }
+            if case .combined(let read) = check { return .combined(read) }
+            if case .conflict = check {
+                // A fresh device with siblings cannot infer which tip to use.
+                _ = try await CloudFollowingStorage.editHistory(owner: owner, head: heads[0], in: store)
+            }
             return .ordinary
         }
         if known.contains(where: { $0.revision.id == heads[0] }) {
+            // Winning a head race is not permission to ignore an extra child.
+            // Keep the incoming list held until the displaced writer merges.
+            if saved.current.publications != nil || saved.current.merge?.exportedChildDigest != nil {
+                let state = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: directory,
+                                                                   expectedRow: row, in: store)
+                switch state {
+                case .conflict, .waiting: throw FollowingMigration.Failure.conflictingRows
+                default: break
+                }
+            }
             // Later unrelated lists still need Guardian's normal wipe checks.
             guard let merge = saved.current.merge,
                   merge.publications.last?.eventID == event.id || saved.earlier.last?.publications?.last?.eventID == event.id
@@ -373,6 +409,7 @@ extension FollowingParallelCopy {
             let buffer = try await openForResolution(saved)
             try await buffer.resumeMerge(id: revision, in: store)
             id = revision
+        case .combined(let read): return .combined(read)
         case .awaitingRelay(let revision): return .awaitingRelay(revision)
         case .current: return .ordinary
         default: throw FollowingMigration.Failure.conflictingRows
@@ -381,6 +418,7 @@ extension FollowingParallelCopy {
         // Guardian here could resurrect an explicitly removed contact.
         let result = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: directory, in: store)
         switch result {
+        case .combined(let read) where read.revisionID == id: return .combined(read)
         case .current(let read) where read.revisionID == id: return .aligned(id)
         case .awaitingRelay(let revision) where revision == id: return .awaitingRelay(id)
         default: throw FollowingMigration.Failure.sourceChanged
