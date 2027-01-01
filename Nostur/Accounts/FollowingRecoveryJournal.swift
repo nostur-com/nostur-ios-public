@@ -302,7 +302,7 @@ extension FollowingParallelCopy {
     }
 
     // Older builds update CloudAccount without advancing the protected head.
-    // Only an exact live list can corroborate additions. A matching signature
+    // Only an exact live list can corroborate additions and hashtag changes. A signature
     // is never approval to remove anyone or evidence that this device published.
     private func reconcileLegacy(_ event: NEvent, row: LegacyFollowingRow, head: UUID,
                                  saved: FollowingRecoveryHistory?,
@@ -324,10 +324,9 @@ extension FollowingParallelCopy {
         let missing = try base.unpack().subtracting(members.people)
         let tags = Set(base.hashtags).subtracting(members.hashtags)
         if !missing.isEmpty { return .legacyReview(missing: missing, hashtags: tags) }
-        guard tags.isEmpty else { throw FollowingMigration.Failure.conflictingRows }
         let buffer = try await openForResolution(saved ?? imported)
         guard await stillCurrent() else { throw FollowingMigration.Failure.sourceChanged }
-        let id = try await buffer.acceptLegacyAdditions(source, from: base)
+        let id = try await buffer.acceptLegacyMembership(source, from: base, event: event)
         try await verify(id, owner: owner, row: row)
         return .aligned(id)
     }

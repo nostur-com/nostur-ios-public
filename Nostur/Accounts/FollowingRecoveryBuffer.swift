@@ -452,15 +452,25 @@ actor FollowingRecoveryBuffer {
         return tip
     }
 
-    func acceptLegacyAdditions(_ source: FollowingMigration, from base: History.Revision) throws -> UUID {
+    func acceptLegacyMembership(_ source: FollowingMigration, from base: History.Revision,
+                                event: NEvent) throws -> UUID {
         let members = try source.membership()
         guard (history.pending?.revision ?? history.current.revision) == base,
               history.pending?.publications == nil, history.review == nil,
               history.mirrorIntent == nil, try base.unpack().isSubset(of: members.people),
-              Set(base.hashtags).isSubset(of: members.hashtags)
+              source.rows.count == 1, event.publicKey == base.owner, event.kind == .contactList,
+              try event.verified(logInvalidID: false), Set(event.pTags()) == members.people,
+              Set(event.tTags()) == members.hashtags
         else { throw FollowingMigration.Failure.sourceChanged }
+        // A missing field is not an explicit unfollow. Older Nostur builds
+        // write the empty string when the last hashtag is removed.
+        if !Set(base.hashtags).isSubset(of: members.hashtags) {
+            guard let raw = source.rows[0].hashtags, raw.isEmpty || !members.hashtags.isEmpty
+            else { throw FollowingMigration.Failure.missingSource }
+        }
         try recordAccepted(source)
-        return history.pending?.revision.id ?? base.id
+        // Reversing the entire open group returns to the original tip.
+        return history.pending?.revision.id ?? history.current.revision.id
     }
 
     func recordAccepted(_ source: FollowingMigration, at date: Date = Date()) throws {

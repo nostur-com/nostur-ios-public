@@ -672,6 +672,15 @@ extension FollowingStore {
     @MainActor
     func checkChangedMirror(_ account: CloudAccount) -> Bool {
         let key = account.publicKey
+        // The signed list can arrive before the last field of the legacy row.
+        // Retry on that delivery without needing another relay event or login.
+        if let held = heldLists[key] {
+            account.invalidateFollowingCaches()
+            if checkingLists[key] == nil, Snapshot(account).matches(held) {
+                _ = checkHistories(held, on: account)
+            }
+            return true
+        }
         guard !awaitingStartup(key), let event = latest[key], let old = snapshots[key] else { return false }
         account.invalidateFollowingCaches()
         guard old != Snapshot(account) else { return false }
@@ -780,7 +789,16 @@ extension FollowingStore {
                     FollowingGuardian.shared.processContactList(event, checked: true)
                 }
             } catch {
-                if DataProvider.shared().hasActiveCloudKitImport { self.retryAfterImport() }
+                if DataProvider.shared().hasActiveCloudKitImport {
+                    self.retryAfterImport()
+                } else if self.checkingLists[key] == token, !account.isDeleted,
+                          account.publicKey == key, LegacyFollowingRow(account) != row {
+                    // A matching row may have arrived while this check was
+                    // suspended. Retry once for that change, never in a loop
+                    // against the same conflicting snapshot.
+                    self.checkingLists[key] = nil
+                    _ = self.checkChangedMirror(account)
+                }
                 L.cloud.debug("Held incoming list until protected history can be verified.")
             }
         }
