@@ -958,7 +958,7 @@ extension CloudFollowingStorage {
 
                 let trusted: FollowingMigration.Revision
                 let lineage: [History.Entry]
-                let earlier: [FollowingMigration.Revision]
+                var earlier: [FollowingMigration.Revision]
                 var offline = false
                 if let history {
                     let chain = history.earlier + [history.current]
@@ -1046,7 +1046,17 @@ extension CloudFollowingStorage {
                     return offline ? .localEdits(trusted.id) : .current(read)
                 }
                 // A stale legacy row must never resurrect an accepted removal.
-                guard !offline else { return .conflict }
+                if offline {
+                    // A second signed addition may arrive while the previous
+                    // group is open. Only classify the mismatch here. Never
+                    // authorize removals or replace an unpublished local edit.
+                    guard event == nil, let history, let pending = history.pending,
+                          history.current.revision.id == id, pending.publications == nil,
+                          history.mirrorIntent == nil, history.relayGuard == nil,
+                          people.isSubset(of: legacy.people), tags.isSubset(of: legacy.hashtags)
+                    else { return .conflict }
+                    earlier.append(history.current.revision)
+                }
                 let additions = legacy.people.subtracting(people)
                 let addedTags = legacy.hashtags.subtracting(tags)
                 for previous in earlier {

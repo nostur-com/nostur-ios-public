@@ -297,7 +297,39 @@ extension FollowingParallelCopy {
         case ordinary
         case aligned(UUID)
         case combined(CloudFollowingStorage.ProtectedRead)
+        case legacyReview(missing: Set<String>, hashtags: Set<String>)
         case awaitingRelay(UUID)
+    }
+
+    // Older builds update CloudAccount without advancing the protected head.
+    // Only an exact live list can corroborate additions. A matching signature
+    // is never approval to remove anyone or evidence that this device published.
+    private func reconcileLegacy(_ event: NEvent, row: LegacyFollowingRow, head: UUID,
+                                 saved: FollowingRecoveryHistory?,
+                                 stillCurrent: @MainActor @Sendable () -> Bool) async throws -> Incoming {
+        let owner = event.publicKey
+        let source = FollowingMigration(owner: owner, rows: [row])
+        let members = try source.membership()
+        guard event.kind == .contactList, try event.verified(logInvalidID: false),
+              Set(event.pTags()) == members.people, Set(event.tTags()) == members.hashtags,
+              saved?.pending?.publications == nil, saved?.mirrorIntent == nil, saved?.review == nil,
+              saved?.relayGuard?.boundary?.precedesOrMatches(event) ?? (saved?.relayGuard == nil)
+        else { throw FollowingMigration.Failure.sourceChanged }
+        let imported = try await CloudFollowingStorage.reviewHistory(owner: owner, row: row, in: store)
+        let tip = imported.current.revision
+        guard tip.id == head, saved == nil || saved?.current.revision == tip,
+              FollowingRecoveryHistory.parentMerge(of: event.id, in: imported.earlier + [imported.current]) == nil,
+              await stillCurrent() else { throw FollowingMigration.Failure.conflictingRows }
+        let base = saved?.pending?.revision ?? tip
+        let missing = try base.unpack().subtracting(members.people)
+        let tags = Set(base.hashtags).subtracting(members.hashtags)
+        if !missing.isEmpty { return .legacyReview(missing: missing, hashtags: tags) }
+        guard tags.isEmpty else { throw FollowingMigration.Failure.conflictingRows }
+        let buffer = try await openForResolution(saved ?? imported)
+        guard await stillCurrent() else { throw FollowingMigration.Failure.sourceChanged }
+        let id = try await buffer.acceptLegacyAdditions(source, from: base)
+        try await verify(id, owner: owner, row: row)
+        return .aligned(id)
     }
 
     /// Check only a signed kind 3 from the normal importer. A missing branch
@@ -350,22 +382,32 @@ extension FollowingParallelCopy {
         }
 
         guard aliases.isEmpty else { throw FollowingMigration.Failure.conflictingRows }
-        guard let saved else {
+        if saved == nil {
             // A fresh device may have received the merged head before either
             // parent event. Do not feed that stale event to the additive import.
             let check = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: directory,
                                                                expectedRow: row, in: store)
             if case .awaitingRelay(let id) = check { return .awaitingRelay(id) }
             if case .combined(let read) = check { return .combined(read) }
-            if case .conflict = check {
-                // A fresh device with siblings cannot infer which tip to use.
-                let imported = try await CloudFollowingStorage.editHistory(owner: owner, head: heads[0], in: store)
-                if FollowingRecoveryHistory.parentMerge(of: event.id, in: imported.earlier + [imported.current]) != nil {
-                    throw FollowingMigration.Failure.conflictingRows
+            if case .current = check { return .ordinary }
+        }
+        if saved == nil || saved?.current.revision.id == heads[0] {
+            let tip = saved?.pending?.revision ?? saved?.current.revision
+            let mirror = try FollowingMigration(owner: owner, rows: [row]).prepare(id: tip?.id ?? heads[0])
+            if mirror != tip {
+                // Distinguish an unrelated relay event from a legacy write.
+                // A fresh device must also prove the history has no siblings.
+                let state = try await CloudFollowingStorage.startup(owner: owner, event: nil, directory: directory,
+                                                                   expectedRow: row, in: store)
+                switch state {
+                case .membershipMismatch:
+                    return try await reconcileLegacy(event, row: row, head: heads[0], saved: saved, stillCurrent: stillCurrent)
+                case .current, .localEdits: break
+                default: throw FollowingMigration.Failure.conflictingRows
                 }
             }
-            return .ordinary
         }
+        guard let saved else { return .ordinary }
         if known.contains(where: { $0.revision.id == heads[0] }) {
             // Winning a head race is not permission to ignore an extra child.
             // Keep the incoming list held until the displaced writer merges.

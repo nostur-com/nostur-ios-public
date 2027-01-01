@@ -737,6 +737,14 @@ extension FollowingStore {
                 let result = try await writer.resolveIncoming(event, row: row, stillCurrent: current)
                 guard self.checkingLists[key] == token, !account.isDeleted, account.publicKey == key,
                       !DataProvider.shared().hasActiveCloudKitImport else { throw FollowingMigration.Failure.sourceChanged }
+                if case .legacyReview(let missing, let hashtags) = result {
+                    guard current() else { throw FollowingMigration.Failure.sourceChanged }
+                    account.invalidateFollowingCaches()
+                    self.heldLists[key] = nil
+                    self.checkingLists[key] = nil
+                    FollowingGuardian.shared.reviewLegacyReplacement(event, on: account, missing: missing, hashtags: hashtags)
+                    return
+                }
                 if result != .ordinary {
                     guard AccountsState.shared.accounts.filter({ !$0.isDeleted && $0.publicKey == key }).count == 1,
                           account.isFullAccount else { throw FollowingMigration.Failure.sourceChanged }

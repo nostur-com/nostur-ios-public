@@ -228,6 +228,28 @@ extension FollowingGuardian {
     }
 
     @MainActor
+    func reviewLegacyReplacement(_ event: NEvent, on account: CloudAccount, missing: Set<String>, hashtags: Set<String>) {
+        let key = account.publicKey
+        account.followingPubkeys.formUnion(missing)
+        account.followingHashtags.formUnion(hashtags)
+        if account.managedObjectContext === DataProvider.shared().viewContext {
+            DataProvider.shared().saveToDiskNow(.viewContext)
+        }
+        followingStore.latest[key] = event
+        holdForReview(missing, key: key)
+        followingStore.merged(account)
+        followingStore.record(account, origin: .cloud)
+        if key == accountPubkey {
+            didReceiveContactListThisSession = true
+            if let la = AccountsState.shared.loggedInAccount, la.account === account {
+                la.refreshDerivedFollows()
+                la.finishLoadingFollowingList()
+            }
+            presentReview(for: key)
+        }
+    }
+
+    @MainActor
     private func holdForReview(_ missing: Set<String>, key: String) {
         followingStore.reviews[key] = RemovedPubkeys(accountPubkey: key, pubkeys: missing)
         // Neither the timer nor a late signature can resolve a review.

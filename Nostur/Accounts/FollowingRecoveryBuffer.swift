@@ -452,6 +452,17 @@ actor FollowingRecoveryBuffer {
         return tip
     }
 
+    func acceptLegacyAdditions(_ source: FollowingMigration, from base: History.Revision) throws -> UUID {
+        let members = try source.membership()
+        guard (history.pending?.revision ?? history.current.revision) == base,
+              history.pending?.publications == nil, history.review == nil,
+              history.mirrorIntent == nil, try base.unpack().isSubset(of: members.people),
+              Set(base.hashtags).isSubset(of: members.hashtags)
+        else { throw FollowingMigration.Failure.sourceChanged }
+        try recordAccepted(source)
+        return history.pending?.revision.id ?? base.id
+    }
+
     func recordAccepted(_ source: FollowingMigration, at date: Date = Date()) throws {
         guard history.mirrorIntent == nil else { throw FollowingMigration.Failure.sourceChanged }
         var next = history
