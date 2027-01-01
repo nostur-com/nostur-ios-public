@@ -123,7 +123,20 @@ struct FollowingSyncTestApp: App {
             }
             let container = NSPersistentCloudKitContainer(name: "NosturCloud")
             store = container
-            let description = NSPersistentStoreDescription(url: directory.appendingPathComponent("Probe.sqlite"))
+            // Reuse the existing CloudKit mirror only for the owner-scoped
+            // notice drill. Its disposable legacy store remains in Caches.
+            let warm = args.contains("--notice-drill") && args.contains("--existing-mirror")
+            let url = warm ? NSPersistentContainer.defaultDirectoryURL().appendingPathComponent("NosturCloud.sqlite")
+                           : directory.appendingPathComponent("Probe.sqlite")
+            guard !warm || FileManager.default.fileExists(atPath: url.path) else {
+                report("Existing mirror unavailable")
+                return
+            }
+            let description = NSPersistentStoreDescription(url: url)
+            if warm {
+                description.setOption(FileProtectionType.completeUntilFirstUserAuthentication as NSObject,
+                                      forKey: NSPersistentStoreFileProtectionKey)
+            }
             description.configuration = "Cloud"
             description.shouldAddStoreAsynchronously = true
             description.cloudKitContainerOptions = NSPersistentCloudKitContainerOptions(containerIdentifier: identifier)
@@ -135,6 +148,11 @@ struct FollowingSyncTestApp: App {
                     if let error { continuation.resume(throwing: error) }
                     else { continuation.resume() }
                 }
+            }
+            if args.contains("--notice-drill") {
+                try await noticeDrill(id, mode: mode, directory: directory, store: container,
+                    db: CKContainer(identifier: identifier).privateCloudDatabase, report: report)
+                return
             }
             if let flag = args.firstIndex(of: "--concurrent"), args.indices.contains(flag + 1), mode == .write {
                 try await runConcurrent(id, action: args[flag + 1], directory: directory, container: container, report: report)

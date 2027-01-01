@@ -454,7 +454,11 @@ For suspicious changes keep new additions and hold removals. Bind the decision t
 
 **6C and 7 verification.** All 124 focused simulator tests passed. A 1,000-person list dropped to 800, then 600, then 500 with one additional follow. Guardian held the final change and Restore queued all 1,001 public follows, preserving hashtags and excluding the private follow. Replacing 250 people twice also triggered review despite an unchanged total. Tests covered stale delivery after restart, the 24-hour cutoff, duplicate delivery, changed confirmation and a failed signature followed by Retry.
 
-Simulator build `209bfd8f` launched. The iPhone 18 Pro Max build installed and its process was verified after launch. No real-account follow changes were initiated for testing. Before retiring legacy writes, verify the populated notice and Refollow all interaction, offline signer recovery and delayed delivery of the same removal on Mac and iPhone with a disposable account.
+**Physical verification.** Using a disposable account in private Production iCloud, the Mac accepted a signed change from 1,000 to 997 public follows. The iPhone 18 Pro Max verified the unread notice and its three exact keys, marked it read, restored all three through protected storage and signed locally. The Mac verified the read marker, recovered 1,000 keys, both hashtags and the signed edit. CloudKit confirmed deletion of all six test records. The phone observed deletion and both diagnostic caches were removed. No event was sent to relays.
+
+The diagnostic exercised data and recovery operations programmatically. Manual taps on the populated notice and Refollow all, offline remote signing and simultaneous processing of the same removal remain separate checks. Simulator build `acb373a5` launched after rebasing.
+
+For repeat tests, launch Catalyst using `open` through Launch Services so the system can schedule CloudKit imports. The debug `--notice-drill --existing-mirror` option reuses the app’s CloudKit cache to avoid an initial import. The disposable legacy account remains in the run-specific cache.
 
 ## 8. Retire legacy use gradually
 
