@@ -1015,13 +1015,17 @@ extension CloudFollowingStorage {
                     guard event.kind == .contactList, event.publicKey == owner,
                           (try? event.verified(logInvalidID: false)) == true else { return .conflict }
                     let matchesRow = Set(event.pTags()) == legacy.people && Set(event.tTags()) == legacy.hashtags
-                    if let merge = lineage.last?.merge, trusted.id == id,
-                       merge.publications.last?.eventID == event.id || lineage.dropLast().last?.publications?.last?.eventID == event.id,
-                       !matchesRow, legacy.people == people, legacy.hashtags == tags {
+                    if let merge = History.parentMerge(of: event.id, in: lineage), trusted.id == id {
+                        // A delayed compatibility row can match the stale event.
+                        // Wait for the mirror instead of proposing its removals.
+                        let aligned = legacy.people == people && legacy.hashtags == tags
+                        if merge.exportedChildDigest != nil && !aligned { return .conflict }
                         // Both exported approvals are durable. The parent is
                         // ordering evidence only, never a new removal request.
-                        if merge.exportedChildDigest != nil { return .combined(read) }
-                        return .awaitingRelay(id)
+                        if !matchesRow && aligned {
+                            if merge.exportedChildDigest != nil { return .combined(read) }
+                            return .awaitingRelay(id)
+                        }
                     }
                     if let resolution = history?.resolution, resolution.revisionID == trusted.id,
                        history?.review == nil {
@@ -1327,9 +1331,29 @@ extension CloudFollowingStorage {
             let base = try CloudFollowingStorage.fixture(run).unpack()
             let removed = Array(base.sorted().prefix(2))
             let added = String(repeating: "c", count: 64)
-            guard payloads.count == 3, owner.utf8.count == 64, isValidPubkey(owner),
+            guard [3, 4].contains(payloads.count), owner.utf8.count == 64, isValidPubkey(owner),
                   let data = payloads[head.uuidString] else { throw FollowingMigration.Failure.invalidRevision }
             let decoder = PropertyListDecoder()
+            if payloads.count == 4 {
+                // Both approved children survive as independent records.
+                let merged = try decoder.decode(Payload.self, from: data)
+                guard merged.validFormat, merged.version == 4, merged.revision.id == head,
+                      merged.revision.owner == owner, let primary = merged.parentID,
+                      let evidence = merged.merge, evidence.base == run,
+                      evidence.local != primary, let side = payloads[evidence.local.uuidString],
+                      evidence.exportedChildDigest == Data(SHA256.hash(data: side)),
+                      let parent = payloads[primary.uuidString],
+                      try merged.revision.unpack() == base.subtracting(removed).union([added]),
+                      merged.revision.hashtags == ["new", "日本語"] else { throw FollowingMigration.Failure.invalidRevision }
+                let fork = MergeProbe(owner: owner, head: primary, payloads: payloads.filter { $0.key != head.uuidString })
+                try fork.validateFork(run)
+                let other = try decoder.decode(Payload.self, from: side)
+                let selected = try decoder.decode(Payload.self, from: parent)
+                guard evidence.publications == other.publications,
+                      evidence.eventID == other.publications?.last?.eventID || evidence.eventID == selected.publications?.last?.eventID
+                else { throw FollowingMigration.Failure.invalidRevision }
+                return
+            }
             if let marker = try Retention.decode(data).retention {
                 guard marker.ids.count == 3, Set(marker.ids.map(\.uuidString)) == Set(payloads.keys),
                       marker.ids.first == (try Retention.decode(data)).payload.stableID
@@ -1396,7 +1420,7 @@ extension CloudFollowingStorage {
         records.predicate = heads.predicate
         let lists = try context.fetch(heads)
         let revisions = try context.fetch(records)
-        guard lists.count <= 1, revisions.count <= 3 else { throw FollowingMigration.Failure.conflictingRows }
+        guard lists.count <= 1, revisions.count <= 4 else { throw FollowingMigration.Failure.conflictingRows }
         return (lists, revisions)
     }
 
@@ -1406,7 +1430,7 @@ extension CloudFollowingStorage {
         return try await context.perform {
             try context.setQueryGenerationFrom(.current)
             let (lists, rows) = try probeRows(owner: owner, context: context)
-            guard rows.count == 3, let head = lists.first?.revisionID.flatMap(UUID.init(uuidString:)), head != run
+            guard [3, 4].contains(rows.count), let head = lists.first?.revisionID.flatMap(UUID.init(uuidString:)), head != run
             else { return nil }
             var bytes = [String: Data]()
             for row in rows {
@@ -1414,7 +1438,10 @@ extension CloudFollowingStorage {
                 else { throw FollowingMigration.Failure.invalidRevision }
             }
             let proof = MergeProbe(owner: owner, head: head, payloads: bytes)
-            try proof.validateFork(run)
+            guard let tip = bytes[head.uuidString] else { return nil }
+            let version = try PropertyListDecoder().decode(Payload.self, from: tip).version
+            guard (rows.count == 3 && version == 3) || (rows.count == 4 && version == 4) else { return nil }
+            try proof.validate(run)
             guard let data = bytes[local.revision.id.uuidString] else { throw FollowingMigration.Failure.missingSource }
             let child = try PropertyListDecoder().decode(Payload.self, from: data)
             guard child.revision == local.revision, child.publications == local.publications,
@@ -1466,7 +1493,7 @@ extension CloudFollowingStorage {
                 return .waiting
             }
             if lists.isEmpty && revisions.isEmpty { return .absent }
-            guard let list = lists.first, revisions.count == 3 else { return .waiting }
+            guard let list = lists.first, [3, 4].contains(revisions.count) else { return .waiting }
             guard list.revisionID == head.uuidString else { throw FollowingMigration.Failure.sourceChanged }
             var bytes = [String: Data]()
             for row in revisions {
@@ -1497,18 +1524,18 @@ extension CloudFollowingStorage {
         let context = store.newBackgroundContext()
         let objects = try await context.perform {
             let (lists, rows) = try probeRows(owner: owner, context: context)
-            guard lists.count == 1, rows.count == 3 else { throw FollowingMigration.Failure.missingSource }
+            guard lists.count == 1, [3, 4].contains(rows.count) else { throw FollowingMigration.Failure.missingSource }
             return lists.map(\.objectID) + rows.map(\.objectID)
         }
         let mapping = store.recordIDs(for: objects)
         let ids = objects.compactMap { mapping[$0] }
-        guard Set(ids).count == 4 else { throw FollowingMigration.Failure.missingSource }
+        guard Set(ids).count == objects.count else { throw FollowingMigration.Failure.missingSource }
         return ids
     }
 
     static func verifyServerMerge(_ run: UUID, owner: String, head: UUID, digest: String,
                                   ids: [CKRecord.ID], database: CKDatabase, deleted: Bool) async throws -> Bool {
-        guard ids.count == 4 else { throw FollowingMigration.Failure.missingSource }
+        guard [4, 5].contains(ids.count), Set(ids).count == ids.count else { throw FollowingMigration.Failure.missingSource }
         let records = try await database.records(for: ids)
         var payloads = [String: Data]()
         for (index, id) in ids.enumerated() {
@@ -1526,7 +1553,7 @@ extension CloudFollowingStorage {
                     guard revision == head.uuidString else { throw FollowingMigration.Failure.sourceChanged }
                 } else {
                     guard let data = record["CD_payload"] as? Data else { throw FollowingMigration.Failure.invalidRevision }
-                    payloads[revision] = data
+                    guard payloads.updateValue(data, forKey: revision) == nil else { throw FollowingMigration.Failure.invalidRevision }
                 }
             }
         }

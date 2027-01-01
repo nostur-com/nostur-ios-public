@@ -359,7 +359,10 @@ extension FollowingParallelCopy {
             if case .combined(let read) = check { return .combined(read) }
             if case .conflict = check {
                 // A fresh device with siblings cannot infer which tip to use.
-                _ = try await CloudFollowingStorage.editHistory(owner: owner, head: heads[0], in: store)
+                let imported = try await CloudFollowingStorage.editHistory(owner: owner, head: heads[0], in: store)
+                if FollowingRecoveryHistory.parentMerge(of: event.id, in: imported.earlier + [imported.current]) != nil {
+                    throw FollowingMigration.Failure.conflictingRows
+                }
             }
             return .ordinary
         }
@@ -375,9 +378,7 @@ extension FollowingParallelCopy {
                 }
             }
             // Later unrelated lists still need Guardian's normal wipe checks.
-            guard let merge = saved.current.merge,
-                  merge.publications.last?.eventID == event.id || saved.earlier.last?.publications?.last?.eventID == event.id
-            else { return .ordinary }
+            guard FollowingRecoveryHistory.parentMerge(of: event.id, in: known) != nil else { return .ordinary }
         }
         guard saved.review == nil, saved.pending == nil, saved.mirrorIntent == nil,
               saved.relayGuard == nil || saved.relayGuard?.boundary != nil else {

@@ -1140,16 +1140,73 @@ extension CloudFollowingStorageTests {
             XCTAssertEqual(reopened.current.merge?.local, secondary.revision.id)
             XCTAssertEqual(reopened.current.parentID, primary.revision.id)
             XCTAssertEqual(reopened.current.merge?.exportedChildDigest?.count, 32)
+            let proof = try await Storage.exportMerge(run, owner: owner, head: read.revisionID, in: store)
+            XCTAssertEqual(proof.payloads.count, 4)
+            for device in children {
+                let received = try await Storage.competingReceipt(run, owner: owner, local: device, in: store)
+                XCTAssertEqual(received?.digest, proof.digest)
+            }
+            let replica = try open(31, at: folder.appendingPathComponent("replica.sqlite"))
+            defer { try? close(replica) }
+            _ = try await Storage.mergeProbe(run, owner: owner, head: proof.head, digest: proof.digest, write: proof, in: replica)
+            do {
+                _ = try await Storage.mergeProbe(run, owner: owner, head: proof.head, digest: "wrong", cleanup: true, in: replica)
+                XCTFail("Unverified cleanup of a five-record history")
+            } catch FollowingMigration.Failure.invalidRevision {}
+            let verified = try await Storage.mergeProbe(run, owner: owner, head: proof.head, digest: proof.digest, in: replica)
+            XCTAssertEqual(verified, .verified)
+            let deleted = try await Storage.mergeProbe(run, owner: owner, head: proof.head, digest: proof.digest, cleanup: true, in: replica)
+            XCTAssertEqual(deleted, .removed)
+            let empty = try await Storage.mergeProbe(run, owner: owner, head: proof.head, digest: proof.digest, in: replica)
+            XCTAssertEqual(empty, .absent)
             if selected == 1 {
                 let next = String(repeating: "d", count: 64)
                 let edit = try await winner.stage(.init(added: [next]), owner: owner, base: read.revisionID,
                                                   row: updated, promoting: [])
                 let mirrored = try await winner.mirror(edit, replacing: updated, silent: [hidden])
                 try await winner.verify(edit.id, owner: owner, row: mirrored)
+                var matching = NEvent(content: "{}", kind: .contactList, tags:
+                    read.people.union([next]).sorted().map { NostrTag(["p", $0]) } +
+                    read.hashtags.sorted().map { NostrTag(["t", $0]) })
+                try await winner.observedMatchingList(matching.sign(keys))
                 await winner.background()
                 let later = try await Storage.editHistory(owner: owner, head: edit.id, in: store)
                 XCTAssertEqual(try later.current.revision.unpack(), read.people.union([next]))
                 XCTAssertEqual(later.current.parentID, read.revisionID)
+                // A late parent cannot undo the next edit, even on a new install.
+                let cold = folder.appendingPathComponent("after-edit")
+                try FileManager.default.createDirectory(at: cold, withIntermediateDirectories: false)
+                var replacement = NEvent(content: "different", kind: .contactList, tags: events[0].tags)
+                let unrelated = try replacement.sign(keys)
+                for dir in [directories[selected], cold] {
+                    let reader = FollowingParallelCopy(directory: dir, store: store)
+                    for parent in events {
+                        let replay = try await reader.resolveIncoming(parent, row: mirrored) { true }
+                        guard case .combined(let current) = replay else { return XCTFail("Stale parent reached Guardian") }
+                        XCTAssertEqual(current.revisionID, edit.id)
+                        XCTAssertEqual(current.people, read.people.union([next]))
+                        XCTAssertEqual(current.hashtags, read.hashtags)
+                    }
+                    let candidate = try await reader.resolveIncoming(unrelated, row: mirrored) { true }
+                    XCTAssertEqual(candidate, .ordinary)
+                }
+                let late = try await context.perform {
+                    context.reset()
+                    let account = try XCTUnwrap(context.fetch(CloudAccount.fetchRequest()).first)
+                    account.followingPubkeys = try primary.revision.unpack()
+                    account.followingHashtags = Set(primary.revision.hashtags)
+                    try context.save()
+                    return LegacyFollowingRow(account)
+                }
+                for dir in [directories[selected], cold] {
+                    let reader = FollowingParallelCopy(directory: dir, store: store)
+                    do {
+                        _ = try await reader.resolveIncoming(events[selected], row: late) { true }
+                        XCTFail("Stale compatibility row authorized a parent replay")
+                    } catch FollowingMigration.Failure.conflictingRows {}
+                }
+                let retained = try await Storage.editHistory(owner: owner, head: edit.id, in: store)
+                XCTAssertEqual(retained.current, later.current)
                 return
             }
             try await context.perform {

@@ -341,36 +341,56 @@ struct FollowingSyncTestApp: App {
         let writer = FollowingParallelCopy(directory: local, store: container)
         if competing {
             guard let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
-                  saved.current.parentID == run, saved.current.publications?.first?.eventID == event.id,
-                  try event.verified(logInvalidID: false) else { throw Failure.invalidRevision }
-            let snapshot = try await row()
-            guard try FollowingMigration(owner: owner, rows: [snapshot]).prepare(id: saved.current.revision.id) == saved.current.revision
-            else { throw Failure.sourceChanged }
+                  let child = (saved.earlier + [saved.current]).first(where: {
+                      $0.parentID == run && $0.publications?.first?.eventID == event.id
+                  }), event.publicKey == owner, try event.verified(logInvalidID: false),
+                  try child.revision.unpack() == branch, Set(child.revision.hashtags) == branchTags
+            else { throw Failure.invalidRevision }
+            var waiting = false
             for attempt in 0..<900 {
-                if let proof = try await Storage.competingReceipt(run, owner: owner, local: saved.current, in: container) {
-                    print("MergeReceipt \(owner) \(proof.head.uuidString) \(proof.digest)")
-                    report("Both siblings imported · local head selected: \(proof.head == saved.current.revision.id)")
-                    let decision = try await Storage.startup(owner: owner, event: event, directory: local,
-                                                             expectedRow: snapshot, in: container)
-                    guard decision == .conflict, let base = try await writer.editBase(owner: owner, row: snapshot),
-                          base == saved.current.revision.id else { throw Failure.sourceChanged }
-                    do {
-                        try await writer.verify(base, owner: owner, row: snapshot)
-                        throw Failure.sourceChanged
-                    } catch Failure.conflictingRows {}
-                    do {
-                        _ = try await writer.stage(.init(added: [String(repeating: "d", count: 64)]),
-                                                   owner: owner, base: base, row: snapshot, promoting: [])
-                        throw Failure.sourceChanged
-                    } catch Failure.conflictingRows {}
-                    guard try await row() == snapshot,
-                          let after = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
-                          after.current == saved.current, after.earlier == saved.earlier, after.pending == nil,
-                          after.mirrorIntent == nil else { throw Failure.sourceChanged }
-                    report("Conflict held · publication and edit blocked · local history intact")
-                    return
+                if let proof = try await Storage.competingReceipt(run, owner: owner, local: child, in: container) {
+                    var snapshot = try await row()
+                    if proof.payloads.count == 3 {
+                        guard try FollowingMigration(owner: owner, rows: [snapshot]).prepare(id: child.revision.id) == child.revision
+                        else { throw Failure.sourceChanged }
+                        if proof.head != child.revision.id {
+                            guard case .combined(let result) = try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }),
+                                  result.people == final, result.hashtags == tags else { throw Failure.sourceChanged }
+                            report("Displaced writer merged both exported edits")
+                            continue
+                        }
+                        if !waiting {
+                            do {
+                                _ = try await writer.resolveIncoming(event, row: snapshot) { true }
+                                throw Failure.sourceChanged
+                            } catch Failure.conflictingRows {}
+                            report("Selected writer held both edits without creating a second merge")
+                            waiting = true
+                        }
+                    } else {
+                        let remote = try await Storage.editHistory(owner: owner, head: proof.head, in: container)
+                        guard let merge = remote.current.merge, merge.exportedChildDigest != nil,
+                              try remote.current.revision.unpack() == final,
+                              Set(remote.current.revision.hashtags) == tags else { throw Failure.invalidRevision }
+                        // Only the protected records sync. Deliver the matching
+                        // compatibility row locally on the receiving device.
+                        if remote.current.parentID == child.revision.id {
+                            snapshot = try await row(apply: final, hashtags: tags)
+                        }
+                        guard try FollowingMigration(owner: owner, rows: [snapshot]).prepare(id: proof.head) == remote.current.revision,
+                              case .combined(let read) = try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }),
+                              read.revisionID == proof.head, read.people == final, read.hashtags == tags,
+                              try await writer.editBase(owner: owner, row: snapshot) == proof.head,
+                              let after = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local),
+                              after.current == remote.current, after.review == nil, after.pending == nil, after.mirrorIntent == nil
+                        else { throw Failure.sourceChanged }
+                        try await writer.verify(proof.head, owner: owner, row: snapshot)
+                        print("MergeReceipt \(owner) \(proof.head.uuidString) \(proof.digest)")
+                        report("Verified five records · 999 follows, two hashtags, private exclusion and writable history")
+                        return
+                    }
                 }
-                if attempt.isMultiple(of: 15) { report("Waiting for competing export · \(attempt * 2)s") }
+                if attempt.isMultiple(of: 15) { report("Waiting for competing export or merge · \(attempt * 2)s") }
                 try await Task.sleep(nanoseconds: 2_000_000_000)
             }
             throw Failure.missingSource
@@ -567,18 +587,19 @@ struct FollowingSyncTestApp: App {
         guard arguments.count >= 3, isValidPubkey(arguments[0]), let head = UUID(uuidString: arguments[1]),
               arguments[2].utf8.count == 64 else { throw FollowingMigration.Failure.invalidRevision }
         let owner = arguments[0], digest = arguments[2]
+        let count = arguments.contains("--five") ? 5 : 4
         // Distinguish server availability from a delayed Core Data import.
         // Never insert fetched records into the receiver's mirrored store.
         if mode == .read, let index = arguments.firstIndex(of: "--direct") {
             guard arguments.indices.contains(index + 1), let data = Data(base64Encoded: arguments[index + 1]),
                   let names = try? JSONDecoder().decode([String].self, from: data),
-                  names.count == 5, Set(names.dropFirst()).count == 4 else { throw FollowingMigration.Failure.invalidRevision }
+                  names.count == count + 1, Set(names.dropFirst()).count == count else { throw FollowingMigration.Failure.invalidRevision }
             let zone = CKRecordZone.ID(zoneName: names[0], ownerName: CKCurrentUserDefaultName)
             let ids = names.dropFirst().map { CKRecord.ID(recordName: $0, zoneID: zone) }
             let deleted = arguments.contains("--deleted")
             guard try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
                 ids: ids, database: database, deleted: deleted) else { throw FollowingMigration.Failure.sourceChanged }
-            report(deleted ? "Direct lookup confirmed all four deletions" : "Direct lookup verified all four records")
+            report(deleted ? "Direct lookup confirmed all \(count) deletions" : "Direct lookup verified all \(count) records")
             if deleted { return }
         }
         if mode == .cleanup || arguments.contains("--check-server") {
@@ -589,6 +610,7 @@ struct FollowingSyncTestApp: App {
             var ids = [CKRecord.ID]()
             for attempt in 0..<60 {
                 let current = try await Storage.mergeRecordIDs(owner: owner, in: container)
+                guard current.count == count else { throw FollowingMigration.Failure.invalidRevision }
                 do {
                     guard try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
                         ids: current, database: database, deleted: false) else { throw FollowingMigration.Failure.sourceChanged }
@@ -599,22 +621,22 @@ struct FollowingSyncTestApp: App {
                     try await Task.sleep(nanoseconds: 15_000_000_000)
                 }
             }
-            guard ids.count == 4 else { throw FollowingMigration.Failure.missingSource }
+            guard ids.count == count else { throw FollowingMigration.Failure.missingSource }
             if arguments.contains("--receipt"), let zone = ids.first?.zoneID,
                ids.allSatisfy({ $0.zoneID == zone }) {
                 let names = [zone.zoneName] + ids.map(\.recordName)
                 print("ProbeIDs " + (try JSONEncoder().encode(names)).base64EncodedString())
             }
-            report("Private iCloud verified all four records")
+            report("Private iCloud verified all \(count) records")
             guard mode == .cleanup else { return }
             guard try await Storage.mergeProbe(run, owner: owner, head: head, digest: digest, cleanup: true, in: container) == .removed
             else { throw FollowingMigration.Failure.sourceChanged }
-            report("Four test records removed locally")
+            report("\(count) test records removed locally")
             for _ in 0..<36 {
                 try await Task.sleep(nanoseconds: 5_000_000_000)
                 if try await Storage.verifyServerMerge(run, owner: owner, head: head, digest: digest,
                     ids: ids, database: database, deleted: true) {
-                    report("All four deletions confirmed by private iCloud")
+                    report("All \(count) deletions confirmed by private iCloud")
                     return
                 }
             }
@@ -632,7 +654,7 @@ struct FollowingSyncTestApp: App {
                 verified = true
                 report((interrupted ? "Verified recovered history · 1000 → 999 → 1000 · 2 hashtags · " : retention ? "Verified two rotations · 1,000 follows and 2 hashtags · " : "Verified both branches and current revision · ") + head.uuidString)
             } else if verified && result == .absent {
-                report("All four test records removed on receiver")
+                report("All \(count) test records removed on receiver")
                 return
             } else if !verified && attempt.isMultiple(of: 15) {
                 report((arguments.contains("--direct") ? "Direct lookup verified · waiting for local import · " : "Waiting for private iCloud · ") + "\(attempt * 2) seconds")

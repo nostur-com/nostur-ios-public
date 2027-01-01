@@ -1,6 +1,18 @@
 import Foundation
 
 extension FollowingRecoveryHistory {
+    // A later edit moves the head but never makes an old branch tip a
+    // new relay decision. Only match exact publication IDs from the merge.
+    static func parentMerge(of eventID: String, in chain: [Entry]) -> Merge? {
+        for index in chain.indices.reversed() where index > 0 {
+            guard let merge = chain[index].merge,
+                  index == chain.count - 1 || merge.exportedChildDigest != nil else { continue }
+            if merge.publications.last?.eventID == eventID ||
+                chain[index - 1].publications?.last?.eventID == eventID { return merge }
+        }
+        return nil
+    }
+
     /// Supplied by the accepted edit path. Never derive these permissions
     /// from a replacement list received from a relay.
     struct Edits: Codable, Equatable, Sendable {
