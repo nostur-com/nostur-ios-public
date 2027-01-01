@@ -157,7 +157,7 @@ extension Streams {
 /// Per-row options for a live stream or HiveTalk room. "Show in live banner" is the
 /// same switch as swiping a capsule off the banner.
 struct LiveRowOptionsMenu: View {
-    let capsuleID: String
+    let capsule: LiveCapsule
     var nostrLink: String?
     var webURL: String?
     var pubkey: String?
@@ -167,7 +167,7 @@ struct LiveRowOptionsMenu: View {
     @Environment(\.containerID) private var containerID
 
     private var shownInBanner: Bool {
-        !hidden.contains(capsuleID, account: account)
+        !hidden.contains(capsule, account: account)
     }
 
     var body: some View {
@@ -177,9 +177,9 @@ struct LiveRowOptionsMenu: View {
                     get: { shownInBanner },
                     set: { shown in
                         if shown {
-                            hidden.restore(capsuleID, account: account)
+                            hidden.restore(capsule, account: account)
                         } else {
-                            hidden.hide(capsuleID, account: account)
+                            hidden.hide(capsule, account: account)
                         }
                     }
                 ))

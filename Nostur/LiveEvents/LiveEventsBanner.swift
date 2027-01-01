@@ -9,10 +9,17 @@ import SwiftUI
 import NavigationBackport
 
 extension NRLiveEvent {
-    var capsuleID: String {
-        guard let start = nEvent.tagNamed("starts").flatMap(Int.init), start > 0 else { return id }
-        return "\(id):\(start)"
+    var capsule: LiveCapsule {
+        LiveCapsule(id: id, host: hostPubkey, title: title)
     }
+}
+
+/// What a hidden capsule is recognised by. Streams match on address (`id`), or on host and title
+/// because some hosts use a new address per broadcast. HiveTalk rooms only have an `id`.
+struct LiveCapsule: Codable, Equatable {
+    let id: String
+    var host: String?
+    var title: String?
 }
 
 @MainActor
@@ -20,36 +27,74 @@ final class HiddenLiveCapsules: ObservableObject {
     static let shared = HiddenLiveCapsules()
     private let defaults: UserDefaults
     private let key = "hiddenLiveCapsules"
-    @Published private var hidden: Set<String>
+    /// Match keys of all stored entries: `[account, id]` and `[account, host, title]`
+    @Published private var hidden: Set<[String]>
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        hidden = Set(defaults.stringArray(forKey: key) ?? [])
+        hidden = Set((defaults.stringArray(forKey: key) ?? []).flatMap(Self.matchKeys(stored:)))
     }
 
-    func contains(_ id: String, account: String) -> Bool {
-        hidden.contains("\(account):\(id)")
+    func contains(_ capsule: LiveCapsule, account: String) -> Bool {
+        Self.matchKeys(capsule, account: account).contains(where: hidden.contains)
     }
 
-    func hide(_ id: String, account: String) {
-        let value = "\(account):\(id)"
-        guard !account.isEmpty, !hidden.contains(value) else { return }
-        let recent = Array((defaults.stringArray(forKey: key) ?? []).suffix(499)) + [value]
-        defaults.set(recent, forKey: key)
-        hidden = Set(recent)
+    func hide(_ capsule: LiveCapsule, account: String) {
+        guard !account.isEmpty, !contains(capsule, account: account),
+              let value = Self.storedValue(capsule, account: account) else { return }
+        save((defaults.stringArray(forKey: key) ?? []).suffix(499) + [value])
     }
 
-    func restore(_ id: String, account: String) {
-        let value = "\(account):\(id)"
-        hidden.remove(value)
-        defaults.set((defaults.stringArray(forKey: key) ?? []).filter { $0 != value }, forKey: key)
+    func restore(_ capsule: LiveCapsule, account: String) {
+        let keys = Set(Self.matchKeys(capsule, account: account))
+        save((defaults.stringArray(forKey: key) ?? []).filter { keys.isDisjoint(with: Self.matchKeys(stored: $0)) })
+    }
+
+    private func save(_ values: [String]) {
+        defaults.set(values, forKey: key)
+        hidden = Set(values.flatMap(Self.matchKeys(stored:)))
+    }
+
+    private static func matchKeys(_ capsule: LiveCapsule, account: String) -> [[String]] {
+        let address = [account, capsule.id]
+        // Your own streams match by address only, so hiding one doesn't hide your next broadcast.
+        guard let host = capsule.host, !host.isEmpty, host != account, !capsule.id.hasPrefix("30311:\(account):"),
+              let title = capsule.title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !title.isEmpty
+        else { return [address] }
+        return [address, [account, host, title]]
+    }
+
+    /// `account:{json}` for streams, `account:id` for HiveTalk rooms and entries from older versions
+    private static func storedValue(_ capsule: LiveCapsule, account: String) -> String? {
+        guard capsule.host != nil else { return "\(account):\(capsule.id)" }
+        guard let json = try? JSONEncoder().encode(capsule) else { return nil }
+        return "\(account):\(String(decoding: json, as: UTF8.self))"
+    }
+
+    private static func matchKeys(stored value: String) -> [[String]] {
+        guard let separator = value.firstIndex(of: ":") else { return [] }
+        let account = String(value[..<separator])
+        let id = String(value[value.index(after: separator)...])
+        if id.hasPrefix("{") {
+            guard let capsule = try? JSONDecoder().decode(LiveCapsule.self, from: Data(id.utf8)) else { return [] }
+            return matchKeys(capsule, account: account)
+        }
+        // Older versions stored streams as address or address:starts. A d-tag can also end in digits,
+        // so keep both readings instead of assuming the number is a start time.
+        if id.hasPrefix("30311:"), let end = id.lastIndex(where: { $0 == ":" }) {
+            let suffix = id[id.index(after: end)...]
+            if !suffix.isEmpty, suffix.allSatisfy({ $0.isASCII && $0.isNumber }) {
+                return [[account, id], [account, String(id[..<end])]]
+            }
+        }
+        return [[account, id]]
     }
 }
 
 struct LiveEventsBanner: View {
     @ObservedObject private var hidden = HiddenLiveCapsules.shared
     @AppStorage("activeAccountPublicKey") private var account = ""
-    @State private var undoID: String?
+    @State private var undoCapsule: LiveCapsule?
     @AppStorage("enable_live_events") private var enableLiveEvents: Bool = true
     @EnvironmentObject private var la: LoggedInAccount
     @EnvironmentObject private var npn: NewPostNotifier
@@ -64,13 +109,13 @@ struct LiveEventsBanner: View {
     
     var body: some View {
         if enableLiveEvents && apm.viewMode != .audioOnlyBar  {
-            let rooms = hiveTalk.activities.filter { !hidden.contains($0.capsuleID, account: account) }
-            let events = liveEventsModel.nrLiveEvents.filter { !hidden.contains($0.capsuleID, account: account) }
-            let isEmpty = events.isEmpty && rooms.isEmpty && undoID == nil
+            let rooms = hiveTalk.activities.filter { !hidden.contains(LiveCapsule(id: $0.capsuleID), account: account) }
+            let events = liveEventsModel.nrLiveEvents.filter { !hidden.contains($0.capsule, account: account) }
+            let isEmpty = events.isEmpty && rooms.isEmpty && undoCapsule == nil
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(rooms) { room in
-                        HiveTalkActivityButton(activity: room, compact: true, onHide: { remove(room.capsuleID) })
+                        HiveTalkActivityButton(activity: room, compact: true, onHide: { remove(LiveCapsule(id: room.capsuleID)) })
                             .frame(maxWidth: DIMENSIONS.availableNoteRowImageWidth(availableWidth))
                     }
                     ForEach(events) { nrLiveEvent in
@@ -82,10 +127,10 @@ struct LiveEventsBanner: View {
             }
             .scrollTargetBehaviorViewAligned()
             .safeAreaInset(edge: .leading, spacing: 8) {
-                if let undoID {
+                if let undoCapsule {
                     Button {
-                        hidden.restore(undoID, account: account)
-                        self.undoID = nil
+                        hidden.restore(undoCapsule, account: account)
+                        self.undoCapsule = nil
                     } label: {
                         Label("Undo", systemImage: "arrow.uturn.backward")
                             .font(.subheadline.weight(.medium))
@@ -96,23 +141,23 @@ struct LiveEventsBanner: View {
                     .background(theme.listBackground, in: Capsule())
                     .accessibilityLabel("Undo hide")
                     .transition(.move(edge: .leading).combined(with: .opacity))
-                    .task(id: undoID) {
+                    .task(id: undoCapsule) {
                         do { try await Task.sleep(nanoseconds: 3_000_000_000) }
                         catch { return }
-                        guard self.undoID == undoID else { return }
+                        guard self.undoCapsule == undoCapsule else { return }
                         withAnimation(.easeInOut(duration: 0.25)) {
-                            self.undoID = nil
+                            self.undoCapsule = nil
                         }
                     }
                 }
             }
-            .onChange(of: account) { _ in undoID = nil }
+            .onChange(of: account) { _ in undoCapsule = nil }
             .safeAreaPadding()
             .modifier(HiveTalkUpdates())
             .frame(height: isEmpty ? 0 : 50)
             .clipped()
             .allowsHitTesting(!isEmpty)
-            .animation(.easeInOut(duration: 0.25), value: undoID)
+            .animation(.easeInOut(duration: 0.25), value: undoCapsule)
             .animation(.easeInOut(duration: 0.25), value: rooms)
             .animation(.easeInOut(duration: 0.25), value: events.map(\.id))
             .animation(.easeIn, value: enableLiveEvents)
@@ -175,13 +220,13 @@ struct LiveEventsBanner: View {
         }
     }
     
-    private func remove(_ id: String) {
+    private func remove(_ capsule: LiveCapsule) {
         let owner = account
         // Let the recognizer finish before removing its view from the scroll hierarchy.
         DispatchQueue.main.async {
             guard owner == account else { return }
-            hidden.hide(id, account: owner)
-            undoID = id
+            hidden.hide(capsule, account: owner)
+            undoCapsule = capsule
         }
     }
 }

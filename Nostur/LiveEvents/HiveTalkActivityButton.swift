@@ -57,7 +57,7 @@ struct HiveTalkActivityButton: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                LiveRowOptionsMenu(capsuleID: activity.capsuleID, webURL: hiveTalkLink, pubkey: activity.owner)
+                LiveRowOptionsMenu(capsule: LiveCapsule(id: activity.capsuleID), webURL: hiveTalkLink, pubkey: activity.owner)
                     .padding(.trailing, 4)
             }
         }

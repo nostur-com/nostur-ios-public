@@ -10,7 +10,7 @@ import SwiftUI
 struct LiveEventCapsule: View {
     @Environment(\.containerID) private var containerID
     @ObservedObject public var liveEvent: NRLiveEvent
-    public var onRemove: (String) -> ()
+    var onRemove: (LiveCapsule) -> ()
     
     private var canDismiss: Bool {
         liveEvent.pubkey != AccountsState.shared.activeAccountPublicKey || liveEvent.status == "ended"
@@ -52,8 +52,8 @@ struct LiveEventCapsule: View {
                 .symbolEffectPulse()
         }
         .modifier(LiveCapsuleStyle())
-        .modifier(LiveCapsuleGesture(canDismiss: canDismiss, onRemove: { onRemove(liveEvent.capsuleID) }, tap: tap))
-        .modifier(LiveCapsuleActions(tap: tap, hide: canDismiss ? { onRemove(liveEvent.capsuleID) } : nil))
+        .modifier(LiveCapsuleGesture(canDismiss: canDismiss, onRemove: { onRemove(liveEvent.capsule) }, tap: tap))
+        .modifier(LiveCapsuleActions(tap: tap, hide: canDismiss ? { onRemove(liveEvent.capsule) } : nil))
     }
 
     private func tap() {

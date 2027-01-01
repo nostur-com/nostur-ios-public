@@ -75,7 +75,7 @@ struct LiveStreamRow: View {
                 liveEvent.open(context: containerID)
             }
 
-            LiveRowOptionsMenu(capsuleID: liveEvent.capsuleID, nostrLink: nostrLink, webURL: webURL, pubkey: liveEvent.hostPubkey, contact: hostContact)
+            LiveRowOptionsMenu(capsule: liveEvent.capsule, nostrLink: nostrLink, webURL: webURL, pubkey: liveEvent.hostPubkey, contact: hostContact)
         }
         .onAppear {
             // better just fetch all Ps for now

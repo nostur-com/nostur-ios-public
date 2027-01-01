@@ -99,15 +99,14 @@ final class HiveTalkActivityTests: XCTestCase {
         let planned = try XCTUnwrap(resolve([room, meeting("planned", start: 12000)], count: nil).first)
         let live = try XCTUnwrap(resolve([room, meeting("live")]).first)
         let hidden = HiddenLiveCapsules(defaults: defaults)
-        hidden.hide(planned.capsuleID, account: "a")
-        hidden.hide("30311:host:show:123", account: "a")
+        hidden.hide(LiveCapsule(id: planned.capsuleID), account: "a")
+        XCTAssertEqual(defaults.stringArray(forKey: "hiddenLiveCapsules"), ["a:\(planned.capsuleID)"])
         let reopened = HiddenLiveCapsules(defaults: defaults)
-        XCTAssertTrue(reopened.contains(live.capsuleID, account: "a"))
-        XCTAssertFalse(reopened.contains(live.capsuleID, account: "b"))
-        XCTAssertTrue(reopened.contains("30311:host:show:123", account: "a"))
-        XCTAssertFalse(reopened.contains("30311:host:show:456", account: "a"))
-        reopened.restore(live.capsuleID, account: "a")
-        XCTAssertFalse(HiddenLiveCapsules(defaults: defaults).contains(planned.capsuleID, account: "a"))
+        XCTAssertTrue(reopened.contains(LiveCapsule(id: live.capsuleID), account: "a"))
+        XCTAssertFalse(reopened.contains(LiveCapsule(id: live.capsuleID), account: "b"))
+        XCTAssertFalse(reopened.contains(LiveCapsule(id: live.capsuleID + ":1"), account: "a"))
+        reopened.restore(LiveCapsule(id: live.capsuleID), account: "a")
+        XCTAssertFalse(HiddenLiveCapsules(defaults: defaults).contains(LiveCapsule(id: planned.capsuleID), account: "a"))
     }
 
     func testKindRoundTrip() throws {
