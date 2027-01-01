@@ -39,18 +39,28 @@ struct FollowingNoticeID: Hashable, Sendable {
     }
 
     func markRead(in container: NSPersistentContainer) async throws {
+        try await Self.markRead([self], in: container)
+    }
+
+    static func markRead(_ notices: [Self], in container: NSPersistentContainer) async throws {
+        guard let owner = notices.first?.owner, notices.allSatisfy({ $0.owner == owner }) else {
+            throw FollowingMigration.Failure.wrongAccount
+        }
+        let values = Set(notices.map(\.value))
         let context = container.newBackgroundContext()
         try await context.perform {
             let request = CloudTask.fetchRequest()
-            request.predicate = readPredicate
-            request.fetchLimit = 1
-            guard try context.fetch(request).isEmpty else { return }
-            let task = CloudTask(context: context)
-            task.accountPubkey_ = owner
-            task.type = .followingNoticeRead
-            task.value = value
-            task.createdAt = Date()
-            try context.save()
+            request.predicate = NSPredicate(format: "accountPubkey_ == %@ AND type_ == %@ AND value_ IN %@",
+                owner, CloudTask.CloudTaskType.followingNoticeRead.rawValue, Array(values))
+            let existing = try context.fetch(request).map(\.value)
+            for value in values.subtracting(existing) {
+                let task = NSEntityDescription.insertNewObject(forEntityName: "CloudTask", into: context) as! CloudTask
+                task.accountPubkey_ = owner
+                task.type = .followingNoticeRead
+                task.value = value
+                task.createdAt = Date()
+            }
+            if context.hasChanges { try context.save() }
         }
     }
 }

@@ -560,7 +560,7 @@ extension FollowingParallelCopy {
               saved.mirrorIntent == state.mirrorIntent, saved.review == nil,
               (saved.pending?.revision ?? saved.current.revision) == revision,
               state.review == nil, (state.pending?.revision ?? state.current.revision) == revision,
-              state.mirrorIntent == .init(before: row, target: revision.id, silent: silent)
+              let intent = state.mirrorIntent, intent.before == row, intent.target == revision.id, intent.silent == silent
         else { throw FollowingMigration.Failure.sourceChanged }
         let context = store.newBackgroundContext()
         return try await context.perform {
@@ -575,6 +575,13 @@ extension FollowingParallelCopy {
             }
             let people = try revision.unpack()
             guard people.isDisjoint(with: silent) else { throw FollowingMigration.Failure.privacyConflict }
+            if let receipt = intent.removal {
+                guard receipt.owner == revision.owner, receipt.beforeID == state.current.parentID,
+                      receipt.eventID == state.resolution?.eventID, state.resolution?.choice == .remove,
+                      try receipt.removed() == account.followingPubkeys.subtracting(people)
+                else { throw FollowingMigration.Failure.sourceChanged }
+                try receipt.insertIfNeeded(in: context)
+            }
             if account.followingPubkeys != people { account.followingPubkeys = people }
             if account.followingHashtags != Set(revision.hashtags) { account.followingHashtags = Set(revision.hashtags) }
             if account.privateFollowingPubkeys != silent { account.privateFollowingPubkeys = silent }

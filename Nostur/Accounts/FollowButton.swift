@@ -11,9 +11,7 @@ struct FollowButton: View {
     
     public let pubkey: String
     
-    // To lock FollowButton to this account (instead of current active account) (TODO)
-//    public var forAccountPubkey: String? = nil
-//    @State private var forAccount: CloudAccount? = nil
+    var forAccountPubkey: String? = nil
 
     @State private var showStartNewList: Bool = false
     
@@ -27,7 +25,8 @@ struct FollowButton: View {
 
     private func tap() {
         guard isFullAccount() else { showReadOnlyMessage(); return }
-        guard let la = AccountsState.shared.loggedInAccount else { return }
+        guard let la = AccountsState.shared.loggedInAccount,
+              forAccountPubkey == nil || forAccountPubkey == la.account.publicKey else { return }
 
         guard fg.canPublishContactList(for: la.account) else {
             if canStartNewList { showStartNewList = true }
@@ -63,7 +62,7 @@ struct FollowButton: View {
         // Not a confirmationDialog: iOS 26 hides its Cancel button
         .alert("No following list found. Start a new one?", isPresented: $showStartNewList) {
             Button("Start new list") {
-                guard let la = AccountsState.shared.loggedInAccount else { return }
+                guard forAccountPubkey == nil, let la = AccountsState.shared.loggedInAccount else { return }
                 disabled = true
                 Task { @MainActor in
                     defer { disabled = false }
@@ -104,7 +103,8 @@ struct FollowButton: View {
     }
 
     private var canStartNewList: Bool {
-        guard let la = AccountsState.shared.loggedInAccount else { return false }
+        // A recovery row is never a request to replace a missing list.
+        guard forAccountPubkey == nil, let la = AccountsState.shared.loggedInAccount else { return false }
         return fg.canStartContactList(for: la.account)
     }
 }

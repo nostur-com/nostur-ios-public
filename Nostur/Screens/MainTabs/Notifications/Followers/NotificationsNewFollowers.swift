@@ -19,6 +19,24 @@ struct NotificationsFollowers: View {
     @State private var didLoad = false
     @Binding private var navPath: NBNavigationPath
     private let pubkey: String
+    private let showRemovals: Bool
+
+    private enum Row: Identifiable {
+        case followers(PersistentNotification)
+        case removal(FollowingRemovalGroup)
+        var id: String {
+            switch self {
+            case .followers(let notice): return notice.id.uuidString
+            case .removal(let group): return group.id
+            }
+        }
+        var date: Date {
+            switch self {
+            case .followers(let notice): return notice.createdAt
+            case .removal(let group): return group.date
+            }
+        }
+    }
     
     private var selectedNotificationsTab: String {
         get { UserDefaults.standard.string(forKey: "selected_notifications_tab") ?? "Followers" }
@@ -28,8 +46,9 @@ struct NotificationsFollowers: View {
     @FetchRequest
     private var notifications:FetchedResults<PersistentNotification>
     
-    init(pubkey: String, navPath: Binding<NBNavigationPath>) {
+    init(pubkey: String, navPath: Binding<NBNavigationPath>, showRemovals: Bool = true) {
         self.pubkey = pubkey
+        self.showRemovals = showRemovals
         _navPath = navPath
         let fr = PersistentNotification.fetchRequest()
         fr.sortDescriptors = [NSSortDescriptor(keyPath: \PersistentNotification.createdAt, ascending: false)]
@@ -41,21 +60,61 @@ struct NotificationsFollowers: View {
 #if DEBUG
         let _ = nxLogChanges(of: Self.self)
 #endif
-        ScrollViewReader { proxy in
+        if showRemovals {
+            FollowingRemovalTimeline(owner: pubkey) { groups in
+                timeline(groups)
+            }.id(pubkey)
+        } else {
+            timeline([])
+        }
+    }
+
+    private func follower(_ notification: PersistentNotification) -> some View {
+        NewFollowersNotificationView(notification: notification)
+            .padding(10)
+            .background(theme.listBackground)
+            .overlay(alignment: .bottom) {
+                theme.background.frame(height: GUTTER)
+            }
+    }
+
+    private func mergedRows(_ groups: [FollowingRemovalGroup]) -> [Row] {
+        // Keep the normal fetched-results path lazy when there are no removals.
+        guard !groups.isEmpty else { return [] }
+        var rows: [Row] = notifications.map(Row.followers)
+        rows.append(contentsOf: groups.map(Row.removal))
+        rows.sort { $0.date > $1.date }
+        return rows
+    }
+
+    @ViewBuilder
+    private func contentRows(_ rows: [Row]) -> some View {
+        if rows.isEmpty {
+            ForEach(notifications) { notification in
+                follower(notification).id(notification.id.uuidString)
+            }
+        } else {
+            ForEach(rows) { row in
+                switch row {
+                case .removal(let group):
+                    FollowingRemovalCard(group: group, navPath: $navPath)
+                case .followers(let notification):
+                    follower(notification)
+                }
+            }
+        }
+    }
+
+    private func timeline(_ groups: [FollowingRemovalGroup]) -> some View {
+        let rows = mergedRows(groups)
+        let topID = rows.first?.id ?? notifications.first?.id.uuidString
+        return ScrollViewReader { proxy in
             ZStack {
-                if !notifications.isEmpty {
+                if !notifications.isEmpty || !rows.isEmpty {
                     theme.listBackground // List background, not toolbar / screen
                     ScrollView {
                         LazyVStack(spacing: GUTTER) {
-                            ForEach(notifications) { notification in
-                                NewFollowersNotificationView(notification: notification)
-                                    .padding(10)
-                                    .background(theme.listBackground)
-                                    .overlay(alignment: .bottom) {
-                                        theme.background.frame(height: GUTTER)
-                                    }
-                                    .id(notification.id)
-                            }
+                            contentRows(rows)
                         }
                     }
                 } else {
@@ -66,7 +125,7 @@ struct NotificationsFollowers: View {
             .onReceive(receiveNotification(.didTapTab)) { notification in
                 guard selectedNotificationsTab == "Followers" else { return }
                 guard let tabName = notification.object as? String, tabName == "Notifications" else { return }
-                if navPath.count == 0, let topId = notifications.first?.id {
+                if navPath.count == 0, let topId = topID {
                     withAnimation {
                         proxy.scrollTo(topId)
                     }

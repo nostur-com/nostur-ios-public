@@ -51,6 +51,34 @@ final class HomeNavigationCompatibilityTests: XCTestCase {
         XCTAssertEqual(state.path.count, 0)
     }
 
+    func testFollowingRemovalListOpensAndReturnsOnBothStacks() async throws {
+        let context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        let entity = try XCTUnwrap(DataProvider.shared().container.managedObjectModel.entitiesByName["CloudAccount"])
+        let account = CloudAccount(entity: entity, insertInto: context)
+        account.publicKey = String(repeating: "a", count: 64)
+        account.flagsSet = ["nostur_created"]
+        let loggedIn = LoggedInAccount(account)
+        for native in [true, false] {
+            let state = HomeCompatibilityState()
+            let root = expectation(description: "Home root rendered")
+            state.rootAppeared = { root.fulfill() }
+            let window = try host(HomeCompatibilityHost(state: state, native: native).environmentObject(loggedIn))
+            defer { window.isHidden = true }
+            await fulfillment(of: [root], timeout: 5)
+            let navigator = try XCTUnwrap(state.homeNavigator)
+            let route = ViewPath.FollowingRemovals(owner: account.publicKey, eventIDs: [String(repeating: "b", count: 64)])
+            navigator.path.append(AnyHashable(route))
+            try await waitUntil {
+                self.navigationTitle(in: window.rootViewController) == String(localized: "Removed from Following")
+                    && self.navigationController(in: window.rootViewController)?.transitionCoordinator == nil
+            }
+            XCTAssertEqual(state.path.count, 1)
+            navigator.path.removeLast()
+            try await waitUntil { self.navigationTitle(in: window.rootViewController) == "Home" }
+            XCTAssertEqual(state.path.count, 0)
+        }
+    }
+
     private func verifyWallet(native: Bool) async throws {
         let state = HomeCompatibilityState()
         let root = expectation(description: "Home root rendered")

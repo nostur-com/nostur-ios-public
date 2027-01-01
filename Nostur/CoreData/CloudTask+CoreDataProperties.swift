@@ -70,6 +70,7 @@ extension CloudTask {
 extension CloudTask : Identifiable {
     
     public enum CloudTaskType: String {
+        case followingRemoval = "FOLLOWING_REMOVAL_V1"
         case followingNoticeRead = "FOLLOWING_NOTICE_READ_V1"
         case silentFollowsDeleted = "SILENT_FOLLOWS_DELETED_V1"
         case silentFollowsCopied = "SILENT_FOLLOWS_COPIED_V1"

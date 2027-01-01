@@ -1549,9 +1549,23 @@ extension FollowListProtectionTests {
                 XCTAssertNil(history.mirrorIntent)
                 let imported = try await CloudFollowingStorage.editHistory(owner: owner, head: history.current.revision.id, in: container)
                 XCTAssertEqual(imported.current.revision, history.current.revision)
+                let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
                 if action == .remove {
                     XCTAssertEqual(history.resolution?.choice, .remove)
                     XCTAssertEqual(try history.earlier.last?.revision.unpack(), union)
+                    XCTAssertEqual(notices.count, 1)
+                    let notice = try XCTUnwrap(notices.first)
+                    XCTAssertFalse(notice.isRead)
+                    XCTAssertEqual(notice.receipt.beforeID, history.earlier.last?.revision.id)
+                    XCTAssertEqual(notice.receipt.timestamp, wipe.createdAt.timestamp)
+                    XCTAssertEqual(notice.receipt.eventID, wipe.id)
+                    XCTAssertEqual(try notice.receipt.removed(), original)
+                    try await notice.receipt.noticeID.markRead(in: container)
+                    let read = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
+                    XCTAssertEqual(read.first?.isRead, true)
+                    XCTAssertEqual(read.first?.receipt, notice.receipt)
+                } else {
+                    XCTAssertTrue(notices.isEmpty)
                 }
                 if action == .ignore { XCTAssertEqual(history.resolution?.choice, .ignore) }
                 guard action == .restore else {
@@ -1569,6 +1583,95 @@ extension FollowListProtectionTests {
                 await Unpublisher.shared.dispatchProtected(item) { sent.append($0.id) }
                 XCTAssertEqual(sent, [item.nEvent.id])
             }
+        }
+    }
+
+    func testRemovalGroupsKeepExactPeopleAndReadOnlyTheOpenedEvents() async throws {
+        try await withProtectedReviewAccount { account, container, _, original, _ in
+            let owner = account.publicKey
+            let keys = Array(original.sorted().prefix(4))
+            @MainActor func receipt(_ seconds: Int, _ removed: Set<String>) throws -> FollowingRemovalReceipt {
+                let revision = try FollowingMigration.pack(owner: owner, id: UUID(), people: original, hashtags: [])
+                let json = try list(of: account, follows: original.subtracting(removed).sorted(), createdAt: 1_700_000_000 + seconds)
+                let event = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
+                return try FollowingRemovalReceipt(before: revision, event: event, missing: removed)
+            }
+            let first = try receipt(0, [keys[0]])
+            let second = try receipt(1, [keys[1], keys[2]])
+            let third = try receipt(61, [keys[2], keys[3]])
+            let late = try receipt(62, [keys[0]])
+            for item in [third, first, second] { try item.insertIfNeeded(in: container.viewContext) }
+            try container.viewContext.save()
+            let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
+            let groups = try FollowingRemovalGroup.groups(owner: owner, notices: notices.reversed())
+            XCTAssertEqual(groups.count, 2)
+            let opened = try XCTUnwrap(groups.first)
+            XCTAssertEqual(opened.people, Array(keys.dropFirst()))
+            XCTAssertEqual(opened.eventIDs, [third.eventID, second.eventID])
+            XCTAssertEqual(groups.last?.people, [keys[0]])
+            XCTAssertTrue(try FollowingRemovalGroup.groups(owner: pubkey(), notices: notices).isEmpty)
+            try late.insertIfNeeded(in: container.viewContext)
+            try container.viewContext.save()
+            let refreshed = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
+            XCTAssertNil(try FollowingRemovalGroup.detail(owner: pubkey(), eventIDs: opened.eventIDs, notices: refreshed))
+            XCTAssertNil(try FollowingRemovalGroup.detail(owner: owner, eventIDs: opened.eventIDs, notices: [notices[0]]))
+            let detail = try XCTUnwrap(FollowingRemovalGroup.detail(owner: owner, eventIDs: opened.eventIDs, notices: refreshed))
+            XCTAssertEqual(detail.people, opened.people)
+            try await FollowingNoticeID.markRead(detail.unread, in: container)
+            try await FollowingNoticeID.markRead(detail.unread, in: container)
+            let after = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
+            XCTAssertEqual(after.filter(\.isRead).map { $0.receipt.eventID }, opened.eventIDs)
+            XCTAssertEqual(after.filter { !$0.isRead }.map { $0.receipt.eventID }, [late.eventID, first.eventID])
+            let history = try FollowingRemovalGroup.detail(owner: owner, eventIDs: opened.eventIDs, notices: after)
+            XCTAssertEqual(history?.people, opened.people)
+            XCTAssertEqual(history?.unread.count, 0)
+        }
+    }
+
+    func testKnownNosturPublicationDoesNotCreateAnExternalRemovalNotice() throws {
+        let account = try makeAccount()
+        let kept = pubkey(), removed = pubkey()
+        account.followingPubkeys = [kept, removed]
+        let owner = account.publicKey
+        let original = FollowingMigration(owner: owner, rows: [LegacyFollowingRow(account)])
+        let now = Date()
+        var history = FollowingRecoveryHistory(verified: try original.prepare(), at: now)
+        let json = try list(of: account, follows: [kept])
+        let event = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
+        account.followingPubkeys = [kept]
+        try history.recordPublication(event, edits: .init(removed: [removed]),
+                                      source: .init(owner: owner, rows: [LegacyFollowingRow(account)]), at: now)
+        history.flush(at: now, background: true)
+        try history.record(original.prepare(), at: now)
+        try history.resolveMerged(original, event: event, missing: [removed], choice: .remove, at: now)
+        XCTAssertNotNil(history.mirrorIntent)
+        XCTAssertNil(history.mirrorIntent?.removal)
+    }
+
+    func testDamagedRemovalReceiptStopsGuardianBeforeChangingEitherList() async throws {
+        try await withProtectedReviewAccount { account, container, root, original, hidden in
+            let owner = account.publicKey, store = guardian.followingStore
+            let json = try list(of: account, follows: [], hashtags: ["kept"])
+            let wipe = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
+            guardian.receivedNewContactList(wipe)
+            let context = container.viewContext
+            let broken = NSEntityDescription.insertNewObject(forEntityName: "CloudTask", into: context) as! CloudTask
+            broken.accountPubkey_ = owner
+            broken.type = .followingRemoval
+            broken.value = wipe.id + ".damaged"
+            try context.save()
+            let review = try XCTUnwrap(store.reviews[owner])
+            guardian.resolve(review, on: account, action: .remove)
+            await store.waitForEdits()
+            XCTAssertEqual(store.reviews[owner]?.id, review.id)
+            XCTAssertEqual(account.followingPubkeys, original)
+            XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+            let history = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+            XCTAssertNil(history.mirrorIntent)
+            XCTAssertEqual(try history.current.revision.unpack(), original)
+            XCTAssertNil(publishedList(of: account))
+            let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
+            XCTAssertTrue(notices.isEmpty)
         }
     }
 

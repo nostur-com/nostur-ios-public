@@ -22,6 +22,70 @@ final class CloudFollowingStorageTests: XCTestCase {
     }
 
     @MainActor
+    func testRemovalReceiptSurvivesInterruptedReviewDuplicateDeliveryAndRestart() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("removals.sqlite")
+        let keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
+        let missing = Set((1...50).map { String(format: "%064x", $0) })
+        let kept = String(repeating: "b", count: 64)
+        let hidden = String(repeating: "c", count: 64)
+        var list = NEvent(content: "{}", kind: .contactList, tags: [NostrTag(["p", kept])])
+        let event = try list.sign(keys)
+        let store = try open(31, at: url)
+        let context = store.viewContext
+        let account = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+        account.publicKey = owner
+        account.followingPubkeys = missing.union([kept])
+        account.privateFollowingPubkeys = [hidden]
+        try context.save()
+        let row = LegacyFollowingRow(account)
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(.init(owner: owner, rows: [row]))
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        let writer = FollowingParallelCopy(directory: root, store: store)
+        let base = try await writer.editBase(owner: owner, row: row)
+        let prepared = try await writer.prepareReview(owner: owner, base: XCTUnwrap(base), row: row,
+                                                      event: event, missing: missing, choice: .remove)
+        _ = try await writer.commitReview(prepared, owner: owner)
+        let staged = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root)?.mirrorIntent?.removal)
+        XCTAssertEqual(try staged.removed(), missing)
+        XCTAssertEqual(staged.beforeID, capture.id)
+        let before = try await FollowingRemovalReceipt.notices(owner: owner, in: store)
+        XCTAssertTrue(before.isEmpty)
+        try close(store)
+
+        let restarted = try open(31, at: url)
+        let active = try XCTUnwrap(restarted.viewContext.fetch(CloudAccount.fetchRequest()).first)
+        let repair = FollowingParallelCopy(directory: root, store: restarted)
+        _ = try await repair.recoverEdit(owner: owner, row: LegacyFollowingRow(active))
+        restarted.viewContext.refresh(active, mergeChanges: false)
+        active.invalidateFollowingCaches()
+        XCTAssertEqual(active.followingPubkeys, [kept])
+        XCTAssertEqual(active.privateFollowingPubkeys, [hidden])
+        let saved = try await FollowingRemovalReceipt.notices(owner: owner, in: restarted)
+        XCTAssertEqual(saved, [.init(receipt: staged, isRead: false)])
+        try await staged.noticeID.markRead(in: restarted)
+        let view = restarted.viewContext
+        let existing = try XCTUnwrap(try view.fetch(CloudTask.fetchRequest()).first { $0.type == .followingRemoval })
+        let duplicate = NSEntityDescription.insertNewObject(forEntityName: "CloudTask", into: view) as! CloudTask
+        duplicate.accountPubkey_ = owner
+        duplicate.type = .followingRemoval
+        duplicate.value = existing.value
+        try view.save()
+        try close(restarted)
+
+        let reopened = try open(31, at: url)
+        defer { try? close(reopened) }
+        let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: reopened)
+        XCTAssertEqual(notices, [.init(receipt: staged, isRead: true)])
+        let other = try await FollowingRemovalReceipt.notices(owner: kept, in: reopened)
+        XCTAssertTrue(other.isEmpty)
+    }
+
+    @MainActor
     func testInterruptedMirrorRepairsOnlyExactPredecessorAndSurvivesSecondRestart() async throws {
         for alreadySaved in [false, true] {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

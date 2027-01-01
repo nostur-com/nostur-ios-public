@@ -43,6 +43,7 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         let before: LegacyFollowingRow
         let target: UUID
         let silent: Set<String>
+        var removal: FollowingRemovalReceipt?
     }
 
     // Local certificate. The original CloudKit records remain untouched.
@@ -228,14 +229,25 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         } else if people != members.people || tags != members.hashtags {
             throw FollowingMigration.Failure.sourceChanged
         }
+        let knownPublication = event.map { candidate in
+            pending?.publications?.contains { $0.eventID == candidate.id } == true ||
+            (earlier + [current]).contains { entry in
+                entry.publications?.contains { $0.eventID == candidate.id } == true ||
+                entry.merge?.publications.contains { $0.eventID == candidate.id } == true
+            }
+        } ?? false
         try record(source.prepare(), at: date)
         flush(at: date, background: true)
         if choice == .remove {
+            var removal: FollowingRemovalReceipt?
+            if let event, !knownPublication {
+                removal = try FollowingRemovalReceipt(before: current.revision, event: event, missing: missing)
+            }
             let accepted = try FollowingMigration.pack(owner: source.owner, id: UUID(),
                 people: members.people.subtracting(missing), hashtags: members.hashtags)
             try record(accepted, at: date)
             flush(at: date, background: true)
-            mirrorIntent = .init(before: source.rows[0], target: current.revision.id, silent: members.silent)
+            mirrorIntent = .init(before: source.rows[0], target: current.revision.id, silent: members.silent, removal: removal)
             relayGuard = .init(edits: .init(removed: missing))
             if let event { relayGuard?.boundary = .init(timestamp: event.createdAt.timestamp, id: event.id) }
         }
@@ -356,6 +368,12 @@ actor FollowingRecoveryBuffer {
         case .localEdits(let id) where id == expected: break
         default: throw FollowingMigration.Failure.conflictingRows
         }
+        if let receipt = history.mirrorIntent?.removal {
+            let reader = store.newBackgroundContext()
+            guard try await reader.perform({ try receipt.exists(in: reader) }) else {
+                throw FollowingMigration.Failure.missingSource
+            }
+        }
         try Task.checkCancellation()
         // The actor can accept another change while the store is being read.
         guard !storeUpdateInProgress, lastSaved == saved, try Self.read(file) == saved else {
@@ -393,6 +411,11 @@ actor FollowingRecoveryBuffer {
         let now = Date()
         var next = history
         try next.resolveMerged(.init(owner: tip.owner, rows: [row]), event: event, missing: missing, choice: choice, at: now)
+        if let receipt = next.mirrorIntent?.removal {
+            // Reject damaged or conflicting imports before committing the local decision.
+            let reader = store.newBackgroundContext()
+            _ = try await reader.perform { try receipt.exists(in: reader) }
+        }
         return PreparedReview(before: saved, next: next)
     }
 

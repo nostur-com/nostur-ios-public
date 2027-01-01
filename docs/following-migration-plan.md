@@ -403,11 +403,31 @@ On reinstall, reconcile iCloud recovery data with relay events before authorizin
 
 ## 6. Build recovery in Notifications before relaxing Guardian
 
+### 6A. Save recovery information for accepted external removals
+
+Start with the existing Guardian decision to accept removals from a verified kind 3. Preserve the precise pre-removal revision, including incoming additions. Stage a receipt with the decision in the local recovery file and reopen it before changing CloudAccount. Save the receipt and account change in the same Cloud store transaction. Verify the receipt from an independent context before clearing the pending operation. An interruption can resume from the local file. Restore, Ignore, ordinary local actions and known publication echoes do not generate external removal receipts.
+
+Use the existing CloudTask entity with type `FOLLOWING_REMOVAL_V1`. Record the owner, signed event ID and timestamp, pre-removal revision ID and packed removed public keys. Keep profile information, private follows and relay content out of the receipt. Use the account and event ID for identity, independent of local revision UUIDs. Collapse equivalent deliveries, withhold contradictory or corrupt records and keep the existing read marker separate. No schema promotion is needed.
+
+**6A verification.** The 116-test simulator run and five focused follow-up tests passed. SQLite fixtures covered 1,000 removed people, a damaged receipt blocking acceptance, interruption before the mirror transaction, two restarts, duplicate delivery, account isolation, read state and suppression of a known publication. Simulator build `89a23cf6` launched. Actual CloudKit delivery remains unverified. No notification UI or automatic removal policy is enabled by this step.
+
+### 6B. Show grouped notices and the people removed
+
 Persist removed pubkeys, account, source event IDs, time and pre-change revision before applying any automatic removal. Keep recovery data independent of profile caches and notification cleanup. Existing PersistentNotification rows are local. Use a synced recovery record with stable IDs to render or recreate each notice and reconcile read state across devices. Deduplicate migration notices the same way.
 
 Group related external removals per account. Show names and avatars when available, otherwise shortened public keys. Use neutral copy such as “Jim, John and 48 others were removed from Following.” Avoid attributing changes to another app without evidence. Suppress duplicate reports for known Nostur actions and echoes. Start with external removals only.
 
-Open the full removed list with current Follow or Following state. **Refollow all** confirms the current missing count, rechecks the account and latest membership, then adds only missing people in one batch. Preserve unrelated edits. Handle failed signatures and retries without claiming success. Follow existing navigation and sheet injection rules.
+Open the full removed list with current Follow or Following state. Define a bounded recovery period and test expiry independently from notification cleanup before rollout.
+
+**6B implementation.** Show the newest unread group on the active account’s Notifications screen and main desktop column. Keep read and unread groups in chronological order among new follower notices under Followers. Start each 60-second window at its newest signed event and count each removed public key once. Use cached names and pictures when available, with shortened keys as the fallback. No profile lookup is required to recover a key.
+
+Pass the account and exact event IDs through navigation. Resolve that selection again on opening, then mark only those events read in one transaction. A late delivery remains unread even if it changes the grouping. The detail view uses the existing profile and follow actions, bound to the original account. It cannot start a replacement follow list. An account switch hides the previous account’s detail.
+
+**6B verification.** All 26 focused simulator tests passed, including the 60-second boundary, overlapping removals, read markers after late delivery, account isolation and navigation to and from the registered detail on both stacks. After the final timeline and recovery-button safeguards, simulator build `749f71f4` installed and launched. The populated list and individual follow taps still need manual verification. No physical iCloud run was performed.
+
+### 6C. Refollow from Notifications
+
+**Refollow all** confirms the current missing count, rechecks the account and latest membership, then adds only missing people in one batch. Preserve unrelated edits. Handle failed signatures and retries without claiming success. Follow existing navigation and sheet injection rules.
 
 **Gate** — Test after profile cache cleanup, restart, duplicate delivery, later follows and unfollows, account switching and offline recovery. A failed recovery write must leave the protected list untouched.
 

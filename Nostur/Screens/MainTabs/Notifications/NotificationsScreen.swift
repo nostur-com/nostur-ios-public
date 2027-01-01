@@ -188,6 +188,10 @@ struct NotificationsScreen: View {
 
             PrivateFollowsNotice(owner: account.publicKey, navPath: $navPath)
                 .id(account.publicKey)
+            if selected != .followers {
+                FollowingRemovalSummary(owner: account.publicKey, navPath: $navPath)
+                    .id(account.publicKey)
+            }
             NotificationPermissionBanner()
             RelayConfigNotOptimalBanner()
             

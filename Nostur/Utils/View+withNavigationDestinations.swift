@@ -119,6 +119,7 @@ enum ViewPath: IdentifiableDestination {
     case DMs
     case Gallery(vm: GalleryViewModel)
     case PrivateFollows(owner: String)
+    case FollowingRemovals(owner: String, eventIDs: [String])
     case ProfileReactionList(pubkey: String)
 }
 

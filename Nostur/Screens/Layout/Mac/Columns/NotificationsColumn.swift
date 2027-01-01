@@ -113,6 +113,9 @@ struct NotificationsColumnInner: View {
             if nvm.isMain {
                 PrivateFollowsNotice(owner: pubkey, navPath: $navPath)
                     .id(pubkey)
+                if nvm.tab != "Followers" {
+                    FollowingRemovalSummary(owner: pubkey, navPath: $navPath).id(pubkey)
+                }
                 NotificationPermissionBanner()
                 RelayConfigNotOptimalBanner()
             }
@@ -130,7 +133,7 @@ struct NotificationsColumnInner: View {
                     case "Zaps":
                         NotificationsZaps(pubkey: pubkey, navPath: $navPath)
                     case "Followers":
-                        NotificationsFollowers(pubkey: pubkey, navPath: $navPath)
+                        NotificationsFollowers(pubkey: pubkey, navPath: $navPath, showRemovals: nvm.isMain)
                     default:
                         EmptyView()
                 }

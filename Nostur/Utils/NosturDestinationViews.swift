@@ -235,6 +235,10 @@ struct ViewPathDestination: View {
         case .DMs:
             MainDMs(navPath: $navPath)
                 .environment(\.containerID, containerID)
+        case .FollowingRemovals(let owner, let eventIDs):
+            FollowingRemovalDetail(owner: owner, eventIDs: eventIDs, navPath: $navPath)
+                .tabBarSpaceCompat()
+                .environment(\.containerID, containerID)
         case .PrivateFollows(let owner):
             PrivateFollowsDestination(owner: owner)
                 .environmentObject(VideoPostPlaybackCoordinator())
