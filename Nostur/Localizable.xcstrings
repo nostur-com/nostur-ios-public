@@ -1669,6 +1669,16 @@
         }
       }
     },
+    "%@ and %@ were removed from Following." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ and %2$@ were removed from Following."
+          }
+        }
+      }
+    },
     "%@ badge awarded by %@ to %lld recipients." : {
       "localizations" : {
         "en" : {
@@ -2195,6 +2205,9 @@
         }
       }
     },
+    "%@ was removed from Following." : {
+
+    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
@@ -2219,6 +2232,26 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %@ and %lld others were removed from Following." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@ and %3$lld others were removed from Following."
+          }
+        }
+      }
+    },
+    "%@, %@ and one other were removed from Following." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@ and one other were removed from Following."
           }
         }
       }
@@ -8854,6 +8887,12 @@
         }
       }
     },
+    "Always translate" : {
+
+    },
+    "Always translate %@" : {
+
+    },
     "Amount (satoshis)" : {
       "localizations" : {
         "es" : {
@@ -9255,6 +9294,9 @@
         }
       }
     },
+    "App language" : {
+
+    },
     "App listing" : {
       "comment" : "Label identifying a kind 32267 software application card"
     },
@@ -9457,6 +9499,18 @@
           }
         }
       }
+    },
+    "Apple Intelligence declined to respond to this content." : {
+
+    },
+    "Apple Intelligence doesn’t support the language of this request." : {
+
+    },
+    "Apple Intelligence is busy. Try again in a moment." : {
+
+    },
+    "Apple Intelligence took too long to respond. Try again." : {
+
     },
     "Apply crop" : {
       "localizations" : {
@@ -10114,6 +10168,9 @@
           }
         }
       }
+    },
+    "Automatic translation uses downloaded languages only. Tap Translate on a post to download a missing language." : {
+
     },
     "Automatically connect to additional relays from people you follow to reduce missing content that can't be found on your own relay set" : {
       "comment" : "Setting on settings screen",
@@ -12437,6 +12494,9 @@
           }
         }
       }
+    },
+    "Check that the language pair is supported and the languages are downloaded." : {
+
     },
     "Check that your signer is available, then retry." : {
       "localizations" : {
@@ -17443,6 +17503,9 @@
         }
       }
     },
+    "Couldn’t mark this notification as read" : {
+
+    },
     "Couldn’t prepare this message. Try again." : {
       "localizations" : {
         "es" : {
@@ -17464,6 +17527,9 @@
           }
         }
       }
+    },
+    "Couldn’t publish your following list" : {
+
     },
     "Couldn’t repost. Try again." : {
       "localizations" : {
@@ -17619,6 +17685,9 @@
           }
         }
       }
+    },
+    "Couldn’t translate this post" : {
+
     },
     "Counters for replies, likes, zaps etc." : {
       "comment" : "Setting on settings screen",
@@ -19761,6 +19830,9 @@
           }
         }
       }
+    },
+    "Dismiss migration notification" : {
+
     },
     "Dismiss poll results" : {
       "localizations" : {
@@ -22390,6 +22462,9 @@
 
     },
     "Explaining post…" : {
+
+    },
+    "Explanation unavailable" : {
 
     },
     "Explore" : {
@@ -25440,6 +25515,9 @@
         }
       }
     },
+    "Hide the translation button for these languages. Translate remains available in the post menu." : {
+
+    },
     "Hides badges from profiles and feeds" : {
       "comment" : "Setting on settings screen",
       "localizations" : {
@@ -27782,6 +27860,9 @@
       },
       "shouldTranslate" : false
     },
+    "Languages I understand" : {
+
+    },
     "Large" : {
       "comment" : "Mac text size setting: large",
       "localizations" : {
@@ -29730,6 +29811,9 @@
           }
         }
       }
+    },
+    "Loading thread…" : {
+
     },
     "Loading your following list…" : {
       "comment" : "Loading message while fetching an existing account's follows after login",
@@ -32501,6 +32585,9 @@
         }
       }
     },
+    "Never translate %@" : {
+
+    },
     "New badge" : {
       "localizations" : {
         "es" : {
@@ -34505,6 +34592,9 @@
           }
         }
       }
+    },
+    "Nostur couldn’t verify the saved list. Check your follows before trying again." : {
+
     },
     "Nostur crops the image to a square and creates the required sizes automatically." : {
       "localizations" : {
@@ -39714,6 +39804,9 @@
         }
       }
     },
+    "Private Follows" : {
+      "comment" : "Private list created for previously silent follows"
+    },
     "Private key" : {
       "localizations" : {
         "es" : {
@@ -44645,6 +44738,9 @@
           }
         }
       }
+    },
+    "Removed from Following" : {
+
     },
     "Reorder Feeds" : {
       "localizations" : {
@@ -50445,6 +50541,9 @@
         }
       }
     },
+    "Show translation button" : {
+
+    },
     "Show unread count badge" : {
       "localizations" : {
         "es" : {
@@ -52253,6 +52352,9 @@
         }
       }
     },
+    "Stop automatically translating %@" : {
+
+    },
     "Stream" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -52364,6 +52466,9 @@
     "Summarizing thread…" : {
 
     },
+    "Summary unavailable" : {
+
+    },
     "Support people who curate high quality lists by zapping them" : {
       "localizations" : {
         "es" : {
@@ -52409,6 +52514,9 @@
           }
         }
       }
+    },
+    "Switch back to the original account to view this list." : {
+
     },
     "Switch to a more private DM format (NIP-17)" : {
       "extractionState" : "stale",
@@ -52831,6 +52939,9 @@
           }
         }
       }
+    },
+    "Tap Translate in a post’s header or menu. Apple may ask you to download languages for on-device translation." : {
+
     },
     "Technical details" : {
       "localizations" : {
@@ -53756,6 +53867,15 @@
           }
         }
       }
+    },
+    "The on-device model isn’t ready. Check Apple Intelligence in Settings." : {
+
+    },
+    "The on-device model returned no usable text." : {
+
+    },
+    "The on-device model stopped before it could finish." : {
+
     },
     "The page stopped. Reload to continue." : {
       "localizations" : {
@@ -55088,6 +55208,12 @@
         }
       }
     },
+    "This list is unavailable for this account." : {
+
+    },
+    "This list is unavailable." : {
+
+    },
     "This NWC connection does not support payments" : {
       "comment" : "Error message during NWC setup",
       "localizations" : {
@@ -55314,6 +55440,9 @@
       }
     },
     "This post or its context is no longer available for explanation." : {
+
+    },
+    "This private list is unavailable." : {
 
     },
     "This profile wasn’t saved in the snapshot." : {
@@ -55645,6 +55774,9 @@
           }
         }
       }
+    },
+    "This text is too long for the on-device model." : {
+
     },
     "This video could not be read. Choose another video or try again." : {
       "localizations" : {
@@ -56730,6 +56862,21 @@
     "Translate" : {
 
     },
+    "Translate to" : {
+
+    },
+    "Translate visible posts automatically. Choose Show original to keep a particular post in its original language." : {
+
+    },
+    "Translated from %@" : {
+
+    },
+    "Translation" : {
+
+    },
+    "Translation is unavailable on this device." : {
+
+    },
     "Trim" : {
       "localizations" : {
         "es" : {
@@ -57806,6 +57953,9 @@
         }
       }
     },
+    "Unread" : {
+
+    },
     "Unreadable relay response" : {
       "localizations" : {
         "es" : {
@@ -58317,6 +58467,9 @@
           }
         }
       }
+    },
+    "Use device languages" : {
+
     },
     "Use Edit to reorder the badges shown on your profile." : {
       "localizations" : {
@@ -58962,6 +59115,9 @@
           }
         }
       }
+    },
+    "View list" : {
+
     },
     "View on web" : {
       "localizations" : {
@@ -61568,6 +61724,16 @@
         }
       }
     },
+    "Your %lld silent follows moved to “%@”. Your public follows haven’t changed." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your %1$lld silent follows moved to “%2$@”. Your public follows haven’t changed."
+          }
+        }
+      }
+    },
     "Your account and selected answers are public on Nostr. Changing your vote updates the results, but earlier votes can remain public." : {
       "localizations" : {
         "es" : {
@@ -62472,6 +62638,9 @@
           }
         }
       }
+    },
+    "Your silent follow moved to “%@”. Your public follows haven’t changed." : {
+
     },
     "Your supporters" : {
       "localizations" : {
