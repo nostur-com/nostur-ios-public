@@ -14,6 +14,7 @@ final class FollowingStore {
     @MainActor private var parallelCopy: FollowingParallelCopy?
     @MainActor private var copyTail: Task<Void, Never>?
     @MainActor private var resolving: [String: UUID] = [:]
+    @MainActor func resolvingReview(_ key: String) -> Bool { resolving[key] != nil }
     @MainActor private var recoveryChecks: [String: UUID] = [:]
     @MainActor private var heldLists: [String: NEvent] = [:]
     @MainActor private var checkingLists: [String: UUID] = [:]
@@ -267,6 +268,7 @@ extension FollowingStore {
         var target: Snapshot
         var mirroring: Snapshot?
         var promotions = Set<String>()
+        var refollow: FollowingRemovalGroup?
 
         init(_ account: CloudAccount, target: Snapshot, supersedesRequest: Bool) {
             self.supersedesRequest = supersedesRequest
@@ -284,6 +286,7 @@ extension FollowingStore {
         // A cloud-only review can start without a relay event.
         struct ReviewSource: Sendable { let eventID: String? }
         var reviewSource: ReviewSource? = nil
+        var refollow = false
 
         @MainActor
         func reviewIsCurrent(owner: String, store: FollowingStore) -> Bool {
@@ -301,6 +304,21 @@ extension FollowingStore {
 
     @MainActor
     func saving(_ owner: String) -> Bool { pendingEdits[owner] != nil }
+
+    @MainActor
+    func refollow(_ group: FollowingRemovalGroup, confirmed: Set<String>, on account: CloudAccount) -> Bool {
+        let key = group.owner
+        guard !confirmed.isEmpty, !account.isDeleted, account.isFullAccount,
+              account.publicKey == key, AccountsState.shared.activeAccountPublicKey == key,
+              FollowingGuardian.shared.accountPubkey == key,
+              AccountsState.shared.accounts.contains(where: { $0 === account }),
+              !account.objectID.isTemporaryID, writerForAccount(account) != nil,
+              signing[key] == nil, !saving(key), Unpublisher.shared.queuedContactList(of: key) == nil,
+              group.missing(from: Snapshot(account)) == confirmed,
+              edit(account, adding: confirmed), let edit = pendingEdits[key] else { return false }
+        edit.refollow = group
+        return true
+    }
 
     @MainActor
     private func queueEdit(_ account: CloudAccount, target: Snapshot, promotion: String?,
@@ -366,6 +384,10 @@ extension FollowingStore {
         }
         var base = try await writer.editBase(owner: key, row: row)
         try check(row)
+        if let group = edit.refollow {
+            guard base != nil, try await writer.validates(group) else { throw FollowingMigration.Failure.sourceChanged }
+            try check(row)
+        }
         if let expected = edit.expected, expected != base { throw FollowingMigration.Failure.sourceChanged }
         while true {
             let previous = Snapshot(account)
@@ -410,7 +432,7 @@ extension FollowingStore {
             if target == edit.target { break }
         }
         guard let request = signing[key], request.id == edit.id else { throw FollowingMigration.Failure.sourceChanged }
-        let saved = base.map { SavedEdit(writer: writer, revision: $0, row: row) }
+        let saved = base.map { SavedEdit(writer: writer, revision: $0, row: row, refollow: edit.refollow != nil) }
         pendingEdits[key] = nil
         signing[key] = nil
         if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
@@ -527,10 +549,11 @@ extension FollowingStore {
 
     @MainActor
     func resolveReview(_ review: RemovedPubkeys, on account: CloudAccount,
-                       action: FollowingGuardian.ReviewAction, guardian: FollowingGuardian) -> Bool {
+                       action: FollowingGuardian.ReviewAction, guardian: FollowingGuardian,
+                       automaticAfter previous: NEvent? = nil) -> Bool {
         guard account.isFullAccount, let writer = writerForAccount(account) else { return false }
         let key = review.accountPubkey
-        guard reviews[key]?.id == review.id, reviews[key]?.pubkeys == review.pubkeys,
+        guard reviews[key]?.id == review.id, reviews[key]?.pubkeys == review.pubkeys, reviews[key]?.earlierRemovals == review.earlierRemovals,
               resolving[key] == nil else { return true }
         let event = latest[key]
         let original = LegacyFollowingRow(account)
@@ -539,7 +562,12 @@ extension FollowingStore {
         resolving[key] = review.id
         copyTail = Task { @MainActor [weak account] in
             await prior?.value
-            defer { if self.resolving[key] == review.id { self.resolving[key] = nil } }
+            defer {
+                if self.resolving[key] == review.id {
+                    self.resolving[key] = nil
+                    if previous != nil, self.reviews[key] != nil { guardian.presentReview(for: key) }
+                }
+            }
             guard let account else { return }
             @MainActor func check(_ row: LegacyFollowingRow) throws {
                 let rows = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == key }
@@ -555,10 +583,16 @@ extension FollowingStore {
             }
             do {
                 try check(original)
+                if previous != nil, account.hasChanges, let context = account.managedObjectContext {
+                    // Incoming additions may still be waiting for the view-context save.
+                    try await context.perform { if context.hasChanges { try context.save() } }
+                    try check(original)
+                }
                 let base = try await writer.editBase(owner: key, row: original, reviewing: true)
                 try check(original)
                 if let expected, base != expected { throw FollowingMigration.Failure.sourceChanged }
                 guard let base else {
+                    guard previous == nil else { return }
                     guardian.applyResolution(review, on: account, action: action)
                     return
                 }
@@ -568,13 +602,15 @@ extension FollowingStore {
                 case .ignore: choice = .ignore
                 case .remove: choice = .remove
                 }
+                let earlier = choice == .restore ? review.earlierRemovals : []
                 let decision = try await writer.prepareReview(owner: key, base: base, row: original,
-                    event: event, missing: review.pubkeys, choice: choice)
+                    event: event, missing: review.pubkeys, choice: choice, automaticAfter: previous,
+                    restoringEarlier: earlier)
                 try check(original)
                 let revision = try await writer.commitReview(decision, owner: key)
                 try check(original)
                 var row = original
-                if choice == .remove {
+                if choice == .remove || !earlier.isEmpty {
                     row = try await writer.mirror(revision, replacing: original, silent: account.privateFollowingPubkeys)
                 }
                 try await writer.verify(revision.id, owner: key, row: row)
@@ -591,8 +627,10 @@ extension FollowingStore {
                     let saved = SavedEdit(writer: writer, revision: revision.id, row: row, reviewSource: .init(eventID: event?.id))
                     account.publishContactList(restoring: true, removing: [], removingHashtags: [], saved: saved)
                 }
+            } catch let hold as FollowingRemovalPolicy.NeedsReview {
+                if self.reviews[key]?.id == review.id { self.reviews[key]?.earlierRemovals = hold.earlier }
             } catch {
-                if self.reviews[key]?.id == review.id, AccountsState.shared.activeAccountPublicKey == key {
+                if previous == nil, self.reviews[key]?.id == review.id, AccountsState.shared.activeAccountPublicKey == key {
                     guardian.showAlert(.saveFailed)
                 }
             }

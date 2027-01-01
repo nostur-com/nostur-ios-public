@@ -71,7 +71,7 @@ class FollowingGuardian: ObservableObject {
     
     @MainActor
     func presentReview(for key: String) {
-        guard key == AccountsState.shared.activeAccountPublicKey,
+        guard key == AccountsState.shared.activeAccountPublicKey, !followingStore.resolvingReview(key),
               let review = followingStore.reviews[key] else { return }
         guard review.pubkeys.count < 10 else {
             sendNotification(.requestConfirmationChangedFollows, review)
@@ -230,6 +230,7 @@ extension FollowingGuardian {
     @MainActor
     func reviewLegacyReplacement(_ event: NEvent, on account: CloudAccount, missing: Set<String>, hashtags: Set<String>) {
         let key = account.publicKey
+        let previous = followingStore.latest[key]
         account.followingPubkeys.formUnion(missing)
         account.followingHashtags.formUnion(hashtags)
         if account.managedObjectContext === DataProvider.shared().viewContext {
@@ -245,8 +246,19 @@ extension FollowingGuardian {
                 la.refreshDerivedFollows()
                 la.finishLoadingFollowingList()
             }
-            presentReview(for: key)
+            assessRemoval(on: account, after: previous)
         }
+    }
+
+    @MainActor
+    private func assessRemoval(on account: CloudAccount, after previous: NEvent?) {
+        let key = account.publicKey
+        guard let review = followingStore.reviews[key] else { return }
+        if let previous, AccountsState.shared.activeAccountPublicKey == key,
+           followingStore.publicationBatches[key] == nil,
+           followingStore.resolveReview(review, on: account, action: .remove, guardian: self,
+                                        automaticAfter: previous) { return }
+        presentReview(for: key)
     }
 
     @MainActor
@@ -322,6 +334,8 @@ extension FollowingGuardian {
         let missing = protected.subtracting(list.pTags()).subtracting(pending.people)
             .subtracting(followingStore.recoveredAdditions(for: key))
         let repeated = previous?.id == list.id
+        let eligible = checked && !repeated && followingStore.reviews[key] == nil &&
+            followingStore.signing[key] == nil && queued == nil && accounts.count == 1
         followingStore.latest[key] = list
         for row in accounts {
             merge(list, into: row)
@@ -340,7 +354,7 @@ extension FollowingGuardian {
             if let la = AccountsState.shared.loggedInAccount, la.pubkey == key, la.account.publicKey == key {
                 la.finishLoadingFollowingList()
             }
-            if followingStore.reviews[key] != nil { presentReview(for: key) }
+            assessRemoval(on: account, after: eligible ? previous : nil)
         }
         if let queued, queued.id != list.id, followingStore.reviews[key] == nil {
             account.publishNewContactList(restoring: true)
@@ -465,6 +479,7 @@ extension FollowingGuardian {
 }
 
 enum ContactListAlert {
+    case refollowFailed(retry: @MainActor () -> Void)
     case startNewList(onAgree: @MainActor () -> Void)
     case notLoaded
     case otherAccount
@@ -493,6 +508,10 @@ enum ContactListAlert {
             addButton(String(localized: "Start new list"), .default, onAgree)
             addButton(String(localized: "Cancel"), .cancel)
         }
+        else if case .refollowFailed(let retry) = self {
+            addButton(String(localized: "Retry"), .default, retry)
+            addButton(String(localized: "Cancel"), .cancel)
+        }
         else {
             addButton(String(localized: "OK"), .default)
         }
@@ -501,6 +520,7 @@ enum ContactListAlert {
 
     private var title: String {
         switch self {
+        case .refollowFailed: String(localized: "Couldn’t sign your following list")
         case .startNewList: String(localized: "No following list found. Start a new one?")
         case .saveFailed: String(localized: "Couldn’t publish your following list")
         case .notLoaded, .otherAccount: String(localized: "Your following list has not loaded yet")
@@ -509,6 +529,7 @@ enum ContactListAlert {
 
     private var message: String {
         switch self {
+        case .refollowFailed: String(localized: "Your changes are saved on this device. Retry signing to publish them.")
         case .startNewList: String(localized: "If you already follow people in another app, the new list can replace that list.")
         case .notLoaded: String(localized: "Nothing was changed. Try again when the list has loaded.")
         case .saveFailed: String(localized: "Nostur couldn’t verify the saved list. Check your follows before trying again.")

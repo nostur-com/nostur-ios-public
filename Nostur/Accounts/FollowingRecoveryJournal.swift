@@ -350,6 +350,13 @@ extension FollowingParallelCopy {
             if saved != nil { throw FollowingMigration.Failure.missingSource }
             return .ordinary
         }
+        // A restart forgets the in-memory relay high-water mark. The last
+        // removal guard alone cannot exclude keys from even older removals.
+        if let saved, saved.resolution?.choice == .remove,
+           saved.resolution?.revisionID == saved.current.revision.id,
+           let boundary = saved.relayGuard?.boundary, !boundary.precedesOrMatches(event) {
+            throw FollowingMigration.Failure.sourceChanged
+        }
         if cached {
             let check = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: directory,
                                                                expectedRow: row, in: store)
@@ -526,12 +533,18 @@ extension FollowingParallelCopy {
         try await CloudFollowingStorage.append(state, in: store)
     }
 
+    func validates(_ group: FollowingRemovalGroup) async throws -> Bool {
+        let notices = try await FollowingRemovalReceipt.notices(owner: group.owner, in: store)
+        return try FollowingRemovalGroup.detail(owner: group.owner, eventIDs: group.eventIDs, notices: notices)?.people == group.people
+    }
+
     func prepareReview(owner: String, base: UUID, row: LegacyFollowingRow, event: NEvent?,
-                       missing: Set<String>, choice: FollowingRecoveryHistory.Resolution.Choice) async throws
+                       missing: Set<String>, choice: FollowingRecoveryHistory.Resolution.Choice,
+                       automaticAfter previous: NEvent? = nil, restoringEarlier: Set<String> = []) async throws
         -> FollowingRecoveryBuffer.PreparedReview {
         guard let buffer = buffers[owner] else { throw FollowingMigration.Failure.missingSource }
         return try await buffer.prepareReview(base: base, row: row, event: event, missing: missing,
-                                              choice: choice, in: store)
+                                              choice: choice, in: store, automaticAfter: previous, restoringEarlier: restoringEarlier)
     }
 
     func commitReview(_ decision: FollowingRecoveryBuffer.PreparedReview, owner: String) async throws -> FollowingMigration.Revision {

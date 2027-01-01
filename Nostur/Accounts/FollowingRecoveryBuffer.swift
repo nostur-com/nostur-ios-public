@@ -212,7 +212,8 @@ struct FollowingRecoveryHistory: Codable, Sendable {
     // Live Guardian has already merged the incoming additions. Preserve the
     // complete pre-removal list separately, even inside a 60-second group.
     mutating func resolveMerged(_ source: FollowingMigration, event: NEvent?, missing: Set<String>,
-                                choice: Resolution.Choice, at date: Date) throws {
+                                choice: Resolution.Choice, at date: Date, automatic: Bool = false,
+                                restoringEarlier: Set<String> = []) throws {
         let members = try source.membership()
         let tip = pending?.revision ?? current.revision
         let people = try tip.unpack()
@@ -236,12 +237,17 @@ struct FollowingRecoveryHistory: Codable, Sendable {
                 entry.merge?.publications.contains { $0.eventID == candidate.id } == true
             }
         } ?? false
+        if automatic && (knownPublication || event == nil || choice != .remove) {
+            throw FollowingMigration.Failure.sourceChanged
+        }
         try record(source.prepare(), at: date)
         flush(at: date, background: true)
         if choice == .remove {
             var removal: FollowingRemovalReceipt?
             if let event, !knownPublication {
-                removal = try FollowingRemovalReceipt(before: current.revision, event: event, missing: missing)
+                removal = try FollowingRemovalReceipt(before: current.revision, event: event, missing: missing,
+                                                       automaticAt: automatic ? date : nil,
+                                                       baselineCount: automatic ? people.count : nil)
             }
             let accepted = try FollowingMigration.pack(owner: source.owner, id: UUID(),
                 people: members.people.subtracting(missing), hashtags: members.hashtags)
@@ -250,6 +256,15 @@ struct FollowingRecoveryHistory: Codable, Sendable {
             mirrorIntent = .init(before: source.rows[0], target: current.revision.id, silent: members.silent, removal: removal)
             relayGuard = .init(edits: .init(removed: missing))
             if let event { relayGuard?.boundary = .init(timestamp: event.createdAt.timestamp, id: event.id) }
+        } else if choice == .restore, !restoringEarlier.isEmpty {
+            guard restoringEarlier.isDisjoint(with: members.people), let event else {
+                throw FollowingMigration.Failure.sourceChanged
+            }
+            try record(source.prepare(restoring: restoringEarlier, hashtags: []), at: date)
+            flush(at: date, background: true)
+            mirrorIntent = .init(before: source.rows[0], target: current.revision.id, silent: members.silent)
+            relayGuard = .init(edits: .init(added: restoringEarlier),
+                               boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
         }
         if let event { resolution = .init(choice: choice, eventID: event.id, revisionID: current.revision.id) }
     }
@@ -396,7 +411,8 @@ actor FollowingRecoveryBuffer {
     }
 
     func prepareReview(base: UUID, row: LegacyFollowingRow, event: NEvent?, missing: Set<String>,
-                       choice: History.Resolution.Choice, in store: NSPersistentContainer) async throws -> PreparedReview {
+                       choice: History.Resolution.Choice, in store: NSPersistentContainer,
+                       automaticAfter previous: NEvent? = nil, restoringEarlier: Set<String> = []) async throws -> PreparedReview {
         let tip = history.pending?.revision ?? history.current.revision
         guard tip.id == base, let saved = lastSaved, !storeUpdateInProgress else { throw FollowingMigration.Failure.sourceChanged }
         let decision = try await CloudFollowingStorage.startup(owner: tip.owner, event: nil, directory: directory,
@@ -410,7 +426,32 @@ actor FollowingRecoveryBuffer {
         guard lastSaved == saved else { throw FollowingMigration.Failure.sourceChanged }
         let now = Date()
         var next = history
-        try next.resolveMerged(.init(owner: tip.owner, rows: [row]), event: event, missing: missing, choice: choice, at: now)
+        let source = FollowingMigration(owner: tip.owner, rows: [row])
+        if previous != nil || !restoringEarlier.isEmpty {
+            let snapshot = history
+            let context = store.newBackgroundContext()
+            let recent = try await context.perform {
+                try FollowingRemovalReceipt.recentLosses(owner: tip.owner, now: now, history: snapshot, in: context)
+            }
+            let members = try source.membership()
+            let earlier = recent.people.subtracting(members.people).subtracting(members.silent)
+            guard restoringEarlier.isSubset(of: earlier), lastSaved == saved else { throw FollowingMigration.Failure.sourceChanged }
+            if let previous {
+                let people = try tip.unpack()
+                guard let event, previous.publicKey == tip.owner, previous.kind == .contactList,
+                      try previous.verified(logInvalidID: false), Set(previous.pTags()) == people,
+                      FollowingRemovalPolicy.newer(event, than: previous),
+                      event.publicKey == tip.owner, event.kind == .contactList, try event.verified(logInvalidID: false),
+                      event.pTags().allSatisfy(isValidPubkey), Set(event.pTags()).isDisjoint(with: members.silent),
+                      people.subtracting(event.pTags()) == missing,
+                      history.relayGuard?.boundary?.precedesOrMatches(event) ?? (history.relayGuard == nil)
+                else { throw FollowingMigration.Failure.sourceChanged }
+                try FollowingRemovalPolicy.check(before: people, incoming: Set(event.pTags()), earlier: earlier,
+                                                  baseline: recent.baseline)
+            }
+        }
+        try next.resolveMerged(source, event: event, missing: missing, choice: choice, at: now,
+                               automatic: previous != nil, restoringEarlier: restoringEarlier)
         if let receipt = next.mirrorIntent?.removal {
             // Reject damaged or conflicting imports before committing the local decision.
             let reader = store.newBackgroundContext()

@@ -94,6 +94,7 @@ public class CloudAccount: NSManagedObject {
         }
         guard var clEvent: NEvent = AccountManager.createContactListEvent(account: self)
         else {
+            if let saved, saved.refollow { offerRefollowRetry(saved) }
             L.og.error("🔴🔴 Could not create new clEvent")
             return
         }
@@ -113,6 +114,14 @@ public class CloudAccount: NSManagedObject {
             let request = UUID()
             let expected = clEvent.withId()
             store.signing[key] = (request, removals)
+            if let saved, saved.refollow {
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 60_000_000_000)
+                    guard let self, store.signing[key]?.id == request else { return }
+                    store.signing[key] = nil
+                    self.offerRefollowRetry(saved)
+                }
+            }
             // An older signed list must not leave the queue while we wait.
             Unpublisher.shared.queue.removeAll { $0.type == .contactList && $0.nEvent.publicKey == key }
             RemoteSignerManager.shared.requestSignature(forEvent: expected, usingAccount: self) { [weak self] signed in
@@ -132,6 +141,32 @@ public class CloudAccount: NSManagedObject {
     }
 
     @MainActor
+    private func offerRefollowRetry(_ saved: FollowingStore.SavedEdit) {
+        let guardian = FollowingGuardian.shared
+        let store = guardian.followingStore
+        guard !isDeleted, LegacyFollowingRow(self) == saved.row else { return }
+        let owner = publicKey
+        let source = store.latest[owner]?.id
+        var used = false
+        guardian.showAlert(.refollowFailed { [weak self] in
+            guard !used else { return }
+            used = true
+            Task { @MainActor in
+                do {
+                    try await saved.writer.verify(saved.revision, owner: owner, row: saved.row)
+                    guard let self, !self.isDeleted, self.isFullAccount,
+                          AccountsState.shared.activeAccountPublicKey == owner, guardian.accountPubkey == owner,
+                          AccountsState.shared.accounts.contains(where: { $0 === self }),
+                          LegacyFollowingRow(self) == saved.row, guardian.canPublishContactList(for: self),
+                          store.latest[owner]?.id == source, store.signing[owner] == nil,
+                          Unpublisher.shared.queuedContactList(of: owner) == nil else { throw FollowingMigration.Failure.sourceChanged }
+                    self.publishContactList(removing: [], removingHashtags: [], saved: saved)
+                } catch { guardian.showAlert(.saveFailed) }
+            }
+        })
+    }
+
+    @MainActor
     func finishContactListSignature(_ signed: NEvent, owner key: String, request: UUID,
                                     expectedID: String, saved: FollowingStore.SavedEdit?) async {
         let store = FollowingGuardian.shared.followingStore
@@ -148,9 +183,12 @@ public class CloudAccount: NSManagedObject {
         }
         guard let pending = store.signing[key], pending.id == request else { return }
         store.signing[key] = nil
+        guard !self.isDeleted, self.publicKey == key else { return }
         guard signed.publicKey == key, signed.id == expectedID,
-              !self.isDeleted, self.publicKey == key else { return }
-        guard (try? signed.verified(logInvalidID: false)) == true else { return }
+              (try? signed.verified(logInvalidID: false)) == true else {
+            if let saved, saved.refollow { offerRefollowRetry(saved) }
+            return
+        }
         if let saved {
             guard saved.reviewIsCurrent(owner: key, store: store),
                   LegacyFollowingRow(self) == saved.row, store.canSend(signed),

@@ -13,6 +13,11 @@ struct FollowingRemovalGroup: Identifiable, Sendable {
 
     typealias Notice = FollowingRemovalReceipt.Notice
 
+    func missing(from snapshot: FollowingStore.Snapshot) -> Set<String> {
+        guard owner == snapshot.key else { return [] }
+        return Set(people).subtracting(snapshot.people).subtracting(snapshot.silent).subtracting([owner])
+    }
+
     static func load(_ owner: String, in container: NSPersistentContainer) async throws -> [Self] {
         let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
         return try groups(owner: owner, notices: notices)
@@ -183,6 +188,7 @@ struct FollowingRemovalDetail: View {
     let eventIDs: [String]
     @Binding var navPath: NBNavigationPath
     @State private var people: [RemovalProfile]?
+    @State private var group: FollowingRemovalGroup?
     @State private var failed = false
     @State private var readFailed = false
 
@@ -193,6 +199,9 @@ struct FollowingRemovalDetail: View {
             } else if let people {
                 ScrollView {
                     LazyVStack(spacing: 0) {
+                        if let group {
+                            RefollowAllButton(group: group, account: la.account)
+                        }
                         ForEach(people) { person in
                             HStack(spacing: 10) {
                                 Button {
@@ -227,6 +236,7 @@ struct FollowingRemovalDetail: View {
                 guard let group = try await Self.load(owner, eventIDs, in: container) else { failed = true; return }
                 let result = await RemovalProfile.load(group.people)
                 guard !Task.isCancelled, la.pubkey == owner else { return }
+                self.group = group
                 people = result
                 if !group.unread.isEmpty {
                     do { try await FollowingNoticeID.markRead(group.unread, in: container) }
@@ -242,5 +252,36 @@ struct FollowingRemovalDetail: View {
     nonisolated private static func load(_ owner: String, _ ids: [String], in container: NSPersistentContainer) async throws -> FollowingRemovalGroup? {
         let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
         return try FollowingRemovalGroup.detail(owner: owner, eventIDs: ids, notices: notices)
+    }
+}
+
+private struct RefollowAllButton: View {
+    let group: FollowingRemovalGroup
+    @ObservedObject var account: CloudAccount
+    @State private var confirmation: Set<String>?
+    @State private var changed = false
+
+    var body: some View {
+        let missing = group.missing(from: FollowingStore.Snapshot(account))
+        if !missing.isEmpty, account.isFullAccount {
+            Button("Refollow all") { confirmation = missing }
+                .buttonStyle(.borderedProminent)
+                .padding()
+                .alert("Refollow all?", isPresented: Binding(get: { confirmation != nil },
+                    set: { if !$0 { confirmation = nil } }), presenting: confirmation) { selected in
+                    Button("Refollow all") {
+                        if !FollowingGuardian.shared.followingStore.refollow(group, confirmed: selected, on: account) {
+                            changed = true
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: { selected in
+                    if selected.count == 1 { Text("You’ll publicly follow 1 person.") }
+                    else { Text("You’ll publicly follow \(selected.count) people.") }
+                }
+                .alert("Couldn’t refollow", isPresented: $changed) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text("Check your current follows and try again when your list is ready.") }
+        }
     }
 }

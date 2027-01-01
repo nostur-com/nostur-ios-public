@@ -427,7 +427,7 @@ Pass the account and exact event IDs through navigation. Resolve that selection 
 
 ### 6C. Refollow from Notifications
 
-**Refollow all** confirms the current missing count, rechecks the account and latest membership, then adds only missing people in one batch. Preserve unrelated edits. Handle failed signatures and retries without claiming success. Follow existing navigation and sheet injection rules.
+**Refollow all** confirms how many people will be followed publicly. Recheck the exact selected keys, account, receipt IDs and protected revision before saving one edit. Exclude current public follows, private follows and the account itself. A changed selection needs fresh confirmation. A signing failure or a 60-second remote signer timeout offers Retry against the same saved revision. Recheck the account, list and publication queue before retrying.
 
 **Gate** — Test after profile cache cleanup, restart, duplicate delivery, later follows and unfollows, account switching and offline recovery. A failed recovery write must leave the protected list untouched.
 
@@ -435,7 +435,7 @@ Pass the account and exact event IDs through navigation. Resolve that selection 
 
 Apply only to validated, newer, external events for a known baseline. Ignore stale events and duplicates. Resolve same-time versions consistently. Match known Nostur edits and pending changes before computing differences. Compare actual missing keys, including when the total count stays the same. Never infer removals from a missing response.
 
-Proposed starting rules, evaluated in order for a complete event. A cumulative wipe overrides routine handling.
+Use these rules for an active account with a verified protected list, a matching prior signed event and a newer signed replacement. A missing baseline, conflicting history, uncertain save or pending local publication keeps Guardian review in place. A cumulative wipe overrides routine handling.
 
 | Change | Result |
 | --- | --- |
@@ -446,11 +446,15 @@ Proposed starting rules, evaluated in order for a complete event. A cumulative w
 | At least 10 missing and at least half the protected set missing | Guardian |
 | Other removals, including 300 to 250 | Quiet recoverable notification |
 
-Evaluate the same rules against a recent protected baseline to catch successive small wipes. Start with a rolling 24-hour window for testing. Exclude confirmed removals and explicit Nostur actions. Retain the pre-loss set for recovery, including earlier automatic removals. Test the window against legitimate cleanup before release.
+Evaluate the same rules against a recent protected baseline to catch successive small wipes. Use a rolling 24-hour window measured from the time of automatic acceptance in the recovery receipt. Reading a notice does not reset this window. Exclude confirmed removals and explicit Nostur actions. Retain the pre-loss set for recovery, including earlier automatic removals. Test the window against legitimate cleanup before release.
 
 For suspicious changes keep new additions and hold removals. Bind the decision to account and revision. **Restore** republishes the protected set plus additions. **Ignore** keeps it without publishing. **Accept removals** applies only the reviewed difference after saving recovery data. Re-evaluate if newer changes arrived while the dialog was open.
 
 **Gate** — Cover 1→0, 5→4, 5→0, 100→97, 300→250, 1,000→800, 40→5, 1,000→1, 100→100 with 90 replacements, exact threshold boundaries and gradual loss. Test delayed own-event sync, stale relays and multiple devices processing the same event.
+
+**6C and 7 verification.** All 124 focused simulator tests passed. A 1,000-person list dropped to 800, then 600, then 500 with one additional follow. Guardian held the final change and Restore queued all 1,001 public follows, preserving hashtags and excluding the private follow. Replacing 250 people twice also triggered review despite an unchanged total. Tests covered stale delivery after restart, the 24-hour cutoff, duplicate delivery, changed confirmation and a failed signature followed by Retry.
+
+Simulator build `209bfd8f` launched. The iPhone 18 Pro Max build installed and its process was verified after launch. No real-account follow changes were initiated for testing. Before retiring legacy writes, verify the populated notice and Refollow all interaction, offline signer recovery and delayed delivery of the same removal on Mac and iPhone with a disposable account.
 
 ## 8. Retire legacy use gradually
 

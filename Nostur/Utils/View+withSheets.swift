@@ -165,12 +165,12 @@ struct WithSheets: ViewModifier {
                 self.removed = removed
                 self.restoreContactSheet = true
             }
-            .confirmationDialog("It looks like \(removed?.pubkeys.count ?? 0) contacts were removed from your following list, perhaps from another nostr app\(removed?.namesString != nil ? ": \(removed?.namesString ?? "")" : "")", isPresented: $restoreContactSheet, titleVisibility: .visible,  actions: {
-                Button("Remove \(removed?.pubkeys.count ?? 0) contacts", role: .destructive) {
+            .confirmationDialog(removed?.reviewTitle ?? "", isPresented: $restoreContactSheet, titleVisibility: .visible,  actions: {
+                Button("Accept removals", role: .destructive) {
                     guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
                     FollowingGuardian.shared.resolve(removed, on: account, action: .remove)
                 }
-                Button("Restore \(removed?.pubkeys.count ?? 0) contacts") {
+                Button("Restore \(removed?.restoreCount ?? 0) contacts") {
                     guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
                     FollowingGuardian.shared.resolve(removed, on: account, action: .restore)
                 }
@@ -513,6 +513,17 @@ struct RemovedPubkeys: Identifiable {
     let pubkeys:Set<String>
     let id = UUID()
     var namesString: String?
+    var earlierRemovals: Set<String> = []
+    var restoreCount: Int { pubkeys.union(earlierRemovals).count }
+    var reviewTitle: String {
+        if !earlierRemovals.isEmpty {
+            return String(localized: "\(restoreCount) people were removed from Following in the last 24 hours. Restore them all?")
+        }
+        if let namesString, !namesString.isEmpty {
+            return String(localized: "Removed from Following — \(namesString)")
+        }
+        return String(localized: "\(pubkeys.count) people were removed from Following. Restore them?")
+    }
 }
 
 struct ReportPost: Identifiable {

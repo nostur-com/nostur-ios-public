@@ -1252,6 +1252,159 @@ extension FollowListProtectionTests {
         await store.waitForEdits()
     }
 
+    func testGuardianThresholds() {
+        for (before, missing, after, expected) in [
+            (1,1,0,false), (5,1,4,false), (5,5,0,true), (100,3,97,false),
+            (300,50,250,false), (1000,200,800,false), (40,35,5,true),
+            (1000,999,1,true), (100,90,100,true), (20,10,10,true),
+            (21,10,11,false), (18,9,9,false), (5,0,10,false)
+        ] {
+            XCTAssertEqual(FollowingRemovalPolicy.suspicious(before: before, missing: missing, after: after), expected)
+        }
+    }
+
+    private func deliver(_ people: Set<String>, to account: CloudAccount, at offset: Int) async throws {
+        let json = try list(of: account, follows: people.sorted(), hashtags: ["kept"], createdAt: 1_700_000_000 + offset)
+        guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(json.utf8)))
+        await guardian.followingStore.waitForEdits()
+    }
+
+    func testCumulativeWipeRestoresEarlierLossesAndKeepsAddition() async throws {
+        try await withProtectedReviewAccount { account, container, root, original, hidden in
+            let owner = account.publicKey, store = guardian.followingStore
+            let writer = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(writer)
+            store.recoverInterruptedEdits([account], using: writer)
+            await store.waitForEdits()
+            let sorted = original.sorted()
+            for count in [1000, 800, 600] {
+                let people = Set(sorted.prefix(count))
+                try await deliver(people, to: account, at: 1000 - count)
+                XCTAssertNil(store.reviews[owner])
+                XCTAssertEqual(account.followingPubkeys, people)
+            }
+            let added = pubkey()
+            try await deliver(Set(sorted.prefix(500)).union([added]), to: account, at: 500)
+            let review = try XCTUnwrap(store.reviews[owner])
+            XCTAssertEqual(review.earlierRemovals.count, 400)
+            XCTAssertEqual(review.restoreCount, 500)
+            XCTAssertEqual(account.followingPubkeys.count, 601)
+            XCTAssertNil(publishedList(of: account))
+            guardian.resolve(review, on: account, action: .restore)
+            await store.waitForEdits()
+            XCTAssertNil(store.reviews[owner])
+            XCTAssertEqual(account.followingPubkeys, original.union([added]))
+            XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+            let event = try XCTUnwrap(Unpublisher.shared.queuedContactList(of: owner))
+            XCTAssertEqual(Set(event.pTags()), original.union([added]))
+            XCTAssertEqual(Set(event.tTags()), ["kept"])
+        }
+    }
+
+    func testGradualReplacementsCannotHideHalfTheOriginalList() async throws {
+        try await withProtectedReviewAccount { account, container, root, original, _ in
+            let store = guardian.followingStore
+            let writer = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(writer)
+            store.recoverInterruptedEdits([account], using: writer)
+            await store.waitForEdits()
+            let sorted = original.sorted()
+            let additions = (1001...1500).map { String(format: "%064x", $0) }
+            for n in [0, 250, 500] {
+                let replacement = Set(sorted.dropFirst(n)).union(additions.prefix(n))
+                try await deliver(replacement, to: account, at: n)
+                if n < 500 { XCTAssertNil(store.reviews[account.publicKey]) }
+            }
+            let review = try XCTUnwrap(store.reviews[account.publicKey])
+            XCTAssertEqual(review.restoreCount, 500)
+            XCTAssertTrue(account.followingPubkeys.isSuperset(of: additions))
+            XCTAssertNil(publishedList(of: account))
+        }
+    }
+
+    func testQuietLossWindowAndStaleListAfterRestart() async throws {
+        try await withProtectedReviewAccount { account, container, root, original, _ in
+            let owner = account.publicKey, store = guardian.followingStore
+            let writer = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(writer)
+            store.recoverInterruptedEdits([account], using: writer)
+            await store.waitForEdits()
+            let sorted = original.sorted()
+            for offset in 0...2 {
+                try await deliver(Set(sorted.dropFirst(offset)), to: account, at: offset)
+            }
+            let latest = try XCTUnwrap(store.latest[owner])
+            let history = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+            let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
+            XCTAssertEqual(notices.count, 2)
+            let last = try XCTUnwrap(notices.compactMap { $0.receipt.automaticAt }.max())
+            let context = container.viewContext
+            XCTAssertEqual(try FollowingRemovalReceipt.recentLosses(owner: owner, now: last, history: history,
+                                                                    in: context).people, Set(sorted.prefix(2)))
+            XCTAssertTrue(try FollowingRemovalReceipt.recentLosses(owner: owner, now: last.addingTimeInterval(86400),
+                                                                   history: history, in: context).people.isEmpty)
+            store.forget(owner)
+            await store.waitForEdits()
+            let restarted = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(restarted)
+            guardian.accountChanged(to: account)
+            store.recoverInterruptedEdits([account], using: restarted)
+            await store.waitForEdits()
+            try await deliver(original, to: account, at: 0)
+            XCTAssertNil(store.latest[owner])
+            XCTAssertTrue(account.followingPubkeys == Set(sorted.dropFirst(2)))
+            guardian.receivedNewContactList(latest)
+            await store.waitForEdits()
+            XCTAssertEqual(store.latest[owner]?.id, latest.id)
+            XCTAssertNil(store.reviews[owner])
+            XCTAssertTrue(account.followingPubkeys == Set(sorted.dropFirst(2)))
+        }
+    }
+
+    func testQuietRemovalReplayAndRefollowSigningRetry() async throws {
+        try await withProtectedReviewAccount { account, container, root, original, hidden in
+            let owner = account.publicKey, store = guardian.followingStore
+            let writer = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(writer)
+            store.recoverInterruptedEdits([account], using: writer)
+            await store.waitForEdits()
+            let removed = Set(original.sorted().prefix(3))
+            try await deliver(original, to: account, at: 0)
+            try await deliver(original.subtracting(removed), to: account, at: 1)
+            let latest = try XCTUnwrap(store.latest[owner])
+            guardian.receivedNewContactList(latest)
+            await store.waitForEdits()
+            try await deliver(original, to: account, at: 0)
+            XCTAssertNil(store.reviews[owner])
+            XCTAssertEqual(account.followingPubkeys, original.subtracting(removed))
+            let groups = try await FollowingRemovalGroup.load(owner, in: container)
+            XCTAssertEqual(groups.count, 1)
+            let group = try XCTUnwrap(groups.first)
+            XCTAssertFalse(store.refollow(group, confirmed: Set(removed.prefix(1)), on: account))
+            XCTAssertTrue(store.refollow(group, confirmed: removed, on: account))
+            XCTAssertFalse(store.refollow(group, confirmed: removed, on: account))
+            await store.waitForEdits()
+            XCTAssertEqual(account.followingPubkeys, original)
+            XCTAssertEqual(account.privateFollowingPubkeys, [hidden])
+            let item = try XCTUnwrap(Unpublisher.shared.queue.first { $0.nEvent.publicKey == owner })
+            let saved = try XCTUnwrap(item.savedEdit)
+            XCTAssertTrue(saved.refollow)
+            Unpublisher.shared.queue.removeAll { $0.nEvent.publicKey == owner }
+            let request = UUID()
+            store.signing[owner] = (request, item.removals)
+            await account.finishContactListSignature(item.nEvent, owner: owner, request: request,
+                                                     expectedID: "wrong", saved: saved)
+            XCTAssertNil(publishedList(of: account))
+            guard case .refollowFailed(let retry) = alerts.last else { return XCTFail("Missing retry") }
+            retry()
+            retry()
+            for _ in 0..<100 where publishedList(of: account) == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+            let events = Unpublisher.shared.queue.filter { $0.nEvent.publicKey == owner }
+            XCTAssertEqual(events.count, 1)
+            XCTAssertEqual(Set(try XCTUnwrap(events.first).nEvent.pTags()), original)
+        }
+    }
+
     func testLegacyAdditionRequiresMatchingLiveListAndSurvivesRestart() async throws {
         try await withProtectedReviewAccount { account, container, root, original, hidden in
             let owner = account.publicKey, added = pubkey()

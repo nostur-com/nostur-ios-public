@@ -9,16 +9,21 @@ struct FollowingRemovalReceipt: Codable, Equatable, Sendable {
     let eventID: String
     let timestamp: Int
     let beforeID: UUID
+    // Absent on explicit Guardian decisions and receipts from older builds.
+    let automaticAt: Date?
+    private let baselineCount: Int?
     private let packed: Data
 
     var noticeID: FollowingNoticeID { .init(owner: owner, value: "removal-v1-" + eventID) }
 
-    init(before: FollowingMigration.Revision, event: NEvent, missing: Set<String>) throws {
+    init(before: FollowingMigration.Revision, event: NEvent, missing: Set<String>, automaticAt: Date? = nil, baselineCount: Int? = nil) throws {
         guard event.publicKey == before.owner, event.kind == .contactList,
               try event.verified(logInvalidID: false), !missing.isEmpty,
               try before.unpack().subtracting(event.pTags()) == missing
         else { throw FollowingMigration.Failure.sourceChanged }
         owner = before.owner
+        self.automaticAt = automaticAt
+        self.baselineCount = baselineCount
         beforeID = before.id
         eventID = event.id
         timestamp = event.createdAt.timestamp
@@ -77,6 +82,43 @@ struct FollowingRemovalReceipt: Codable, Equatable, Sendable {
     struct Notice: Equatable, Sendable {
         let receipt: FollowingRemovalReceipt
         let isRead: Bool
+    }
+
+    // Read markers and the relay's clock must not shorten the protection window.
+    static func recentLosses(owner: String, now: Date, history: FollowingRecoveryHistory,
+                             in context: NSManagedObjectContext) throws -> (people: Set<String>, baseline: Int?) {
+        let request = CloudTask.fetchRequest()
+        request.predicate = NSPredicate(format: "accountPubkey_ == %@ AND type_ == %@",
+                                        owner, CloudTask.CloudTaskType.followingRemoval.rawValue)
+        let entries = history.earlier + [history.current]
+        var result = Set<String>()
+        var first: (date: Date, count: Int)?
+        var seen = [String: Self]()
+        for task in try context.fetch(request) {
+            let receipt = try decode(task)
+            if let previous = seen[receipt.eventID], !previous.agrees(with: receipt) {
+                throw FollowingMigration.Failure.conflictingRows
+            }
+            seen[receipt.eventID] = receipt
+            guard let date = receipt.automaticAt, now.timeIntervalSince(date) < 86400 else { continue }
+            var removed = try receipt.removed()
+            // A later explicit unfollow or a refollow supersedes this loss.
+            if let index = entries.firstIndex(where: { $0.revision.id == receipt.beforeID }) {
+                for entry in entries.dropFirst(index + 1) {
+                    removed.subtract(try entry.revision.unpack())
+                    for publication in (entry.publications ?? []) + (entry.merge?.publications ?? []) {
+                        removed.subtract(publication.edits.removed)
+                        removed.subtract(publication.edits.added)
+                    }
+                }
+            }
+            if !removed.isEmpty, let count = receipt.baselineCount, count >= removed.count,
+               first.map({ (date, count) < ($0.date, $0.count) }) ?? true {
+                first = (date, count)
+            }
+            result.formUnion(removed)
+        }
+        return (result, first?.count)
     }
 
     static func notices(owner: String, in container: NSPersistentContainer) async throws -> [Notice] {
