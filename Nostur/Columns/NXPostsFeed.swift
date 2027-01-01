@@ -1837,6 +1837,9 @@ struct NXPostsFeed: View {
     private let posts: [NRPost]
     private let vmInner: NXColumnViewModelInner
 
+    @Environment(\.locale) private var summaryLocale
+    @Environment(\.scenePhase) private var summaryPhase
+    @State private var summaryLanguage: String?
     @State private var updateIsAtTopSubscription: AnyCancellable?
     @StateObject private var layoutStabilizer = NXFeedLayoutStabilizer()
 #if DEBUG
@@ -1935,7 +1938,7 @@ struct NXPostsFeed: View {
 
             ForEach(posts, id: \.feedRowID) { nrPost in
                 NXListRow(nrPost: nrPost, vm: vm) {
-                    PostOrThread(nrPost: nrPost, theme: theme)
+                    PostOrThread(nrPost: nrPost, theme: theme, summaryLanguage: summaryLanguage)
                         .environment(\.availableHeight, availableHeight)
                         .environment(\.availableWidth, availableWidth)
                         .environment(
@@ -1985,6 +1988,11 @@ struct NXPostsFeed: View {
             }
         }
         .modifier(MacColumnScrollEdgeEffectModifier())
+        .task(id: summaryPhase == .active ? summaryLocale.identifier : nil) {
+            guard #available(iOS 26, macCatalyst 26, *), summaryPhase == .active else { return }
+            let language = await OnDevicePostModel.shared.available(language: summaryLocale.identifier) ? summaryLocale.identifier : nil
+            if !Task.isCancelled, summaryLanguage != language { summaryLanguage = language }
+        }
         .withContainerTopOffsetEnvironmentKey()
         .scrollOffsetID(vm.columnVMid)
         .environment(\.defaultMinListRowHeight, 50)

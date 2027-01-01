@@ -36,6 +36,8 @@ struct PostMenu: View {
     @State private var isFullAccount = false
     @State private var isFollowing = false
     @State private var showPinThisPostConfirmation = false
+    @Environment(\.locale) private var locale
+    @State private var explanationLanguage: String?
     
     init(postMenuContext: PostMenuContext) {
         self.postMenuContext = postMenuContext
@@ -139,6 +141,15 @@ struct PostMenu: View {
                         Label {
                             if translation.source == nil { Text("Translate") } else { Text("Show original") }
                         } icon: { Image(systemName: "translate") }
+                    }
+                }
+                if #available(iOS 26, macCatalyst 26, *), let explanationLanguage {
+                    NavigationLink {
+                        PostExplanationView(post: nrPost, language: explanationLanguage)
+                            .environment(\.theme, theme)
+                    } label: {
+                        Label("Explain this post", systemImage: "sparkles")
+                            .foregroundColor(theme.accent)
                     }
                 }
                 if !isOwnPost {
@@ -301,6 +312,13 @@ struct PostMenu: View {
             
         }
         .contentMarginsTopCompat(0)
+        .task(id: nrPost.id) {
+            guard #available(iOS 26, macCatalyst 26, *),
+                  PostModelSelection.current().canExplain(nrPost) else { return }
+            let preference = UserDefaults.standard.string(forKey: PostLanguages.targetKey) ?? ""
+            let language = await OnDevicePostModel.shared.explanationLanguage(preference: preference, fallback: locale.identifier)
+            if !Task.isCancelled { explanationLanguage = language }
+        }
 
 //        .scrollContentBackgroundHidden()
 //        .background(theme.listBackground)
@@ -426,7 +444,17 @@ struct PostTranslationButton: View {
     }
 }
 
+struct FeedThreadSummaryTarget {
+    let id: String
+    let language: String
+}
+
+extension EnvironmentValues {
+    @Entry var feedThreadSummary: FeedThreadSummaryTarget? = nil
+}
+
 struct PostMenuButton: View {
+    @Environment(\.feedThreadSummary) private var summary
     @Environment(\.postTranslation) private var translation
     @Environment(\.pinnedPostId) var pinnedPostId
     @Environment(\.repostMenuTarget) private var repostMenuTarget
@@ -435,6 +463,10 @@ struct PostMenuButton: View {
     
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
+            if #available(iOS 26, macCatalyst 26, *), let summary, summary.id == nrPost.id,
+               nrPost.replyToId != nil || nrPost.replyToRootId != nil {
+                FeedThreadSummaryButton(post: nrPost, parents: nrPost.postOrThreadAttributes.parentPosts, language: summary.language)
+            }
             PostTranslationButton(eventID: nrPost.id)
             menuButton
         }

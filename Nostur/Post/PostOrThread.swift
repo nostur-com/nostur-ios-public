@@ -17,13 +17,15 @@ struct PostOrThread: View { //, Equatable {
     @Environment(\.nxViewingContext) private var nxViewingContext
     
     private let nrPost: NRPost
+    private let summaryLanguage: String?
     private var theme: Theme
     @ObservedObject private var postOrThreadAttributes:  PostOrThreadAttributes
     private var rootId: String? = nil
     @ObservedObject private  var settings: SettingsStore = .shared
     @State private var attemptedMissingReplyFetchIds: Set<String> = []
     
-    init(nrPost: NRPost, theme: Theme, rootId: String? = nil) {
+    init(nrPost: NRPost, theme: Theme, rootId: String? = nil, summaryLanguage: String? = nil) {
+        self.summaryLanguage = summaryLanguage
         self.nrPost = nrPost
         self.postOrThreadAttributes = nrPost.postOrThreadAttributes
         self.rootId = rootId
@@ -75,7 +77,10 @@ struct PostOrThread: View { //, Equatable {
                 }
 
                 Box(nrPost: nrPost) {
-                    PostRowDeletable(nrPost: nrPost, missingReplyTo: nrPost.replyToPostOrZapId != rootId && nrPost.replyToPostOrZapId != nil && visibleParentPosts.isEmpty, connect: nrPost.replyToPostOrZapId != nil ? .top : nil, fullWidth: settings.fullWidthImages, isDetail: false, theme: theme)
+                    PostRowDeletable(nrPost: nrPost, missingReplyTo: false, connect: nrPost.replyToPostOrZapId != nil ? .top : nil, fullWidth: settings.fullWidthImages, isDetail: false, theme: theme)
+                        .environment(\.feedThreadSummary, summaryLanguage.map {
+                            FeedThreadSummaryTarget(id: nrPost.id, language: $0)
+                        })
                 }
                 .fixedSize(horizontal: false, vertical: true) // Needed or we get whitespace, equal height posts
             }

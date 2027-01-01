@@ -2362,6 +2362,26 @@
         }
       }
     },
+    "%@%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      }
+    },
+    "%@%@ " : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@ "
+          }
+        }
+      }
+    },
     "%@%@ sats" : {
       "localizations" : {
         "en" : {
@@ -6463,6 +6483,12 @@
         }
       }
     },
+    "About this explanation" : {
+
+    },
+    "About this summary" : {
+
+    },
     "About your year" : {
       "localizations" : {
         "es" : {
@@ -9071,6 +9097,9 @@
         }
       }
     },
+    "Another poster" : {
+
+    },
     "Answer" : {
       "comment" : "Placeholder for a poll answer",
       "localizations" : {
@@ -10760,6 +10789,19 @@
         }
       }
     },
+    "Based on %lld of %lld replies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Based on %1$lld of %2$lld replies"
+          }
+        }
+      }
+    },
+    "Based on %lld replies" : {
+
+    },
     "Based on your selection, the following relay set will be published so others can reach account: %@." : {
       "localizations" : {
         "es" : {
@@ -11861,6 +11903,9 @@
           }
         }
       }
+    },
+    "Cancel summary" : {
+
     },
     "Cancel upload" : {
       "localizations" : {
@@ -16115,6 +16160,9 @@
           }
         }
       }
+    },
+    "Conversation summary" : {
+
     },
     "Conversations" : {
       "comment" : "Accessibility label for conversations with you on a profile\nFilter for conversations with you on a profile",
@@ -22338,6 +22386,12 @@
         }
       }
     },
+    "Explain this post" : {
+
+    },
+    "Explaining post…" : {
+
+    },
     "Explore" : {
       "comment" : "Button to go to the Explore tab\nFeed title\nTab title for the Explore feed",
       "localizations" : {
@@ -24665,6 +24719,9 @@
           }
         }
       }
+    },
+    "Generated on device. Interpretations can be wrong." : {
+
     },
     "get_public_key" : {
       "localizations" : {
@@ -35451,6 +35508,9 @@
         }
       }
     },
+    "One unread notice" : {
+
+    },
     "One year ago today" : {
       "localizations" : {
         "es" : {
@@ -35582,6 +35642,9 @@
           }
         }
       }
+    },
+    "Only part of the conversation fit in this summary." : {
+
     },
     "Only posts from people you follow" : {
       "localizations" : {
@@ -42932,6 +42995,12 @@
     "Refreshing This day on nostr" : {
 
     },
+    "Regenerate explanation" : {
+
+    },
+    "Regenerate summary" : {
+
+    },
     "Regular in the replies" : {
       "localizations" : {
         "es" : {
@@ -50151,6 +50220,9 @@
         }
       }
     },
+    "Show original" : {
+
+    },
     "Show people who chose this answer" : {
       "localizations" : {
         "es" : {
@@ -51253,6 +51325,9 @@
         }
       }
     },
+    "Some earlier posts weren’t available." : {
+
+    },
     "Some embedded posts were unavailable." : {
       "localizations" : {
         "es" : {
@@ -51362,6 +51437,9 @@
           }
         }
       }
+    },
+    "Some posts didn’t meet your trust or content settings." : {
+
     },
     "Some private blocks could not be read by this device." : {
       "localizations" : {
@@ -51539,6 +51617,9 @@
         }
       }
     },
+    "someone" : {
+
+    },
     "Someone's Feed" : {
       "comment" : "Feed title",
       "localizations" : {
@@ -51670,6 +51751,9 @@
           }
         }
       }
+    },
+    "Source replies" : {
+
     },
     "Spam" : {
       "comment" : "Menu item in choice list",
@@ -52270,6 +52354,15 @@
           }
         }
       }
+    },
+    "Summarize conversation" : {
+
+    },
+    "Summarize thread" : {
+
+    },
+    "Summarizing thread…" : {
+
     },
     "Support people who curate high quality lists by zapping them" : {
       "localizations" : {
@@ -53214,6 +53307,9 @@
           }
         }
       }
+    },
+    "The author" : {
+
     },
     "The Blossom upload timed out. Check your connection or try another Blossom server." : {
       "localizations" : {
@@ -54366,6 +54462,9 @@
         }
       }
     },
+    "There aren’t enough eligible posts to summarize this thread." : {
+
+    },
     "There was a problem, could not send sats" : {
       "comment" : "Error message",
       "localizations" : {
@@ -55214,6 +55313,9 @@
         }
       }
     },
+    "This post or its context is no longer available for explanation." : {
+
+    },
     "This profile wasn’t saved in the snapshot." : {
       "localizations" : {
         "es" : {
@@ -55678,6 +55780,9 @@
           }
         }
       }
+    },
+    "Thread summary" : {
+
     },
     "Three columns" : {
       "localizations" : {
@@ -56621,6 +56726,9 @@
           }
         }
       }
+    },
+    "Translate" : {
+
     },
     "Trim" : {
       "localizations" : {
@@ -61613,6 +61721,9 @@
           }
         }
       }
+    },
+    "Your block or mute settings excluded some posts from this summary." : {
+
     },
     "Your choice" : {
       "localizations" : {

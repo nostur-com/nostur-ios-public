@@ -27,6 +27,15 @@ struct PostDetailView: View {
         self.navTitleHidden = navTitleHidden
     }
     
+    @ViewBuilder private var detailReplies: some View {
+        let replies = ThreadReplies(nrPost: nrPost)
+        if #available(iOS 26, macCatalyst 26, *), nrPost.kind == 1 {
+            replies.modifier(ThreadSummarySection(post: nrPost))
+        } else {
+            replies
+        }
+    }
+
     var body: some View {
         GeometryReader { geometry in
             ScrollViewReader { proxy in
@@ -61,7 +70,7 @@ struct PostDetailView: View {
                         }
                         else if didLoad {
                             // NORMAL REPLIES TO A POST
-                            ThreadReplies(nrPost: nrPost)
+                            detailReplies
                                 .environment(\.nxViewingContext, [.selectableText, .postReply, .detailPane])
                         }
                     }
