@@ -348,6 +348,40 @@ struct FollowingRecoveryHistory: Codable, Sendable {
                            boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
     }
 
+    // A late legacy write can replay an ancestor after this device has
+    // already accepted a removal. Require the complete, removal-only path
+    // from that exact ancestor to the signed head, including the local tip.
+    mutating func repairAncestor(_ row: LegacyFollowingRow, remote: Self, event: NEvent,
+                                 receipts: [FollowingRemovalReceipt]) throws {
+        let source = FollowingMigration(owner: event.publicKey, rows: [row])
+        let local = earlier + [current]
+        let chain = remote.earlier + [remote.current]
+        guard pending == nil, review == nil, mirrorIntent == nil, rootAliases == nil,
+              relayGuard?.boundary?.precedesOrMatches(event) ?? (relayGuard == nil),
+              local.count <= chain.count, zip(local, chain).allSatisfy({ a, b in
+                  a == b || (a.parentID == nil && b.parentID == nil && a.revision == b.revision)
+              }), let index = try earlier.lastIndex(where: { try source.prepare(id: $0.revision.id) == $0.revision })
+        else { throw FollowingMigration.Failure.sourceChanged }
+        let base = earlier[index].revision
+        let people = try base.unpack()
+        let final = try remote.current.revision.unpack()
+        guard final.isStrictSubset(of: people), final.isDisjoint(with: try source.membership().silent),
+              chain.dropFirst(index + 1).allSatisfy({ entry in
+                  entry.revision.hashtags == base.hashtags && entry.publications?.allSatisfy {
+                      $0.edits == Edits(removed: $0.edits.removed) && !$0.edits.removed.isEmpty
+                  } != false
+              }) else { throw FollowingMigration.Failure.sourceChanged }
+        var candidate = self
+        candidate.current = earlier[index]
+        candidate.earlier = Array(earlier.prefix(index))
+        try candidate.advance(to: remote, event: event, receipts: receipts)
+        candidate.relayGuard = .init(edits: .init(removed: people.subtracting(final)),
+                                     boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
+        candidate.mirrorIntent = .init(before: row, target: remote.current.revision.id,
+                                       silent: try source.membership().silent)
+        self = candidate
+    }
+
     // A proposed rotation is not permission to drop anything. Keep the
     // merge parents until a later accepted edit has superseded the merge.
     func pruningCandidates(required: Set<UUID>) -> Set<UUID> {
@@ -697,6 +731,13 @@ actor FollowingRecoveryBuffer {
 
     private var checkingRetention = false
     private var storeUpdateInProgress = false
+
+    func repairAncestor(_ row: LegacyFollowingRow, remote: History, event: NEvent,
+                        receipts: [FollowingRemovalReceipt]) throws {
+        var next = history
+        try next.repairAncestor(row, remote: remote, event: event, receipts: receipts)
+        try save(next, now: Date())
+    }
 
     func advance(to remote: History, event: NEvent, receipts: [FollowingRemovalReceipt], repair: LegacyFollowingRow? = nil) throws {
         var next = history

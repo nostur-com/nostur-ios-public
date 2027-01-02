@@ -230,6 +230,20 @@ final class CloudFollowingStorageTests: XCTestCase {
         account.invalidateFollowingCaches()
         XCTAssertEqual(account.followingPubkeys, left)
         try await restarted.verify(revision.id, owner: owner, row: LegacyFollowingRow(account))
+        // A second stale CloudAccount delivery after the two devices
+        // already agree must not make the removed people look followed.
+        account.followingPubkeys = people
+        try context.save()
+        let stale = LegacyFollowingRow(account)
+        do {
+            _ = try await restarted.resolveIncoming(signed, row: stale, stillCurrent: { true })
+            XCTFail("The pre-removal relay list cannot authorize repair")
+        } catch is FollowingMigration.Failure {}
+        let replayed = try await restarted.resolveIncoming(event, row: stale, stillCurrent: { true })
+        XCTAssertEqual(replayed, .aligned(revision.id))
+        context.refresh(account, mergeChanges: false)
+        account.invalidateFollowingCaches()
+        XCTAssertEqual(account.followingPubkeys, left)
         let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: store)
         XCTAssertEqual(notices.count, 1)
         XCTAssertEqual(try notices.first?.receipt.removed(), removed)

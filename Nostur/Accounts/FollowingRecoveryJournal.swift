@@ -441,6 +441,25 @@ extension FollowingParallelCopy {
         }
 
         guard aliases.isEmpty else { throw FollowingMigration.Failure.conflictingRows }
+        if let saved, saved.pending == nil, !saved.earlier.isEmpty,
+           saved.mirrorIntent == nil, saved.review == nil,
+           let legacy = try? FollowingMigration(owner: owner, rows: [row]).prepare(id: saved.current.revision.id),
+           legacy.packedKeys.count > saved.current.revision.packedKeys.count,
+           saved.earlier.contains(where: { $0.revision.packedKeys == legacy.packedKeys && $0.revision.hashtags == legacy.hashtags }),
+           let remote = try? await CloudFollowingStorage.reviewHistory(owner: owner, row: row, in: store),
+           remote.current.revision.id == heads[0], try remote.current.revision.unpack() == Set(event.pTags()),
+           remote.current.revision.id == saved.current.revision.id ||
+             remote.earlier.contains(where: { $0.revision == saved.current.revision }) {
+            let receipts = try await FollowingRemovalReceipt.notices(owner: owner, in: store).map(\.receipt)
+            let buffer = try await openForResolution(saved)
+            guard await stillCurrent() else { throw FollowingMigration.Failure.sourceChanged }
+            try await buffer.repairAncestor(row, remote: remote, event: event, receipts: receipts)
+            guard await stillCurrent() else { throw FollowingMigration.Failure.sourceChanged }
+            let members = try FollowingMigration(owner: owner, rows: [row]).membership()
+            let repaired = try await mirror(remote.current.revision, replacing: row, silent: members.silent)
+            try await verify(heads[0], owner: owner, row: repaired)
+            return .aligned(heads[0])
+        }
         if saved == nil {
             // A fresh device may have received the merged head before either
             // parent event. Do not feed that stale event to the additive import.

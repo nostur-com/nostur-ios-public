@@ -18,6 +18,12 @@ struct FollowingRemovalGroup: Identifiable, Sendable {
         return Set(people).subtracting(snapshot.people).subtracting(snapshot.silent).subtracting([owner])
     }
 
+    func allows(_ selected: Set<String>, individual: Bool, from snapshot: FollowingStore.Snapshot) -> Bool {
+        let eligible = missing(from: snapshot)
+        return individual ? selected.count == 1 && selected.isSubset(of: eligible)
+                          : !selected.isEmpty && selected == eligible
+    }
+
     static func load(_ owner: String, in container: NSPersistentContainer) async throws -> [Self] {
         let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: container)
         return try groups(owner: owner, notices: notices)
@@ -93,7 +99,8 @@ private struct RemovalProfile: Identifiable, Sendable {
     let id: String
     let name: String?
     let picture: URL?
-    var shortKey: String { String(id.prefix(8)) + "…" + String(id.suffix(6)) }
+    let handle: String?
+    var label: String { name ?? handle ?? String(npub(id).prefix(12)) + "…" }
 
     static func load(_ keys: [String]) async -> [Self] {
         let context = DataProvider.shared().container.newBackgroundContext()
@@ -104,7 +111,7 @@ private struct RemovalProfile: Identifiable, Sendable {
                 let contact = lookup[key]
                 let name = contact?.anyName
                 return Self(id: key, name: name == contact?.authorKey || name?.isEmpty == true ? nil : name,
-                            picture: contact?.pictureUrl)
+                            picture: contact?.pictureUrl, handle: contact?.nip05veried == true ? contact?.nip05 : nil)
             }
         }
     }
@@ -131,52 +138,117 @@ struct FollowingRemovalCard: View {
     @Binding var navPath: NBNavigationPath
     @State private var preview = [RemovalProfile]()
 
-    private var summary: Text {
-        let names = preview.map { $0.name ?? $0.shortKey }
-        if let first = names.first {
-            if group.people.count == 1 { return Text("\(first) was removed from Following.") }
-            if names.count > 1 {
-                if group.people.count == 2 { return Text("\(first) and \(names[1]) were removed from Following.") }
-                if group.people.count == 3 { return Text("\(first), \(names[1]) and one other were removed from Following.") }
-                return Text("\(first), \(names[1]) and \(group.people.count - 2) others were removed from Following.")
-            }
+    @EnvironmentObject private var la: LoggedInAccount
+    @State private var readFailed = false
+
+    private func acknowledge() {
+        guard !group.unread.isEmpty else { return }
+        Task { @MainActor in
+            do { try await FollowingNoticeID.markRead(group.unread, in: DataProvider.shared().container) }
+            catch { readFailed = true }
         }
-        return Text("Removed from Following")
     }
 
     var body: some View {
-        Button {
-            navPath.append(ViewPath.FollowingRemovals(owner: group.owner, eventIDs: group.eventIDs))
-        } label: {
-            HStack(spacing: 12) {
-                HStack(spacing: -10) {
-                    ForEach(preview) { person in
-                        PFP(pubkey: person.id, pictureUrl: person.picture, size: 32)
+        if group.owner == la.pubkey, let first = group.people.first {
+            let single = group.people.count == 1
+            HStack(alignment: .top, spacing: 10) {
+                if single {
+                    Button {
+                        navPath.append(ContactPath(key: first, navigationTitle: preview.first?.name))
+                        acknowledge()
+                    } label: {
+                        PFP(pubkey: first, pictureUrl: preview.first?.picture, size: 44)
+                    }.buttonStyle(.plain)
+                    .accessibilityLabel("View profile")
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Button {
+                        if single {
+                            navPath.append(ContactPath(key: first, navigationTitle: preview.first?.name))
+                            acknowledge()
+                        } else {
+                            navPath.append(ViewPath.FollowingRemovals(owner: group.owner, eventIDs: group.eventIDs))
+                        }
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            if !single {
+                                HStack(spacing: -12) {
+                                    ForEach(group.people.prefix(3), id: \.self) { key in
+                                        PFP(pubkey: key, pictureUrl: preview.first { $0.id == key }?.picture, size: 32)
+                                            .overlay(Circle().stroke(theme.listBackground, lineWidth: 2))
+                                    }
+                                }.accessibilityHidden(true)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                if single {
+                                    Text("You unfollowed \(Text(preview.first?.label ?? String(npub(first).prefix(12)) + "…").bold())")
+                                } else {
+                                    Text("You unfollowed \(group.people.count) people").fontWeight(.semibold)
+                                    Text(preview.map(\.label).formatted(.list(type: .and)))
+                                        .font(.subheadline).foregroundColor(theme.secondary).lineLimit(2)
+                                }
+                            }.multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            HStack(spacing: 5) {
+                                if !group.unread.isEmpty {
+                                    Circle().fill(theme.accent).frame(width: 7, height: 7).accessibilityLabel("Unread")
+                                }
+                                Ago(group.date).font(.caption).foregroundColor(theme.secondary)
+                            }.fixedSize()
+                        }.foregroundColor(theme.primary).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    if single {
+                        RefollowAction(group: group, key: first, account: la.account, inline: true, acknowledge: acknowledge)
                     }
                 }
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    summary.font(.subheadline).foregroundColor(theme.primary)
-                        .multilineTextAlignment(.leading)
-                    HStack(spacing: 6) {
-                        if !group.unread.isEmpty {
-                            Circle().fill(theme.accent).frame(width: 7, height: 7).accessibilityLabel("Unread")
-                        }
-                        Text("View list").foregroundColor(theme.accent)
-                        Ago(group.date).foregroundColor(theme.secondary)
-                    }.font(.caption)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption).foregroundColor(theme.secondary)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(theme.secondaryBackground)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 12).padding(.vertical, 12)
+            .background(theme.listBackground)
+            .task(id: group.people) {
+                preview = []
+                let result = await RemovalProfile.load(Array(group.people.prefix(3)))
+                if !Task.isCancelled { preview = result }
+            }
+            .alert("Couldn’t mark this notification as read", isPresented: $readFailed) {
+                Button("OK", role: .cancel) {}
+            }
         }
-        .buttonStyle(.plain)
-        .task(id: group.eventIDs) {
-            let result = await RemovalProfile.load(Array(group.people.prefix(2)))
-            if !Task.isCancelled { preview = result }
+    }
+}
+
+private struct RefollowAction: View {
+    let group: FollowingRemovalGroup
+    let key: String
+    @ObservedObject var account: CloudAccount
+    var inline = false
+    var acknowledge: () -> Void = {}
+    @ObservedObject private var guardian = FollowingGuardian.shared
+    @Environment(\.theme) private var theme
+    @State private var failed = false
+
+    var body: some View {
+        let snapshot = FollowingStore.Snapshot(account)
+        if snapshot.key == group.owner, !snapshot.silent.contains(key), account.isFullAccount {
+            if guardian.followingStore.awaitingStartup(group.owner) {
+                Text("Checking follows…").font(.caption).foregroundColor(theme.secondary)
+            } else if snapshot.people.contains(key) {
+                Label(inline ? LocalizedStringKey("Following again") : LocalizedStringKey("Following"), systemImage: "checkmark")
+                    .font(.subheadline).foregroundColor(theme.secondary)
+            } else {
+                Button("Refollow") {
+                    if guardian.followingStore.refollow(group, confirmed: [key], on: account, individual: true) {
+                        acknowledge()
+                    } else { failed = true }
+                }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(theme.primary)
+                .foregroundColor(theme.listBackground)
+                .font(.subheadline.weight(.semibold))
+                .accessibilityHint("Publicly follow this person again")
+                .alert("Couldn’t refollow", isPresented: $failed) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text("Check your current follows and try again when your list is ready.") }
+            }
         }
     }
 }
@@ -199,9 +271,6 @@ struct FollowingRemovalDetail: View {
             } else if let people {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        if let group {
-                            RefollowAllButton(group: group, account: la.account)
-                        }
                         ForEach(people) { person in
                             HStack(spacing: 10) {
                                 Button {
@@ -210,15 +279,22 @@ struct FollowingRemovalDetail: View {
                                     HStack {
                                         PFP(pubkey: person.id, pictureUrl: person.picture, size: 40)
                                         VStack(alignment: .leading, spacing: 3) {
-                                            if let name = person.name { Text(name).font(.headline).lineLimit(1) }
-                                            Text(person.shortKey).font(.caption).foregroundColor(theme.secondary)
+                                            Text(person.label).font(.headline).lineLimit(1)
+                                            if let handle = person.handle, handle != person.label {
+                                                Text(handle).font(.caption).foregroundColor(theme.secondary).lineLimit(1)
+                                            }
                                         }
                                         Spacer(minLength: 0)
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain)
-                                FollowButton(pubkey: person.id, forAccountPubkey: owner)
+                                if let group {
+                                    RefollowAction(group: group, key: person.id, account: la.account)
+                                }
                             }.padding(.horizontal, 16).padding(.vertical, 10)
-                            Divider()
+                            Divider().padding(.leading, 66)
+                        }
+                        if let group, group.people.count > 1 {
+                            RefollowAllButton(group: group, account: la.account)
                         }
                     }
                 }
@@ -226,7 +302,7 @@ struct FollowingRemovalDetail: View {
                 Text("This list is unavailable.")
             } else { ProgressView() }
         }
-        .navigationTitle("Removed from Following")
+        .navigationTitle("Unfollowed")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: la.pubkey) {
             guard la.pubkey == owner else { people = nil; return }

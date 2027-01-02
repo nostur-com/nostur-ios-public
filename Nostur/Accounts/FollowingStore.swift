@@ -308,7 +308,8 @@ extension FollowingStore {
     func saving(_ owner: String) -> Bool { pendingEdits[owner] != nil }
 
     @MainActor
-    func refollow(_ group: FollowingRemovalGroup, confirmed: Set<String>, on account: CloudAccount) -> Bool {
+    func refollow(_ group: FollowingRemovalGroup, confirmed: Set<String>, on account: CloudAccount,
+                  individual: Bool = false) -> Bool {
         let key = group.owner
         guard !confirmed.isEmpty, !account.isDeleted, account.isFullAccount,
               account.publicKey == key, AccountsState.shared.activeAccountPublicKey == key,
@@ -316,7 +317,7 @@ extension FollowingStore {
               AccountsState.shared.accounts.contains(where: { $0 === account }),
               !account.objectID.isTemporaryID, writerForAccount(account) != nil,
               signing[key] == nil, !saving(key), Unpublisher.shared.queuedContactList(of: key) == nil,
-              group.missing(from: Snapshot(account)) == confirmed,
+              group.allows(confirmed, individual: individual, from: Snapshot(account)),
               edit(account, adding: confirmed), let edit = pendingEdits[key] else { return false }
         edit.refollow = group
         return true
