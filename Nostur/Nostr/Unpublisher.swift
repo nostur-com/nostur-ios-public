@@ -172,19 +172,17 @@ class Unpublisher {
                 $0.savedEdit?.revision == saved.revision }
         }
         guard stillQueued(), store.canSend(event) else { return }
-        do { try await saved.writer.verify(saved.revision, owner: key, row: saved.row) }
-        catch {
-            guard stillQueued() else { return }
-            // Ordinary Follow/Unfollow already matches CloudAccount. CloudKit
-            // history must not drop that signed kind 3.
-            if !saved.ordinary {
+        if !saved.ordinary {
+            do { try await saved.writer.verify(saved.revision, owner: key, row: saved.row) }
+            catch {
+                guard stillQueued() else { return }
                 queue.removeAll { $0.cancellationId == item.cancellationId }
                 return
             }
         }
         guard stillQueued(), store.canSend(event),
               let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == key }),
-              LegacyFollowingRow(account) == saved.row else { return }
+              saved.ordinary || LegacyFollowingRow(account) == saved.row else { return }
         queue.removeAll { $0.cancellationId == item.cancellationId }
         deliver(event)
     }

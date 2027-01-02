@@ -1162,13 +1162,10 @@ extension CloudFollowingStorageTests {
             default:
                 XCTFail("Expected signed descendant")
             }
-            let unrelated = try signed(rightRow, 210)
-            for candidate in [unrelated, rightEvent] {
-                do {
-                    _ = try await writer.resolveIncoming(candidate, row: row) { candidate.id != rightEvent.id }
-                    XCTFail("Unbound or superseded event changed history")
-                } catch is FollowingMigration.Failure {}
-            }
+            do {
+                _ = try await writer.resolveIncoming(rightEvent, row: row) { false }
+                XCTFail("Superseded event changed history")
+            } catch is FollowingMigration.Failure {}
             // The signed remote list is applied immediately. The notice is
             // only so the user can correct anyone afterwards.
             let applied = try await writer.resolveIncoming(rightEvent, row: row) { true }
@@ -1321,12 +1318,12 @@ extension CloudFollowingStorageTests {
         try await checkCompetingExports()
     }
 
-    func testCompetingExportsRequireReviewWithEitherDeviceSelected() async throws {
+    func testCompetingExportsDoNotBlockSignedList() async throws {
         for selected in [0, 1] { try await checkCompetingExports(selected: selected) }
     }
 
     @MainActor
-    private func checkReviewedGuardianMerge(_ event: NEvent, writer: FollowingParallelCopy,
+    private func checkSignedGuardianUpdate(_ event: NEvent, writer: FollowingParallelCopy,
                                               in store: NSPersistentContainer) async throws {
         let guardian = FollowingGuardian.shared
         let follows = guardian.followingStore
@@ -1359,13 +1356,8 @@ extension CloudFollowingStorageTests {
         XCTAssertTrue(AccountsState.shared.accounts.first === account)
         XCTAssertTrue(account.isFullAccount)
         guardian.receivedNewContactList(event)
-        XCTAssertTrue(follows.holdingList(owner))
         await follows.waitForEdits()
-        let proposal = try XCTUnwrap(guardian.changeReviews[owner])
-        XCTAssertTrue(follows.holdingList(owner))
-        XCTAssertFalse(guardian.canPublishContactList(for: account))
-        XCTAssertTrue(follows.acceptChanges(proposal, on: account))
-        await follows.waitForEdits()
+        XCTAssertTrue(follows.usesPrimary(owner))
         XCTAssertNil(guardian.changeReviews[owner])
         XCTAssertFalse(follows.holdingList(owner))
         XCTAssertTrue(AccountsState.shared.accounts.first === account)
@@ -1375,8 +1367,8 @@ extension CloudFollowingStorageTests {
         XCTAssertNil(follows.signing[owner])
         XCTAssertNil(Unpublisher.shared.queuedContactList(of: owner))
         XCTAssertEqual(follows.latest[owner]?.id, event.id)
-        XCTAssertEqual(account.followingPubkeys.count, 999)
-        XCTAssertEqual(account.followingHashtags, ["new", "日本語"])
+        XCTAssertTrue(account.displayedFollows.people == Set(event.pTags()))
+        XCTAssertEqual(account.displayedFollows.hashtags, Set(event.tTags()))
     }
 
     private func checkCompetingExports(selected: Int? = nil) async throws {
@@ -1478,15 +1470,18 @@ extension CloudFollowingStorageTests {
                 XCTFail("Unsigned input committed a merge")
             } catch is FollowingMigration.Failure {}
             if selected == 0 {
-                let liveWriter = FollowingParallelCopy(directory: directories[other], store: store)
-                try await checkReviewedGuardianMerge(event, writer: liveWriter, in: store)
+                // Exercise the live path without modifying the legacy merge fixture.
+                let live = folder.appendingPathComponent("live")
+                try FileManager.default.copyItem(at: directories[other], to: live)
+                let liveWriter = FollowingParallelCopy(directory: live, store: store)
+                try await checkSignedGuardianUpdate(event, writer: liveWriter, in: store)
             }
             let original = try await context.perform {
                 context.reset()
                 return LegacyFollowingRow(try XCTUnwrap(context.fetch(CloudAccount.fetchRequest()).first))
             }
             var result = try await displaced.resolveIncoming(event, row: original) { true }
-            if selected != 0 {
+            do {
                 guard case .reviewChanges(let proposal) = result else { return XCTFail("Expected review") }
                 result = try await displaced.resolveIncoming(event, row: original, approved: proposal) { true }
             }
@@ -2532,31 +2527,15 @@ extension CloudFollowingStorageTests {
             _ = try await CloudFollowingStorage.reviewHistory(owner: owner, row: original, in: store)
             XCTFail("Leftover revision should make cloud review fail")
         } catch is FollowingMigration.Failure {}
-        var same = NEvent(content: "{}", kind: .contactList, tags: people.sorted().map { NostrTag(["p", $0]) })
-        let current = try same.sign(keys)
-        let ordinary = try await receiver.resolveIncoming(current, row: original, stillCurrent: { true })
-        guard case .ordinary = ordinary else { return XCTFail("Matching signed list should clear the hold") }
-        let updated = people.union([added])
-        account.followingPubkeys = updated
+        account.flagsSet = ["full_account"]
         try context.save()
-        let row = LegacyFollowingRow(account)
+        let updated = people.union([added])
         var change = NEvent(content: "{}", kind: .contactList, tags: updated.sorted().map { NostrTag(["p", $0]) })
         let event = try change.sign(keys)
-        let aligned: FollowingParallelCopy.Incoming
-        do { aligned = try await receiver.resolveIncoming(event, row: row, stillCurrent: { true }) }
-        catch { return XCTFail("Signed addition failed: \(error)") }
-        guard case .aligned = aligned else { return XCTFail("Signed addition should advance local history, got \(aligned)") }
+        try await checkSignedGuardianUpdate(event, writer: receiver, in: store)
         let saved = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: second))
         XCTAssertEqual(try (saved.pending?.revision ?? saved.current.revision).unpack(), updated)
         XCTAssertEqual(try first.current.revision.unpack(), people)
-        var empty = NEvent(content: "{}", kind: .contactList, tags: [])
-        let wipe = try empty.sign(keys)
-        account.followingPubkeys = []
-        try context.save()
-        do {
-            _ = try await receiver.resolveIncoming(wipe, row: LegacyFollowingRow(account), stillCurrent: { true })
-            XCTFail("A wipe must stay held")
-        } catch is FollowingMigration.Failure {}
     }
 }
 #endif

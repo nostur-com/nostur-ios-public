@@ -75,6 +75,8 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         }
     }
     var relayGuard: RelayGuard?
+    // Ordering survives restart even when the relay is behind this device.
+    var acceptedBoundary: RelayGuard.Boundary?
 
     // Keep the journal identity across pruning without retaining its payload.
     private(set) var initialID: UUID?
@@ -661,6 +663,19 @@ actor FollowingRecoveryBuffer {
         try recordAccepted(source)
         // Reversing the entire open group returns to the original tip.
         return history.pending?.revision.id ?? history.current.revision.id
+    }
+
+    func saveMembership(_ snapshot: FollowingStore.Snapshot, boundary: History.RelayGuard.Boundary?) throws {
+        guard history.mirrorIntent == nil, history.review == nil,
+              snapshot.key == history.current.revision.owner,
+              snapshot.people.isDisjoint(with: snapshot.silent) else { throw FollowingMigration.Failure.sourceChanged }
+        let now = Date()
+        var next = history
+        try next.record(FollowingMigration.pack(owner: snapshot.key, id: UUID(), people: snapshot.people,
+                                               hashtags: snapshot.hashtags), at: now)
+        next.acceptedBoundary = boundary ?? history.acceptedBoundary ?? history.relayGuard?.boundary
+        next.relayGuard = nil
+        try save(next, now: now)
     }
 
     func recordAccepted(_ source: FollowingMigration, at date: Date = Date()) throws {

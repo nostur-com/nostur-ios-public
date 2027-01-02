@@ -84,12 +84,12 @@ public class CloudAccount: NSManagedObject {
         let store = FollowingGuardian.shared.followingStore
         let key = publicKey
         guard !store.saving(key) else { return }
-        if let saved, LegacyFollowingRow(self) != saved.row { return }
+        if let saved, !saved.ordinary, LegacyFollowingRow(self) != saved.row { return }
         // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
         let ordinary = saved?.ordinary == true && FollowingGuardian.shared.canApplyOrdinaryFollow(of: self)
         let review = FollowingGuardian.shared.followingStore.reviews[publicKey]
         let reviewAllowsCurrentRow = review.map {
-            $0.pubkeys.isSubset(of: followingPubkeys.union(privateFollowingPubkeys))
+            $0.pubkeys.isSubset(of: displayedFollows.people.union(privateFollowingPubkeys))
         } ?? true
         guard ordinary || !FollowingGuardian.shared.followingStore.awaitingStartup(publicKey),
               ordinary ? reviewAllowsCurrentRow : review == nil,
@@ -111,9 +111,9 @@ public class CloudAccount: NSManagedObject {
         if !restoring { store.record(self, origin: .local) }
         var removals = store.pendingRemovals(for: key)
         removals.people.formUnion(people)
-        removals.people.subtract(followingPubkeys)
+        removals.people.subtract(displayedFollows.people)
         removals.hashtags.formUnion(removingHashtags)
-        removals.hashtags.subtract(followingHashtags)
+        removals.hashtags.subtract(displayedFollows.hashtags)
 
         if isNC {
             let request = UUID()
@@ -176,7 +176,7 @@ public class CloudAccount: NSManagedObject {
                                     expectedID: String, saved: FollowingStore.SavedEdit?) async {
         let store = FollowingGuardian.shared.followingStore
         guard store.signing[key]?.id == request else { return }
-        if let saved {
+        if let saved, !saved.ordinary {
             do { try await saved.writer.verify(saved.revision, owner: key, row: saved.row) }
             catch {
                 if store.signing[key]?.id == request {
@@ -196,16 +196,17 @@ public class CloudAccount: NSManagedObject {
         }
         if let saved {
             guard saved.reviewIsCurrent(owner: key, store: store),
-                  LegacyFollowingRow(self) == saved.row, store.canQueue(signed),
+                  saved.ordinary || LegacyFollowingRow(self) == saved.row, store.canQueue(signed),
                   saved.ordinary ? FollowingGuardian.shared.canApplyOrdinaryFollow(of: self)
                                  : FollowingGuardian.shared.canEditFollows(of: self) else { return }
         }
         let people = Set(signed.pTags()), hashtags = Set(signed.tTags().map { $0.lowercased() })
         // Only re-sign additive changes. A smaller snapshot can be
         // a stale cloud import and must never trigger publication.
-        guard people.isSubset(of: self.followingPubkeys),
-              hashtags.isSubset(of: self.followingHashtags) else { return }
-        guard people == self.followingPubkeys, hashtags == self.followingHashtags else {
+        let current = displayedFollows
+        guard people.isSubset(of: current.people),
+              hashtags.isSubset(of: current.hashtags) else { return }
+        guard people == current.people, hashtags == current.hashtags else {
             self.publishNewContactList(restoring: true, removing: pending.removals.people,
                                        removingHashtags: pending.removals.hashtags)
             return

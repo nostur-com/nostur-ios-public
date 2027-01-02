@@ -909,6 +909,36 @@ extension FollowingParallelCopy {
 
     // Display only. A matching local recovery copy and protected store can
     // establish the last known list before a relay answers, never permission to sign.
+    // The local journal includes edits still in the open group. A new
+    // installation can bootstrap from the separate iCloud records alone.
+    func primaryList(owner: String, row: LegacyFollowingRow, localOnly: Bool = false) async throws
+        -> (FollowingMigration.Revision, FollowingRecoveryHistory.RelayGuard.Boundary?)? {
+        let buffer: FollowingRecoveryBuffer
+        if let current = buffers[owner] {
+            buffer = current
+        } else if let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory) {
+            buffer = try await openForResolution(saved)
+        } else if localOnly {
+            return nil
+        } else if try await hasProtectedRecords(owner) {
+            let history = try await CloudFollowingStorage.reviewHistory(owner: owner, row: row, in: store)
+            // A verified, separately stored list takes precedence over the
+            // compatibility row, which can arrive earlier or later.
+            buffer = try await openForResolution(history)
+        } else {
+            return nil
+        }
+        let state = await buffer.snapshot()
+        if localOnly, state.relayGuard != nil || state.mirrorIntent != nil { return nil }
+        guard state.review == nil, state.mirrorIntent == nil else { throw FollowingMigration.Failure.sourceChanged }
+        return (state.pending?.revision ?? state.current.revision, state.acceptedBoundary ?? state.relayGuard?.boundary)
+    }
+
+    func saveMembership(_ snapshot: FollowingStore.Snapshot, boundary: FollowingRecoveryHistory.RelayGuard.Boundary?) async throws {
+        guard let buffer = buffers[snapshot.key] else { throw FollowingMigration.Failure.missingSource }
+        try await buffer.saveMembership(snapshot, boundary: boundary)
+    }
+
     func startupDisplay(owner: String, row: LegacyFollowingRow) async throws -> FollowingStore.Snapshot? {
         let local: FollowingMigration.Revision
         if let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory) {

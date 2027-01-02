@@ -255,13 +255,15 @@ class AccountManager {
     @MainActor
     static func createContactListEvent(account: CloudAccount) -> NEvent? {
         guard account.privateKey != nil else { return nil }
-        let snapshot = FollowingStore.Snapshot(account)
+        let snapshot = account.displayedFollows
         guard snapshot.people.isDisjoint(with: snapshot.silent) else { return nil }
         let previous = FollowingGuardian.shared.followingStore.latest[snapshot.key]
         var newKind3Event = NEvent(content: previous?.content ?? "", kind: .contactList,
                                    tags: FollowingStore.tags(for: snapshot, previous: previous?.tags ?? []))
-        if let previous, previous.createdAt.timestamp >= newKind3Event.createdAt.timestamp {
-            newKind3Event.createdAt = NTimestamp(timestamp: previous.createdAt.timestamp + 1)
+        let last = FollowingGuardian.shared.followingStore.lastTimestamp(snapshot.key)
+        guard last < Int.max else { return nil }
+        if last >= newKind3Event.createdAt.timestamp {
+            newKind3Event.createdAt = NTimestamp(timestamp: last + 1)
         }
 
         if account.isNC {

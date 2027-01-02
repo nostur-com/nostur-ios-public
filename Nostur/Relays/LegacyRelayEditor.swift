@@ -169,8 +169,8 @@ struct LegacyRelayEditor: View {
             let latest = await context.perform {
                 Event.fetchReplacableEvent(3, pubkey: pubkey, context: context)?.toNEvent()
             }
-            guard let latest, Set(latest.pTags()) == account.followingPubkeys,
-                  Set(latest.tTags().map { $0.lowercased() }) == account.followingHashtags
+            guard let latest, Set(latest.pTags()) == account.displayedFollows.people,
+                  Set(latest.tTags().map { $0.lowercased() }) == account.displayedFollows.hashtags
             else { throw EditError.configurationChanged }
             var event = try configuration.replacementEvent(for: latest, editing: relays)
             let store = FollowingGuardian.shared.followingStore
@@ -180,8 +180,8 @@ struct LegacyRelayEditor: View {
 
             guard account.publicKey == pubkey, signed.publicKey == pubkey,
                   FollowingGuardian.shared.accountPubkey == pubkey,
-                  Set(signed.pTags()) == account.followingPubkeys,
-                  Set(signed.tTags().map { $0.lowercased() }) == account.followingHashtags
+                  Set(signed.pTags()) == account.displayedFollows.people,
+                  Set(signed.tTags().map { $0.lowercased() }) == account.displayedFollows.hashtags
             else { throw EditError.configurationChanged }
             try checkForPendingFollowUpdate(pubkey: pubkey)
             try await context.perform {

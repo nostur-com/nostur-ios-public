@@ -133,6 +133,7 @@ class FollowingGuardian: ObservableObject {
             return
         }
         #endif
+        if followingStore.usesPrimary(account.publicKey) { applyResolution(review, on: account, action: action); return }
         if followingStore.resolveReview(review, on: account, action: action, guardian: self) { return }
         applyResolution(review, on: account, action: action)
     }
@@ -149,6 +150,17 @@ class FollowingGuardian: ObservableObject {
         }
         #endif
         followingStore.reviews[key] = nil
+        if followingStore.usesPrimary(key) {
+            let previous = account.displayedFollows
+            var people = previous.people
+            if action == .remove { people.subtract(review.pubkeys) }
+            if action == .restore { people.formUnion(review.earlierRemovals.subtracting(previous.silent)) }
+            let target = FollowingStore.Snapshot(key: key, people: people, silent: previous.silent, hashtags: previous.hashtags)
+            followingStore.acceptPrimary(target, on: account, origin: .guardian)
+            if action == .restore { account.publishNewContactList(restoring: true) }
+            if account.managedObjectContext === DataProvider.shared().viewContext { DataProvider.shared().saveToDiskNow(.viewContext) }
+            return
+        }
         switch action {
         case .remove: removeFollowing(review.pubkeys, on: account)
         case .restore, .ignore:
@@ -229,6 +241,7 @@ extension FollowingGuardian {
 
     @MainActor
     func reconcileCloud(_ account: CloudAccount, checked: Bool = false) {
+        if followingStore.usesPrimary(account.publicKey) { return }
         if !checked, followingStore.checkChangedMirror(account) { return }
         let missing = followingStore.reconcileCloud(account)
         guard !missing.isEmpty else { return }
@@ -276,9 +289,9 @@ extension FollowingGuardian {
         guard let review = followingStore.reviews[key],
               AccountsState.shared.activeAccountPublicKey == key,
               followingStore.publicationBatches[key] == nil else { return }
-        let incoming = account.followingPubkeys.subtracting(review.pubkeys)
+        let incoming = account.displayedFollows.people.subtracting(review.pubkeys)
         do {
-            try FollowingRemovalPolicy.check(before: account.followingPubkeys, incoming: incoming,
+            try FollowingRemovalPolicy.check(before: account.displayedFollows.people, incoming: incoming,
                                               earlier: review.earlierRemovals, baseline: nil)
         } catch {
             return
@@ -286,7 +299,7 @@ extension FollowingGuardian {
         // A signed ordinary removal must update this device even when
         // CloudFollowingList/Revision cannot resolve the review.
         applyResolution(review, on: account, action: .remove)
-        if let writer = followingStore.ordinaryWriter(for: account) {
+        if !followingStore.usesPrimary(key), let writer = followingStore.ordinaryWriter(for: account) {
             Task { @MainActor in
                 _ = try? await writer.acceptOrdinaryRow(owner: account.publicKey, row: LegacyFollowingRow(account))
             }
@@ -299,9 +312,9 @@ extension FollowingGuardian {
         guard let review = followingStore.reviews[key],
               AccountsState.shared.activeAccountPublicKey == key else { return }
         if let latest = followingStore.latest[key], isSettledWipe(latest) { return }
-        let incoming = account.followingPubkeys.subtracting(review.pubkeys)
+        let incoming = account.displayedFollows.people.subtracting(review.pubkeys)
         do {
-            try FollowingRemovalPolicy.check(before: account.followingPubkeys, incoming: incoming,
+            try FollowingRemovalPolicy.check(before: account.displayedFollows.people, incoming: incoming,
                                               earlier: review.earlierRemovals, baseline: nil)
             return
         } catch {
@@ -309,10 +322,13 @@ extension FollowingGuardian {
             announcedWipe[key] = review.id
             let count = review.pubkeys.count
             showAlert(.wipe(count: count, restore: {
+                guard self.followingStore.reviews[key]?.id == review.id else { return }
                 self.restoreWipedList(on: account)
             }, unfollow: {
+                guard self.followingStore.reviews[key]?.id == review.id else { return }
                 self.acceptWipedList(on: account)
             }, ignore: {
+                guard self.followingStore.reviews[key]?.id == review.id else { return }
                 self.ignoreWipedList(on: account)
             }))
         }
@@ -342,7 +358,7 @@ extension FollowingGuardian {
         settleWipe(key)
         wipeNotices[key] = WipeNotice(kind: .accepted, people: people, unread: false)
         account.publishNewContactList(removing: Set(people))
-        if let writer = followingStore.ordinaryWriter(for: account) {
+        if !followingStore.usesPrimary(key), let writer = followingStore.ordinaryWriter(for: account) {
             Task { @MainActor in
                 _ = try? await writer.acceptOrdinaryRow(owner: key, row: LegacyFollowingRow(account))
             }
@@ -421,6 +437,7 @@ extension FollowingGuardian {
         guard let la = AccountsState.shared.loggedInAccount, la.pubkey == list.publicKey,
               la.account.publicKey == list.publicKey, !didReceiveContactListThisSession else { return }
         if followingStore.holdingList(list.publicKey) || followingStore.deferListIfRecovering(list, cached: true) { return }
+        if followingStore.usesPrimary(list.publicKey) { return }
         if !checked, followingStore.checkCachedHistory(list, on: la.account) { return }
         merge(list, into: la.account)
         la.finishLoadingFollowingList()
@@ -429,6 +446,41 @@ extension FollowingGuardian {
     @MainActor
     func receivedNewContactList(_ list: NEvent) {
         processContactList(list, checked: false)
+    }
+
+    // A migrated account has one accepted list. Only signed relay changes
+    // and deliberate user edits can change it, never a compatibility import.
+    @MainActor
+    private func receivePrimary(_ event: NEvent, on account: CloudAccount) {
+        let key = event.publicKey
+        guard followingStore.allowsIncoming(event),
+              event.pTags().allSatisfy(isValidPubkey),
+              (try? event.verified(logInvalidID: false)) == true else { return }
+        let current = account.displayedFollows
+        let people = Set(event.pTags()).subtracting(current.silent)
+        let missing = current.people.subtracting(people)
+        let tags = Set(event.tTags().map { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
+        guard followingStore.signing[key] == nil, Unpublisher.shared.queuedContactList(of: key) == nil else { return }
+        if followingStore.latest[key]?.id == event.id {
+            if key == accountPubkey { didReceiveContactListThisSession = true }
+            return
+        }
+        followingStore.latest[key] = event
+        followingStore.merged(account)
+        if key == accountPubkey { didReceiveContactListThisSession = true }
+        if FollowingRemovalPolicy.suspicious(before: current.people.count, missing: missing.count, after: people.count) {
+            let protected = FollowingStore.Snapshot(key: key, people: current.people.union(people),
+                                                    silent: current.silent, hashtags: current.hashtags.union(tags))
+            holdForReview(missing, key: key)
+            followingStore.acceptPrimary(protected, on: account, origin: .guardian)
+            announceWipeIfNeeded(on: account)
+        } else {
+            followingStore.reviews[key] = nil
+            let target = FollowingStore.Snapshot(key: key, people: people, silent: current.silent, hashtags: tags)
+            followingStore.acceptPrimary(target, on: account, event: event, origin: .relay)
+        }
+        if let la = AccountsState.shared.loggedInAccount, la.account === account { la.finishLoadingFollowingList() }
+        if account.managedObjectContext === DataProvider.shared().viewContext { DataProvider.shared().saveToDiskNow(.viewContext) }
     }
 
     @MainActor
@@ -453,6 +505,11 @@ extension FollowingGuardian {
             return
         }
         #endif
+        if followingStore.usesPrimary(key) {
+            guard accounts.count == 1 else { return }
+            receivePrimary(list, on: account)
+            return
+        }
         if !checked, accounts.count == 1, followingStore.checkHistories(list, on: account) { return }
         // A restore approves one specific replacement. Once superseded it
         // must neither be merged back nor block unrelated relay edits.
@@ -481,7 +538,6 @@ extension FollowingGuardian {
         let eligible = checked && !repeated && followingStore.reviews[key] == nil &&
             followingStore.signing[key] == nil && queued == nil && accounts.count == 1
         followingStore.latest[key] = list
-        let beforePeople = account.followingPubkeys
         for row in accounts {
             merge(list, into: row)
             if let queued, queued.id != list.id { merge(queued, into: row) }
@@ -590,14 +646,14 @@ extension FollowingGuardian {
 
     @MainActor
     func canPublishContactList(for account: CloudAccount) -> Bool {
-        !DataProvider.shared().hasActiveCloudKitImport && canEditFollows(of: account)
+        (followingStore.usesPrimary(account.publicKey) || !DataProvider.shared().hasActiveCloudKitImport) && canEditFollows(of: account)
     }
 
     // Only the final relay handoff needs to wait for unrelated imports.
     @MainActor
     func canEditFollows(of account: CloudAccount) -> Bool {
         guard !account.isDeleted, !followingStore.awaitingStartup(account.publicKey),
-              !DataProvider.shared().hasActiveCloudKitImport || followingStore.hasAcceptedRow(account),
+              followingStore.usesPrimary(account.publicKey) || !DataProvider.shared().hasActiveCloudKitImport || followingStore.hasAcceptedRow(account),
               followingStore.isConsistent(account),
               followingStore.reviews[account.publicKey] == nil else { return false }
         if account.publicKey == accountPubkey { return didReceiveContactListThisSession }
@@ -610,10 +666,10 @@ extension FollowingGuardian {
     func canApplyOrdinaryFollow(of account: CloudAccount) -> Bool {
         guard !account.isDeleted, account.isFullAccount,
               followingStore.isConsistent(account) else { return false }
+        if followingStore.usesPrimary(account.publicKey) { return true }
         if canEditFollows(of: account) { return true }
         if account.publicKey == accountPubkey {
             return didReceiveContactListThisSession
-                || followingStore.holdingList(account.publicKey)
                 || followingStore.reviews[account.publicKey] != nil
         }
         return followingStore.hasMergedList(for: account)
@@ -799,7 +855,7 @@ extension FollowingGuardian {
 
     @MainActor
     func canStartContactList(for account: CloudAccount) -> Bool {
-        !followingStore.awaitingStartup(account.publicKey) && pubkeyWithoutContactList == account.publicKey && account.followingPubkeys.isEmpty
+        !followingStore.usesPrimary(account.publicKey) && !followingStore.awaitingStartup(account.publicKey) && pubkeyWithoutContactList == account.publicKey && account.followingPubkeys.isEmpty
             && !DataProvider.shared().hasActiveCloudKitImport && followingStore.reviews[account.publicKey] == nil
     }
 

@@ -2,28 +2,14 @@
 
 ## Current plan
 
-The three steps below supersede the old phase sequence. Keep the phase notes as a record of shipped formats, experiments and safety checks. Do not start Phase 8 automatically.
+For migrated accounts the separate list is primary. Use the latest locally saved membership, including edits in the open group. A new device can load a verified CloudFollowingList and its CloudFollowingRevision payload. Keep both record types so existing backups remain readable. The first points to the current revision and the second holds the list. Older revisions are optional recovery history.
 
-### A. Make everyday following reliable
+- Use the same public membership for display, edits, signing and wipe checks. Always exclude private follows. Keep writing CloudAccount for older releases. A change to that string alone cannot change a migrated list. Retire the string once older clients and upgrades no longer need it.
+- Apply normal signed kind 3 changes promptly. Never wait for history reconciliation to follow or unfollow. Show changes in Notifications where people can correct them. No routine confirmation or sync alerts.
+- Judge a wipe against the last accepted list. Keep that list and any new people until the user decides. Do not accumulate ordinary removals into a later wipe. Keep Restore, Unfollow and Ignore.
+- Test missing or stale compatibility fields, restart, duplicate history, private exclusions and the actual signed pubkeys. Before release check ordinary edits on Mac and iPhone and use a disposable account for wipe tests.
 
-- Keep the last accepted membership visible while a changed iCloud account is checked. Use the same people and hashtags for feeds, profiles, buttons and notifications. Keep unverified data out of signing. Respect private exclusions immediately.
-- Select the last verified list at launch for migrated accounts. Preserve the difference between an unknown list and a confirmed empty list. Keep the compatibility copy for old installations.
-- Save deliberate edits locally, update the UI and queue publication. A second tap must work while the first is pending. Separate unrelated iCloud imports and backup maintenance from editing. Retry unsent changes safely after restart. Never publish from an incomplete list.
-- Check normal use on Mac and iPhone before proceeding. Revisit the 908 → 907 → 905 stale account case and verify an unfollow stays removed after restart.
-
-**Step A progress** — While checking a changed account, use the accepted list for display and keep new private exclusions. At launch a local recovery revision confirmed in the protected history can supply that display before the relay answers. It grants no permission to publish. With an established account, ordinary edits can save and queue during an unrelated import. Delivery waits for the existing safety checks. Still verify the ordinary Mac and iPhone flow, including restart with an unsent change. A newly installed device without local evidence still needs to establish its list.
-
-### B. Simplify recovery
-
-Keep Guardian, cumulative wipe detection, private lists, quiet removal notices, grouped edits and three recent plus one stable recovery copy. Replace automatic reconstruction of competing histories with a short review of the affected people when intent is ambiguous. Retain the last trustworthy list until resolved. A suspicious replacement needs explicit approval before removing anyone. Keep existing copies readable and preserve pending edits before retiring old code.
-
-**Step B implementation** — A newer verified list on the same history can still advance without a prompt. When independent changes would require combining two lists, the device that can verify both shows **Review changes** in Notifications. Review shows the people and hashtags that differ. Closing it leaves the list unchanged. **Apply changes** checks the account, event and exact proposal again before saving. Applying the review does not itself publish a new kind 3.
-
-Keep the existing history reader and validation for previously saved records. An optional approval flag in the existing payload lets the app recognize a reviewed result when a relay repeats an old list. No new CloudKit fields. Incomplete evidence or incompatible edits stay protected. A pending review blocks public edits for that account until resolved. There is no separate admin screen or backup chooser.
-
-### C. Verify the product
-
-Use ordinary profile and post menus. Follow five people, unfollow five, switch devices, restart, edit offline and reconnect. Verify quiet recovery and Refollow, an upgrade, a new empty account and private membership. Simulate a 1,000-person wipe only with disposable data and verify full recovery. Record device results separately from simulator tests. Hold release until these pass.
+The phase notes below describe earlier designs and test results. The rules above take precedence.
 
 ## What users should experience
 
