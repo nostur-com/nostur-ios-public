@@ -352,14 +352,15 @@ struct FollowingChangeNotice: View {
     @ObservedObject private var store = FollowingGuardian.shared.followingStore
 
     var body: some View {
-        if let review = store.reviews[owner], !store.resolvingReview(owner) {
-            FollowingWipeNotice(review: review)
+        if let notice = guardian.wipeNotices[owner] {
+            FollowingWipeNotice(owner: owner, notice: notice)
+        } else if let review = store.reviews[owner], !store.resolvingReview(owner) {
+            FollowingWipeNotice(owner: owner, notice: .init(kind: .ignored, people: review.pubkeys.sorted(), unread: guardian.unreadWipe.contains(owner)))
                 .onAppear {
                     guard let account = AccountsState.shared.loggedInAccount?.account,
                           account.publicKey == owner else { return }
                     guardian.applyOrdinaryRemoval(on: account)
                     guardian.announceWipeIfNeeded(on: account)
-                    guardian.markWipeRead(owner)
                 }
         }
         if let retry = guardian.signingRetries[owner] {
@@ -399,59 +400,89 @@ struct FollowingChangeNotice: View {
 }
 
 private struct FollowingWipeNotice: View {
-    let review: RemovedPubkeys
+    let owner: String
+    let notice: FollowingGuardian.WipeNotice
     @Environment(\.theme) private var theme
     @EnvironmentObject private var la: LoggedInAccount
+    @ObservedObject private var guardian = FollowingGuardian.shared
     @State private var preview = [RemovalProfile]()
     @State private var shown = false
 
     var body: some View {
-        Button { shown = true } label: {
+        Button {
+            shown = true
+            guardian.markWipeRead(owner)
+            if var current = guardian.wipeNotices[owner] {
+                current.unread = false
+                guardian.wipeNotices[owner] = current
+            }
+        } label: {
             HStack(alignment: .top, spacing: 10) {
                 HStack(spacing: -12) {
-                    ForEach(review.pubkeys.sorted().prefix(3), id: \.self) { key in
+                    ForEach(notice.people.prefix(3), id: \.self) { key in
                         PFP(pubkey: key, pictureUrl: preview.first { $0.id == key }?.picture, size: 32)
                             .overlay(Circle().stroke(theme.listBackground, lineWidth: 2))
                     }
                 }.accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(review.pubkeys.count) follows removed, perhaps by another app").fontWeight(.semibold)
-                    Text("Your follows were kept. Review who would be unfollowed.")
-                        .font(.subheadline).foregroundColor(theme.secondary)
+                    Text(title).fontWeight(.semibold)
+                    if !preview.isEmpty {
+                        Text(preview.map(\.label).formatted(.list(type: .and)))
+                            .font(.subheadline).foregroundColor(theme.secondary)
+                    }
                 }.multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
+                if notice.unread || guardian.unreadWipe.contains(owner) {
+                    Circle().fill(theme.accent).frame(width: 7, height: 7).accessibilityLabel("Unread")
+                }
             }
             .foregroundColor(theme.primary)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding().background(theme.listBackground)
-        .task(id: review.pubkeys) {
-            preview = await RemovalProfile.load(Array(review.pubkeys.sorted().prefix(3)))
+        .task(id: notice.people) {
+            preview = await RemovalProfile.load(Array(notice.people.prefix(3)))
         }
         .sheet(isPresented: $shown) {
-            FollowingWipeReview(review: review)
+            FollowingWipeReview(owner: owner, notice: guardian.wipeNotices[owner] ?? notice)
                 .environmentObject(la)
+        }
+    }
+
+    private var title: String {
+        switch notice.kind {
+        case .restored: "\(notice.people.count) follows restored"
+        case .accepted, .ignored: "\(notice.people.count) people removed from your follow list"
         }
     }
 }
 
 private struct FollowingWipeReview: View {
-    let review: RemovedPubkeys
+    let owner: String
+    let notice: FollowingGuardian.WipeNotice
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @EnvironmentObject private var la: LoggedInAccount
     @State private var people: [RemovalProfile]?
-    @State private var confirming = false
+    @State private var confirmingUnfollowAll = false
 
     var body: some View {
         NavigationView {
             Group {
-                if la.pubkey != review.accountPubkey {
+                if la.pubkey != owner {
                     Text("Switch back to the original account to view this list.")
                 } else if let people {
                     ScrollView {
                         LazyVStack(spacing: 0) {
+                            if notice.kind != .restored {
+                                Button("Refollow all") {
+                                    FollowingGuardian.shared.refollowIgnoredWipe(on: la.account)
+                                    dismiss()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .padding()
+                            }
                             ForEach(people) { person in
                                 HStack(spacing: 10) {
                                     PFP(pubkey: person.id, pictureUrl: person.picture, size: 40)
@@ -462,20 +493,24 @@ private struct FollowingWipeReview: View {
                                         }
                                     }
                                     Spacer(minLength: 0)
+                                    if notice.kind == .restored {
+                                        FollowButton(pubkey: person.id)
+                                    }
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 10)
                                 Divider().padding(.leading, 66)
                             }
-                            Button("Confirm unfollow") { confirming = true }
-                                .buttonStyle(.borderedProminent)
-                                .padding()
+                            if notice.kind == .restored {
+                                Button("Unfollow all", role: .destructive) { confirmingUnfollowAll = true }
+                                    .padding()
+                            }
                         }
                     }
                 } else { ProgressView() }
             }
             .background(theme.listBackground)
-            .navigationTitle("Would be unfollowed")
+            .navigationTitle(notice.kind == .restored ? "Restored" : "Unfollowed")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -483,19 +518,17 @@ private struct FollowingWipeReview: View {
                         .accessibilityLabel("Close")
                 }
             }
-            .alert("Apply this unfollow?", isPresented: $confirming) {
-                Button("Confirm") {
-                    FollowingGuardian.shared.confirmWipe(on: la.account)
+            .alert("Unfollow all?", isPresented: $confirmingUnfollowAll) {
+                Button("Unfollow all", role: .destructive) {
+                    FollowingGuardian.shared.unfollowRestored(Set(notice.people), on: la.account)
                     dismiss()
                 }
-                Button("Keep follows", role: .cancel) {}
-            } message: {
-                Text("This publishes a new following list without these people.")
+                Button("Cancel", role: .cancel) {}
             }
         }
         .navigationViewStyle(.stack)
-        .task(id: review.pubkeys) {
-            let loaded = await RemovalProfile.load(review.pubkeys.sorted())
+        .task(id: notice.people) {
+            let loaded = await RemovalProfile.load(notice.people)
             if !Task.isCancelled { people = loaded }
         }
     }

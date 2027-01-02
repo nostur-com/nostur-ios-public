@@ -18,7 +18,16 @@ class FollowingGuardian: ObservableObject {
     let followingStore = FollowingStore()
     @MainActor @Published var changeReviews: [String: FollowingRecoveryHistory.Reconciliation] = [:]
     @Published var unreadWipe: Set<String> = []
+    @Published var wipeNotices: [String: WipeNotice] = [:]
     private var announcedWipe: [String: UUID] = [:]
+    private var settledWipeEvents: [String: String] = [:]
+
+    struct WipeNotice: Equatable {
+        enum Kind { case ignored, restored, accepted }
+        var kind: Kind
+        var people: [String]
+        var unread: Bool
+    }
     @Published var didReceiveContactListThisSession = false
 
     // The account that didReceiveContactListThisSession belongs to
@@ -231,6 +240,7 @@ extension FollowingGuardian {
 
     @MainActor
     func reviewLegacyReplacement(_ event: NEvent, on account: CloudAccount, missing: Set<String>, hashtags: Set<String>) {
+        if isSettledWipe(event) { return }
         let key = account.publicKey
         let previous = followingStore.latest[key]
         account.followingPubkeys.formUnion(missing)
@@ -288,35 +298,95 @@ extension FollowingGuardian {
         let key = account.publicKey
         guard let review = followingStore.reviews[key],
               AccountsState.shared.activeAccountPublicKey == key else { return }
+        if let latest = followingStore.latest[key], isSettledWipe(latest) { return }
         let incoming = account.followingPubkeys.subtracting(review.pubkeys)
         do {
             try FollowingRemovalPolicy.check(before: account.followingPubkeys, incoming: incoming,
                                               earlier: review.earlierRemovals, baseline: nil)
             return
         } catch {
-            unreadWipe.insert(key)
             guard announcedWipe[key] != review.id else { return }
             announcedWipe[key] = review.id
-            showAlert(.wipe(count: review.pubkeys.count, onView: {
-                self.openWipeNotice()
+            let count = review.pubkeys.count
+            showAlert(.wipe(count: count, restore: {
+                self.restoreWipedList(on: account)
+            }, unfollow: {
+                self.acceptWipedList(on: account)
+            }, ignore: {
+                self.ignoreWipedList(on: account)
             }))
         }
     }
 
     @MainActor
-    func confirmWipe(on account: CloudAccount) {
+    func restoreWipedList(on account: CloudAccount) {
         let key = account.publicKey
         guard let review = followingStore.reviews[key],
               AccountsState.shared.activeAccountPublicKey == key else { return }
+        let people = review.pubkeys.sorted()
+        applyResolution(review, on: account, action: .restore)
+        unreadWipe.remove(key)
+        settleWipe(key)
+        wipeNotices[key] = WipeNotice(kind: .restored, people: people, unread: false)
+    }
+
+    @MainActor
+    func acceptWipedList(on account: CloudAccount) {
+        let key = account.publicKey
+        guard let review = followingStore.reviews[key],
+              AccountsState.shared.activeAccountPublicKey == key else { return }
+        let people = review.pubkeys.sorted()
         applyResolution(review, on: account, action: .remove)
         unreadWipe.remove(key)
         announcedWipe[key] = nil
-        account.publishNewContactList(removing: review.pubkeys)
+        settleWipe(key)
+        wipeNotices[key] = WipeNotice(kind: .accepted, people: people, unread: false)
+        account.publishNewContactList(removing: Set(people))
         if let writer = followingStore.ordinaryWriter(for: account) {
             Task { @MainActor in
                 _ = try? await writer.acceptOrdinaryRow(owner: key, row: LegacyFollowingRow(account))
             }
         }
+    }
+
+    @MainActor
+    func ignoreWipedList(on account: CloudAccount) {
+        let key = account.publicKey
+        guard let review = followingStore.reviews[key],
+              AccountsState.shared.activeAccountPublicKey == key else { return }
+        unreadWipe.insert(key)
+        settleWipe(key)
+        wipeNotices[key] = WipeNotice(kind: .ignored, people: review.pubkeys.sorted(), unread: true)
+        openWipeNotice()
+    }
+
+    @MainActor
+    private func settleWipe(_ key: String) {
+        if let id = followingStore.latest[key]?.id {
+            settledWipeEvents[key] = id
+        }
+    }
+
+    @MainActor
+    private func isSettledWipe(_ list: NEvent) -> Bool {
+        settledWipeEvents[list.publicKey] == list.id
+    }
+
+    @MainActor
+    func refollowIgnoredWipe(on account: CloudAccount) {
+        let key = account.publicKey
+        if wipeNotices[key]?.kind == .ignored, followingStore.reviews[key] != nil {
+            restoreWipedList(on: account)
+            return
+        }
+        guard wipeNotices[key]?.kind == .accepted, let people = wipeNotices[key]?.people else { return }
+        _ = followingStore.edit(account, adding: Set(people), ordinary: true)
+    }
+
+    @MainActor
+    func unfollowRestored(_ people: Set<String>, on account: CloudAccount) {
+        guard AccountsState.shared.activeAccountPublicKey == account.publicKey else { return }
+        _ = followingStore.edit(account, removing: people, ordinary: true)
     }
 
     @MainActor
@@ -368,6 +438,7 @@ extension FollowingGuardian {
         guard let account = accounts.first else { return }
         let previous = followingStore.latest[key]
         guard list.kind == .contactList, list.createdAt.timestamp < Int.max else { return }
+        if isSettledWipe(list) { return }
         if followingStore.deferListIfRecovering(list, cached: false) { return }
         if let previous, previous.createdAt.timestamp > list.createdAt.timestamp ||
             (previous.createdAt.timestamp == list.createdAt.timestamp && previous.id < list.id) { return }
@@ -674,7 +745,7 @@ extension FollowingGuardian {
 
 enum ContactListAlert {
     case startNewList(onAgree: @MainActor () -> Void)
-    case wipe(count: Int, onView: @MainActor () -> Void)
+    case wipe(count: Int, restore: @MainActor () -> Void, unfollow: @MainActor () -> Void, ignore: @MainActor () -> Void)
 
     // The alert has its own window, because the sheet or menu with the button can close at the same time.
     // That would also close an alert of that sheet.
@@ -699,9 +770,10 @@ enum ContactListAlert {
             addButton(String(localized: "Start new list"), .default, onAgree)
             addButton(String(localized: "Cancel"), .cancel)
         }
-        if case .wipe(_, let onView) = self {
-            addButton(String(localized: "View notification"), .default, onView)
-            addButton(String(localized: "Keep follows"), .cancel)
+        if case .wipe(let count, let restore, let unfollow, let ignore) = self {
+            addButton(String(localized: "Restore follow list"), .default, restore)
+            addButton(String(localized: "Unfollow \(count) people"), .destructive, unfollow)
+            addButton(String(localized: "Ignore"), .cancel, ignore)
         }
         presenter.present(alert, animated: true)
     }
@@ -716,7 +788,7 @@ enum ContactListAlert {
     private var message: String {
         switch self {
         case .startNewList: String(localized: "If you already follow people in another app, the new list can replace that list.")
-        case .wipe(let count, _): String(localized: "\(count) follows are missing from the latest list, perhaps by another app. Your follows were kept.")
+        case .wipe(let count, _, _, _): String(localized: "\(count) follows are missing from the latest list, perhaps by another app. Your follows were kept.")
         }
     }
 }
