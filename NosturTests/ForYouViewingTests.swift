@@ -2,6 +2,12 @@ import XCTest
 @testable import Nostur
 
 final class ForYouViewingTests: XCTestCase {
+    func testHomeTapOnlyRefreshesAtTopWithRefreshButton() {
+        XCTAssertEqual(ForYouHomeAction.tap(refreshAvailable: true, offsetY: -88, topInset: 88), .refresh)
+        XCTAssertEqual(ForYouHomeAction.tap(refreshAvailable: true, offsetY: 0, topInset: 88), .scrollToTop)
+        XCTAssertEqual(ForYouHomeAction.tap(refreshAvailable: false, offsetY: -88, topInset: 88), .scrollToTop)
+    }
+
     func testVisibilityNeedsHalfOfRowOrScreen() {
         let viewport = CGRect(x: 0, y: 0, width: 320, height: 600)
         func qualifies(_ top: CGFloat, _ height: CGFloat) -> Bool {

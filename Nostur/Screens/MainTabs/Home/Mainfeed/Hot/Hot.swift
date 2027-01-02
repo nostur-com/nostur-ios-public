@@ -23,6 +23,14 @@ struct HotFeedAppearance {
     }
 }
 
+enum ForYouHomeAction {
+    case scrollToTop, refresh
+
+    static func tap(refreshAvailable: Bool, offsetY: CGFloat, topInset: CGFloat) -> Self {
+        refreshAvailable && offsetY + topInset <= 0.5 ? .refresh : .scrollToTop
+    }
+}
+
 struct Hot: View {
     @Environment(\.theme) private var theme
     var isColumn = false
@@ -62,6 +70,14 @@ struct Hot: View {
     
     private var isSelected: Bool {
         isColumn || (selectedTab == "Main" && showsThisFeed)
+    }
+
+    private var showsRefreshButton: Bool {
+        hotVM.buttonFeedback != .checking && hotVM.hasPreparedRanking && !hotVM.refreshing && !hotVM.hotPosts.isEmpty
+    }
+
+    private func refreshFromButton() {
+        Task { await hotVM.refresh(fromButton: true) }
     }
 
     var body: some View {
@@ -130,7 +146,15 @@ struct Hot: View {
                 }
                 .onReceive(receiveNotification(.shouldScrollToFirstUnread)) { _ in
                     guard selectedTab == "Main", showsThisFeed else { return }
-                    self.scrollTo(index: 0)
+                    let list: UIScrollView? = collectionView ?? (tableView as UIScrollView?)
+                    if let list, !isColumn, hotVM.day == nil,
+                       ForYouHomeAction.tap(refreshAvailable: showsRefreshButton,
+                                            offsetY: list.contentOffset.y,
+                                            topInset: list.adjustedContentInset.top) == .refresh {
+                        refreshFromButton()
+                    } else {
+                        scrollTo(index: 0)
+                    }
                 }
                 .padding(0)
             case .timeout:
@@ -165,10 +189,8 @@ struct Hot: View {
                     .background(.regularMaterial, in: Circle())
                     .padding(.top, 6)
                     .allowsHitTesting(false)
-            } else if hotVM.hasPreparedRanking && !hotVM.refreshing && !hotVM.hotPosts.isEmpty {
-                Button {
-                    Task { await hotVM.refresh(fromButton: true) }
-                } label: {
+            } else if showsRefreshButton {
+                Button(action: refreshFromButton) {
                     Label("Refresh", systemImage: "arrow.clockwise")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 4)
