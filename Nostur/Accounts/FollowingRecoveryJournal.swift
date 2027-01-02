@@ -74,6 +74,20 @@ actor FollowingRecoveryJournal {
         return saved
     }
 
+    // A restart may finish the exact same capture. Another capture can
+    // contain the only surviving copy of a different list.
+    func initialCapture(_ source: FollowingMigration) throws -> Capture {
+        let expected = try directory(for: source)
+        do {
+            let folders = try FileManager.default.contentsOfDirectory(at: expected.deletingLastPathComponent(),
+                                                                      includingPropertiesForKeys: nil)
+            guard folders.allSatisfy({ $0.lastPathComponent == expected.lastPathComponent }) else {
+                throw FollowingMigration.Failure.conflictingRows
+            }
+        } catch CocoaError.fileReadNoSuchFile { }
+        return try capture(source)
+    }
+
     func stage(_ capture: Capture) throws -> FollowingMigration.Revision {
         let folder = try directory(for: capture.source)
         let revision = try capture.source.prepare(id: capture.id)
@@ -137,10 +151,9 @@ actor FollowingRecoveryJournal {
     }
 }
 
-/// Compatibility writer for an enrolled installation. CloudAccount stays
-/// authoritative. This path has no signer, relay, restore or pruning actions.
+/// Keep the compatibility row intact during migration. Only a verified
+/// protected revision can authorize subsequent edits.
 actor FollowingParallelCopy {
-    static let enrollmentKey = "followingParallelCopyEnabled"
     private let directory: URL
     private let journal: FollowingRecoveryJournal
     private let store: NSPersistentContainer
@@ -167,7 +180,7 @@ actor FollowingParallelCopy {
         var hashtags = 0
     }
 
-    func refresh(excluding held: Set<String> = []) async throws -> Report {
+    func refresh(eligible: [String: LegacyFollowingRow]? = nil) async throws -> Report {
         let context = store.newBackgroundContext()
         let sources = try await context.perform {
             let accounts = try context.fetch(CloudAccount.fetchRequest())
@@ -182,11 +195,12 @@ actor FollowingParallelCopy {
         for source in sources {
             try Task.checkCancellation()
             do {
-                guard source.rows.count == 1, !held.contains(source.owner) else { throw FollowingMigration.Failure.conflictingRows }
+                guard source.rows.count == 1,
+                      eligible == nil || eligible?[source.owner] == source.rows[0] else { throw FollowingMigration.Failure.conflictingRows }
                 let membership = try source.membership()
                 let buffer = try await open(source)
                 let state = await buffer.snapshot()
-                guard state.review == nil, state.pending == nil,
+                guard state.review == nil, state.pending == nil, state.mirrorIntent == nil,
                       try source.prepare(id: state.current.revision.id) == state.current.revision
                 else { throw FollowingMigration.Failure.sourceChanged }
                 try await CloudFollowingStorage.append(state, in: store)
@@ -206,20 +220,59 @@ actor FollowingParallelCopy {
     private func open(_ source: FollowingMigration) async throws -> FollowingRecoveryBuffer {
         let key = source.owner
         if let buffer = buffers[key] { return buffer }
-        let base: FollowingMigration.Revision
         if let saved = try FollowingRecoveryBuffer.savedHistory(owner: key, directory: directory) {
-            base = saved.current.revision
-        } else if let id = try await CloudFollowingStorage.verifyInitialImport(owner: key, in: store) {
-            base = try source.prepare(id: id)
-        } else {
-            let capture = try await journal.capture(source)
-            try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
-            base = try source.prepare(id: capture.id)
+            return try await openForResolution(saved)
         }
-        let buffer = try await FollowingRecoveryBuffer.open(directory: directory, verified: base)
-        await buffer.mirrorFinalizedGroups(in: store)
-        buffers[key] = buffer
-        return buffer
+        // Never start a new journal while either half of a remote copy is
+        // present. A receiving device can already have several revisions.
+        if try await hasProtectedRecords(key) {
+            guard case .current(let read) = try await CloudFollowingStorage.startup(
+                owner: key, event: nil, directory: directory, expectedRow: source.rows[0], in: store
+            ) else { throw FollowingMigration.Failure.conflictingRows }
+            let chain = try await CloudFollowingStorage.editHistory(owner: key, head: read.revisionID, in: store)
+            guard try source.prepare(id: read.revisionID) == chain.current.revision else {
+                throw FollowingMigration.Failure.sourceChanged
+            }
+            return try await openForResolution(chain)
+        }
+        let capture = try await journal.initialCapture(source)
+        try await CloudFollowingStorage.copyInitial(capture, journal: journal, in: store)
+        return try await openForResolution(.init(verified: source.prepare(id: capture.id), at: Date()))
+    }
+
+    private func hasProtectedRecords(_ owner: String) async throws -> Bool {
+        let context = store.newBackgroundContext()
+        return try await context.perform {
+            for entity in ["CloudFollowingList", "CloudFollowingRevision"] {
+                let request = NSFetchRequest<NSManagedObject>(entityName: entity)
+                request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+                request.fetchLimit = 1
+                if try context.count(for: request) > 0 { return true }
+            }
+            return false
+        }
+    }
+
+    // Server verification must never occupy the queue used for user edits.
+    func maintainHistory(owner: String, row: LegacyFollowingRow,
+                         source: CloudFollowingStorage.RetentionSource = .privateCloud,
+                         eligible: @escaping @MainActor @Sendable () -> Bool) async throws {
+        guard let buffer = buffers[owner] else { return }
+        let state = await buffer.snapshot()
+        guard state.rootAliases == nil, state.mirrorIntent == nil,
+              state.relayGuard == nil || state.relayGuard?.boundary != nil,
+              !state.pruningCandidates(required: []).isEmpty,
+              try FollowingMigration(owner: owner, rows: [row]).prepare(id: state.current.revision.id) == state.current.revision
+        else { return }
+        // Receipts contain the keys for Refollow all. During the cumulative
+        // wipe window we also need the intervening revisions to replay edits.
+        let context = store.newBackgroundContext()
+        let recent = try await context.perform {
+            try FollowingRemovalReceipt.recentLosses(owner: owner, now: Date(), history: state, in: context)
+        }
+        guard recent.people.isEmpty, await eligible(), buffers[owner] === buffer else { return }
+        try await buffer.prune(required: [], in: store, source: source, expected: state.current.revision.id,
+                               eligible: eligible)
     }
 
     /// The caller serializes immutable changes from the account's context.
@@ -242,7 +295,7 @@ actor FollowingParallelCopy {
     }
 
     func dispatched(_ event: NEvent, batch: FollowingPublicationBatch, row: LegacyFollowingRow) async throws {
-        guard let buffer = buffers[event.publicKey] else { return }
+        guard let buffer = buffers[event.publicKey] else { throw FollowingMigration.Failure.missingSource }
         try await batch.dispatched(event, row: row, to: buffer)
     }
 
@@ -277,7 +330,7 @@ extension FollowingParallelCopy {
     // lineage, account and signed event before advancing anything.
     func hasCompetingHistory(owner: String) async throws -> Bool {
         guard let local = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory),
-              local.current.publications != nil, local.pending == nil, local.review == nil,
+              local.pending == nil, local.review == nil,
               local.mirrorIntent == nil, local.rootAliases == nil else { return false }
         let entries = local.earlier + [local.current]
         let ids = entries.map { $0.revision.id.uuidString } + entries.compactMap { entry -> String? in
@@ -428,10 +481,47 @@ extension FollowingParallelCopy {
             // Later unrelated lists still need Guardian's normal wipe checks.
             guard FollowingRecoveryHistory.parentMerge(of: event.id, in: known) != nil else { return .ordinary }
         }
-        guard saved.review == nil, saved.pending == nil, saved.mirrorIntent == nil,
+        let matchingGroup = saved.pending?.publications?.count == 1 &&
+            saved.pending?.publications?.first?.eventID == event.id
+        guard saved.review == nil, saved.pending == nil || matchingGroup, saved.mirrorIntent == nil,
               saved.relayGuard == nil || saved.relayGuard?.boundary != nil else {
             throw FollowingMigration.Failure.conflictingRows
         }
+        // A receipt-backed removal has no local publication to replay.
+        // Never apply it to a competing branch, a stale row or a partial import.
+        if !known.contains(where: { $0.revision.id == heads[0] }),
+           let remote = try? await CloudFollowingStorage.reviewHistory(owner: owner, row: row, in: store),
+           remote.current.revision.id == heads[0],
+           remote.earlier.contains(where: { $0.revision == saved.current.revision }) ||
+             (saved.current.parentID != nil && saved.current.parentID == remote.current.parentID &&
+              remote.current.publications == nil && saved.current.publications?.last?.eventID == event.id),
+           remote.current.merge == nil {
+            let source = FollowingMigration(owner: owner, rows: [row])
+            let aligned = try source.prepare(id: heads[0]) == remote.current.revision
+            // CloudAccount can arrive out of order. Repair only the exact
+            // parent of our own signed edit, never a divergent legacy list.
+            if !aligned {
+                guard let parent = remote.earlier.last?.revision,
+                      remote.current.parentID == parent.id,
+                      saved.current.parentID == parent.id || matchingGroup,
+                      saved.current.publications?.last?.eventID == event.id || matchingGroup,
+                      try source.prepare(id: parent.id) == parent else {
+                    throw FollowingMigration.Failure.sourceChanged
+                }
+            }
+            let receipts = try await FollowingRemovalReceipt.notices(owner: owner, in: store).map(\.receipt)
+            let buffer = try await openForResolution(saved)
+            guard await stillCurrent() else { throw FollowingMigration.Failure.sourceChanged }
+            try await buffer.advance(to: remote, event: event, receipts: receipts, repair: aligned ? nil : row)
+            var verifiedRow = row
+            if !aligned {
+                guard await stillCurrent() else { throw FollowingMigration.Failure.sourceChanged }
+                verifiedRow = try await mirror(remote.current.revision, replacing: row, silent: source.membership().silent)
+            }
+            try await verify(heads[0], owner: owner, row: verifiedRow)
+            return .aligned(heads[0])
+        }
+        guard saved.pending == nil else { throw FollowingMigration.Failure.conflictingRows }
         let decision = try await CloudFollowingStorage.startup(owner: owner, event: event, directory: directory,
                                                                expectedRow: row, in: store)
         guard await stillCurrent() else { throw FollowingMigration.Failure.sourceChanged }
@@ -494,16 +584,7 @@ extension FollowingParallelCopy {
         if let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory) {
             history = saved
         } else {
-            let context = store.newBackgroundContext()
-            let hasRecords = try await context.perform {
-                for entity in ["CloudFollowingList", "CloudFollowingRevision"] {
-                    let request = NSFetchRequest<NSManagedObject>(entityName: entity)
-                    request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
-                    request.fetchLimit = 1
-                    if try context.count(for: request) > 0 { return true }
-                }
-                return false
-            }
+            let hasRecords = try await hasProtectedRecords(owner)
             if !hasRecords, try await journal.verifiedCopies(for: owner, startup: true).isEmpty { return nil }
             switch try await CloudFollowingStorage.startup(
                 owner: owner, event: nil, directory: directory, expectedRow: row, in: store

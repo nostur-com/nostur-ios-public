@@ -21,6 +21,8 @@ final class FollowingStore {
     @MainActor private var checkedOwners = Set<String>()
     @MainActor private var recovered: [String: FollowingRecoveryHistory.RelayGuard] = [:]
     @MainActor private var deferredLists: [String: (event: NEvent, cached: Bool)] = [:]
+    @MainActor private var scheduledMigration: Task<Void, Never>?
+    @MainActor private var maintenance: Task<Void, Never>?
     @MainActor private var retryCopy: Task<Void, Never>?
     #if DEBUG
     @MainActor var startupChecks: [String: FollowingStartupCheck] = [:]
@@ -945,14 +947,78 @@ extension FollowingStore {
         for (key, event) in heldLists where checkingLists[key] == nil {
             FollowingGuardian.shared.receivedNewContactList(event)
         }
-        guard UserDefaults.standard.bool(forKey: FollowingParallelCopy.enrollmentKey) else { return }
-        enqueueCopy { [weak self] copy in
-            let held = await MainActor.run { [weak self] in
-                guard let self else { return Set<String>() }
-                return Set(self.reviews.keys).union(self.recoveryChecks.keys).union(self.heldLists.keys)
+        scheduleMigration()
+    }
+
+    // Only migrate a saved, unique full account after its interrupted edits
+    // have been checked. The writer compares these bytes to a fresh fetch.
+    @MainActor
+    func migrationRows(_ accounts: [CloudAccount]) -> [String: LegacyFollowingRow] {
+        let groups = Dictionary(grouping: accounts.filter { !$0.isDeleted }, by: { $0.publicKey })
+        var rows = [String: LegacyFollowingRow]()
+        for (key, group) in groups {
+            guard group.count == 1, let account = group.first, account.isFullAccount,
+                  key != GUEST_ACCOUNT_PUBKEY, !account.objectID.isTemporaryID,
+                  checkedOwners.contains(key), !awaitingStartup(key), reviews[key] == nil,
+                  resolving[key] == nil, !saving(key), signing[key] == nil,
+                  publicationBatches[key] == nil, Unpublisher.shared.queuedContactList(of: key) == nil
+            else { continue }
+            rows[key] = LegacyFollowingRow(account)
+        }
+        return rows
+    }
+
+    @MainActor
+    fileprivate func scheduleMigration() {
+        scheduledMigration?.cancel()
+        scheduledMigration = Task { @MainActor [weak self] in
+            // Coalesce the login, foreground and iCloud callbacks.
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.enqueueCopy { [weak self] writer in
+                let rows = await self?.eligibleRows() ?? [:]
+                guard !rows.isEmpty else { return }
+                let report = try await writer.refresh(eligible: rows)
+                L.cloud.debug("Following comparison: \(report.matched) matched, \(report.missing) missing lists, \(report.deferred) deferred.")
+                await self?.scheduleMaintenance(rows, writer: writer)
             }
-            let report = try await copy.refresh(excluding: held)
-            L.cloud.debug("Following comparison: \(report.matched) matched, \(report.missing) missing lists, \(report.deferred) deferred.")
+        }
+    }
+
+    @MainActor
+    private func eligibleRows() -> [String: LegacyFollowingRow] {
+        let provider = DataProvider.shared()
+        guard !provider.databaseProblem else { return [:] }
+        if provider.hasActiveCloudKitImport {
+            retryAfterImport()
+            return [:]
+        }
+        return migrationRows(AccountsState.shared.accounts)
+    }
+
+    @MainActor
+    private func scheduleMaintenance(_ rows: [String: LegacyFollowingRow], writer: FollowingParallelCopy) {
+        maintenance?.cancel()
+        maintenance = Task { @MainActor [weak self] in
+            var remaining = rows
+            // The first pass may stage a checkpoint. Only retry after export
+            // has had time to run. Never wait for CloudKit on copyTail.
+            for delay in [UInt64(5), 60] {
+                try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                for (owner, row) in remaining {
+                    guard !Task.isCancelled, self?.eligibleRows()[owner] == row else { continue }
+                    do {
+                        try await writer.maintainHistory(owner: owner, row: row) { [weak self] in
+                            !Task.isCancelled && self?.eligibleRows()[owner] == row
+                        }
+                        remaining[owner] = nil
+                    } catch {
+                        L.cloud.debug("Following history retained pending verification.")
+                    }
+                }
+                if remaining.isEmpty { return }
+            }
         }
     }
 
@@ -972,6 +1038,17 @@ extension FollowingStore {
     }
 
     @MainActor
+    private func rememberDispatched(_ event: NEvent, row: LegacyFollowingRow) {
+        let key = event.publicKey
+        guard let old = latest[key], old.createdAt.timestamp < event.createdAt.timestamp ||
+              (old.createdAt.timestamp == event.createdAt.timestamp && event.id < old.id),
+              let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == key }),
+              LegacyFollowingRow(account) == row else { return }
+        latest[key] = event
+        if holdingList(key) { _ = checkHistories(event, on: account) }
+    }
+
+    @MainActor
     func dispatched(_ event: NEvent) {
         let owner = event.publicKey
         guard parallelCopy != nil, let batch = publicationBatches[owner],
@@ -980,7 +1057,13 @@ extension FollowingStore {
         recovered[owner] = nil
         publicationBatches[owner] = nil
         let row = LegacyFollowingRow(account)
-        enqueueCopy { try await $0.dispatched(event, batch: batch, row: row) }
+        enqueueCopy { [weak self] writer in
+            try await writer.dispatched(event, batch: batch, row: row)
+            // A cloud refresh must compare against the signed edit we sent,
+            // even when a relay has not echoed it back to this session.
+            await self?.rememberDispatched(event, row: row)
+        }
+        if NSClassFromString("XCTestCase") == nil { scheduleMigration() }
     }
 }
 
@@ -1043,7 +1126,10 @@ final class FollowingLiveComparison {
             saves = NotificationCenter.default.publisher(for: Storage.revisionSaved,
                                                          object: container.persistentStoreCoordinator)
                 .sink { [weak self] _ in
-                    Task { @MainActor in self?.schedule() }
+                    Task { @MainActor in
+                        self?.schedule()
+                        FollowingGuardian.shared.followingStore.scheduleMigration()
+                    }
                 }
             imports = NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification,
                                                           object: container)
@@ -1052,8 +1138,13 @@ final class FollowingLiveComparison {
                         as? NSPersistentCloudKitContainer.Event
                     return event?.type == .import
                 }
-                .sink { [weak self] _ in
-                    Task { @MainActor in self?.schedule() }
+                .sink { [weak self] notification in
+                    let finished = (notification.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                        as? NSPersistentCloudKitContainer.Event)?.endDate != nil
+                    Task { @MainActor in
+                        self?.schedule()
+                        if finished { FollowingGuardian.shared.followingStore.scheduleMigration() }
+                    }
                 }
         }
         work = Task { [weak self] in

@@ -880,7 +880,6 @@ struct FollowingSyncTestApp: App {
             let report = try await copy.refresh()
             update("Matched \(report.matched) accounts, \(report.people) follows, \(report.hashtags) tags, \(report.missing) missing lists, \(report.deferred) deferred")
             guard report.matched > 0 else { return }
-            UserDefaults.standard.set(true, forKey: FollowingParallelCopy.enrollmentKey)
             for _ in 0..<30 {
                 do {
                     let verified = try await copy.verifyServer()

@@ -460,6 +460,31 @@ The diagnostic exercised data and recovery operations programmatically. Manual t
 
 For repeat tests, launch Catalyst using `open` through Launch Services so the system can schedule CloudKit imports. The debug `--notice-drill --existing-mirror` option reuses the app’s CloudKit cache to avoid an initial import. The disposable legacy account remains in the run-specific cache.
 
+### 7B. Automatic migration for TestFlight
+
+The normal app now schedules migration for saved full accounts on iPhone, iPad and Mac. It no longer needs the Debug enrollment flag. Coalesce account loading, foreground, completed iCloud imports and revision saves. Check interrupted writes first. Skip guests, duplicates, pending reviews, outstanding signatures and queued changes. Recheck the exact legacy fields in a fresh context. A missing public field is different from a deliberately empty list.
+
+Resume an interrupted capture only if the original input still matches. If either a head or a payload has already arrived, wait for a complete matching chain. Never create a competing root to fill a gap. A device with an earlier revision can follow a continuous chain of approved edits and receipt-backed removals when the signed list and the account agree. A missing receipt holds the change. Migration itself never signs or publishes. Keep the compatibility fields for older releases.
+
+### 7C. Retention and beta rollout
+
+Run retention outside the user edit queue. Recheck eligibility after server verification, including any Guardian review that opened during the request. Retry a staged checkpoint once after a minute, then on a later refresh. Leave uncertain history intact when iCloud is unavailable or the records disagree. Defer pruning during the cumulative loss window and while a write, review or competing history remains unresolved. The notice holds its own recoverable keys.
+
+**Candidate verification.** The serial simulator run passed 153 XCTest cases and 3 Swift Testing cases. This includes an interrupted capture with a later one-person replacement, both partial delivery orders, a delayed removal receipt on a previously migrated device, and a review opening during server verification. Simulator build `45468a30` launched and stayed running. The simulator had no signed-in iCloud account. The earlier physical drill exercised recovery explicitly. It did not test automatic migration or retention on an upgrade.
+
+**Suggested TestFlight notes**
+
+- Following or unfollowing someone should keep your place in the feed.
+- If you used silent follows, look for **Private Follows** in Home and a notice that opens the list. Tapping **Follow** on a profile follows that person publicly.
+- Recent unfollows from another app can appear in Notifications. Open a notice to follow someone again or review the count before using **Refollow all**. Large unexpected changes still trigger Guardian.
+
+**Internal beta checks before widening distribution**
+
+1. Upgrade over the previous release. Check the public follow count, hashtags and private list before and after restart on both devices. Do not delete the primary account.
+2. With a disposable account, load the same list on two devices. Unfollow three people in another client. Check the notice, individual profiles, read status, confirmation count and recovery on both devices. Repeat with the older app on one device.
+3. Delay iCloud delivery, then restore connectivity. Exercise an unavailable remote signer and Retry. Expect one publication for the final approved list and none from migration.
+4. On a disposable account simulate a replacement of 1,000 people with a stranger. Verify Restore preserves all 1,001 people. Check Ignore separately. Stop rollout for missing follows, private exposure, duplicate publication or a list that remains unavailable after sync settles.
+
 ## 8. Retire legacy use gradually
 
 Stop writing large legacy strings only after a supported upgrade path exists for older clients. Keep schema attributes compatible. Do not clear legacy values while an older client could interpret them as an empty list and publish it. If that cannot be guaranteed, retain them. Remove obsolete caches, union-based deduplication and change tokens only after the final reader is migrated.

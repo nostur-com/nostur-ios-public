@@ -269,6 +269,85 @@ struct FollowingRecoveryHistory: Codable, Sendable {
         if let event { resolution = .init(choice: choice, eventID: event.id, revisionID: current.revision.id) }
     }
 
+    // A second device can have the same baseline but no local publication
+    // for a removal accepted elsewhere. Require a continuous, verified chain.
+    mutating func advance(to remote: Self, event: NEvent, receipts: [FollowingRemovalReceipt]) throws {
+        var local = earlier + [current]
+        // Another device can accept our signed unfollow before our grouped
+        // edit is exported. Both children must prove the same single change.
+        if let parent = current.parentID, remote.current.parentID == parent {
+            guard let base = earlier.last, base.revision.id == parent,
+                  current.merge == nil, remote.current.publications == nil,
+                  current.publications?.count == 1, let proof = current.publications?.first,
+                  proof.eventID == event.id, !proof.edits.removed.isEmpty,
+                  proof.edits == Edits(removed: proof.edits.removed),
+                  current.revision.packedKeys == remote.current.revision.packedKeys,
+                  current.revision.hashtags == remote.current.revision.hashtags,
+                  current.revision.owner == remote.current.revision.owner,
+                  try receipts.contains(where: {
+                      guard $0.beforeID == parent, $0.owner == event.publicKey,
+                            $0.timestamp == event.createdAt.timestamp, $0.eventID == event.id else { return false }
+                      return try $0.removed() == proof.edits.removed
+                  }) else { throw FollowingMigration.Failure.conflictingRows }
+            try Self.validatePublications([base, current], afterCheckpoint: 1)
+            local.removeLast()
+        }
+        let chain = remote.earlier + [remote.current]
+        guard pending == nil, review == nil, mirrorIntent == nil, rootAliases == nil,
+              relayGuard?.boundary?.precedesOrMatches(event) ?? (relayGuard == nil),
+              chain.count > local.count, zip(local, chain).allSatisfy({ a, b in
+                  a == b || (a.parentID == nil && b.parentID == nil && a.revision == b.revision)
+              }), event.kind == .contactList, event.publicKey == current.revision.owner,
+              try event.verified(logInvalidID: false),
+              try remote.current.revision.unpack() == Set(event.pTags()),
+              Set(remote.current.revision.hashtags) == Set(event.tTags())
+        else { throw FollowingMigration.Failure.sourceChanged }
+        let suffix = chain.dropFirst(local.count)
+        guard let base = local.last else { throw FollowingMigration.Failure.missingSource }
+        try Self.validatePublications([base] + suffix, afterCheckpoint: 1)
+        var previous = base.revision
+        // A relay edit can re-sign identical membership under a new ID.
+        // Only a continuous chain of additions may use that signed tip.
+        // Inspect every replayed edit, including removals later undone.
+        var additionsOnly = true
+        var lastRemoval: FollowingRemovalReceipt?
+        for entry in suffix {
+            let next = entry.revision
+            guard entry.parentID == previous.id, entry.merge == nil else {
+                throw FollowingMigration.Failure.conflictingRows
+            }
+            lastRemoval = nil
+            if let publications = entry.publications {
+                if publications.contains(where: { !$0.edits.removed.isEmpty || !$0.edits.unfollowedTags.isEmpty }) {
+                    additionsOnly = false
+                }
+            } else {
+                let old = try previous.unpack()
+                let people = try next.unpack()
+                let removed = old.subtracting(people)
+                guard Set(previous.hashtags).isSubset(of: next.hashtags) else { throw FollowingMigration.Failure.sourceChanged }
+                if !removed.isEmpty {
+                    additionsOnly = false
+                    guard people.isSubset(of: old), previous.hashtags == next.hashtags,
+                          let receipt = try receipts.first(where: { receipt in
+                              guard receipt.owner == next.owner, receipt.beforeID == previous.id else { return false }
+                              return try receipt.removed() == removed
+                          }) else { throw FollowingMigration.Failure.sourceChanged }
+                    lastRemoval = receipt
+                }
+            }
+            previous = next
+        }
+        guard additionsOnly || lastRemoval?.eventID == event.id || remote.current.publications?.last?.eventID == event.id else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        earlier = remote.earlier
+        current = remote.current
+        resolution = lastRemoval.map { Resolution(choice: .remove, eventID: $0.eventID, revisionID: current.revision.id) }
+        relayGuard = .init(edits: .init(removed: try lastRemoval?.removed() ?? []),
+                           boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
+    }
+
     // A proposed rotation is not permission to drop anything. Keep the
     // merge parents until a later accepted edit has superseded the merge.
     func pruningCandidates(required: Set<UUID>) -> Set<UUID> {
@@ -592,7 +671,10 @@ actor FollowingRecoveryBuffer {
     }
 
     func prune(required: Set<UUID>, in container: NSPersistentContainer,
-               source: CloudFollowingStorage.RetentionSource = .privateCloud) async throws {
+               source: CloudFollowingStorage.RetentionSource = .privateCloud,
+               expected: UUID? = nil, eligible: @MainActor @Sendable () -> Bool = { true }) async throws {
+        guard expected == nil || (history.current.revision.id == expected && history.mirrorIntent == nil)
+        else { throw FollowingMigration.Failure.sourceChanged }
         guard history.rootAliases == nil, !checkingRetention, !storeUpdateInProgress, try Self.read(file) == lastSaved
         else { throw FollowingMigration.Failure.sourceChanged }
         let before = history
@@ -602,7 +684,7 @@ actor FollowingRecoveryBuffer {
         guard let proof = try await CloudFollowingStorage.confirmPrune(before, required: required,
             in: container, source: source) else { return }
         // Edits and wipe reviews stay available during slow network requests.
-        guard !storeUpdateInProgress, saved == lastSaved, try Self.read(file) == saved
+        guard await eligible(), !storeUpdateInProgress, saved == lastSaved, try Self.read(file) == saved
         else { throw FollowingMigration.Failure.sourceChanged }
         storeUpdateInProgress = true
         defer { storeUpdateInProgress = false }
@@ -615,6 +697,32 @@ actor FollowingRecoveryBuffer {
 
     private var checkingRetention = false
     private var storeUpdateInProgress = false
+
+    func advance(to remote: History, event: NEvent, receipts: [FollowingRemovalReceipt], repair: LegacyFollowingRow? = nil) throws {
+        var next = history
+        // The receipt can arrive before the local 60-second group closes.
+        // Finalize only in this candidate so a failed check leaves it open.
+        if let pending = next.pending {
+            guard pending.publications?.count == 1, pending.publications?.first?.eventID == event.id,
+                  remote.current.parentID == next.current.revision.id else {
+                throw FollowingMigration.Failure.conflictingRows
+            }
+            next.flush(at: Date(), background: true)
+        }
+        let local = next.current
+        try next.advance(to: remote, event: event, receipts: receipts)
+        if let repair {
+            let source = FollowingMigration(owner: event.publicKey, rows: [repair])
+            guard let parent = next.earlier.last?.revision, local.parentID == parent.id,
+                  local.publications?.last?.eventID == event.id,
+                  next.resolution?.choice == .remove, next.resolution?.eventID == event.id,
+                  let receipt = receipts.first(where: { $0.eventID == event.id && $0.beforeID == parent.id }),
+                  try source.prepare(id: parent.id) == parent else { throw FollowingMigration.Failure.sourceChanged }
+            next.mirrorIntent = .init(before: repair, target: next.current.revision.id,
+                                      silent: try source.membership().silent, removal: receipt)
+        }
+        try save(next, now: Date())
+    }
 
     /// A signed snapshot can establish a writable primary for identical
     /// roots. Never replace a local branch, pending decision or private edit.

@@ -22,6 +22,221 @@ final class CloudFollowingStorageTests: XCTestCase {
     }
 
     @MainActor
+    func testAutomaticMigrationResumesOnlyTheOriginalInterruptedCapture() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("interrupted.sqlite"))
+        defer { try? close(store) }
+        let context = store.viewContext
+        let account = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+        let owner = String(repeating: "a", count: 64)
+        account.publicKey = owner
+        let raw = (1...1000).map { String(format: "%064x", $0) }.joined(separator: " ")
+        account.followingPubkeys_ = raw
+        try context.save()
+        let journal = FollowingRecoveryJournal(directory: root)
+        let capture = try await journal.capture(.init(owner: owner, rows: [LegacyFollowingRow(account)]))
+        let writer = FollowingParallelCopy(directory: root, store: store)
+        account.followingPubkeys_ = String(repeating: "b", count: 64)
+        try context.save()
+        let held = try await writer.refresh(eligible: [owner: LegacyFollowingRow(account)])
+        XCTAssertEqual(held.deferred, 1)
+        XCTAssertEqual(try context.count(for: NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")), 0)
+        account.followingPubkeys_ = raw
+        try context.save()
+        let resumed = try await writer.refresh(eligible: [owner: LegacyFollowingRow(account)])
+        XCTAssertEqual(resumed.matched, 1)
+        let saved = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
+        XCTAssertEqual(saved.current.revision.id, capture.id)
+        XCTAssertEqual(try saved.current.revision.unpack().count, 1000)
+    }
+
+    @MainActor
+    func testMigratedDeviceAcceptsVerifiedLegacyAdditionFromOtherDevice() async throws {
+        try await checkSyncedAddition(published: false)
+    }
+
+    @MainActor
+    func testMigratedDeviceAcceptsResignedListAfterPublishedAddition() async throws {
+        try await checkSyncedAddition(published: true)
+    }
+
+    @MainActor
+    private func checkSyncedAddition(published: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let second = root.appendingPathComponent("receiver")
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("delayed.sqlite"))
+        defer { try? close(store) }
+        let keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
+        let people = Set((1...1000).map { String(format: "%064x", $0) })
+        let context = store.viewContext
+        let account = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+        account.publicKey = owner
+        account.followingPubkeys = people
+        try context.save()
+        let original = LegacyFollowingRow(account)
+        let sender = FollowingParallelCopy(directory: root, store: store)
+        let receiver = FollowingParallelCopy(directory: second, store: store)
+        for writer in [sender, receiver] {
+            let report = try await writer.refresh(eligible: [owner: original])
+            XCTAssertEqual(report.matched, 1)
+        }
+        let first = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: second))
+        let updated = people.union([String(format: "%064x", 1001)])
+        account.followingPubkeys = updated
+        try context.save()
+        let row = LegacyFollowingRow(account)
+        var change = NEvent(content: "{}", kind: .contactList, tags: updated.sorted().map { NostrTag(["p", $0]) })
+        let event = try change.sign(keys)
+        if published {
+            change.content = ""
+            let earlier = try change.sign(keys)
+            XCTAssertNotEqual(earlier.id, event.id)
+            let buffer = try await FollowingRecoveryBuffer.open(directory: root, verified: first.current.revision)
+            try await buffer.recordPublication(earlier, edits: .init(added: updated.subtracting(people)),
+                                               source: .init(owner: owner, rows: [row]))
+            try await buffer.background()
+            try await CloudFollowingStorage.append(buffer.snapshot(), in: store)
+        } else {
+            _ = try await sender.resolveIncoming(event, row: row, stillCurrent: { true })
+            await sender.background()
+        }
+        let tip = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root)?.current)
+        XCTAssertEqual(tip.publications != nil, published)
+        XCTAssertEqual(tip.parentID, first.current.revision.id)
+        var empty = NEvent(content: "{}", kind: .contactList, tags: [])
+        let wipe = try empty.sign(keys)
+        do {
+            _ = try await receiver.resolveIncoming(wipe, row: row, stillCurrent: { true })
+            XCTFail("A different signed list must stay held")
+        } catch is FollowingMigration.Failure {}
+        XCTAssertEqual(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: second)?.current.revision, first.current.revision)
+        _ = try await receiver.resolveIncoming(event, row: row, stillCurrent: { true })
+        try await receiver.verify(tip.revision.id, owner: owner, row: row)
+        let reopened = FollowingParallelCopy(directory: second, store: store)
+        let base = try await reopened.editBase(owner: owner, row: row)
+        XCTAssertEqual(base, tip.revision.id)
+    }
+
+    @MainActor
+    func testPreviouslyMigratedDeviceWaitsForReceiptThenAdoptsRemovalOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let second = root.appendingPathComponent("receiver")
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try open(31, at: root.appendingPathComponent("delayed.sqlite"))
+        defer { try? close(store) }
+        let keys = try Keys.newKeys()
+        let owner = keys.publicKeyHex
+        let people = Set((1...1000).map { String(format: "%064x", $0) })
+        let removed = Set(people.sorted().prefix(3))
+        let left = people.subtracting(removed)
+        let context = store.viewContext
+        let account = NSEntityDescription.insertNewObject(forEntityName: "CloudAccount", into: context) as! CloudAccount
+        account.publicKey = owner
+        account.followingPubkeys = people
+        try context.save()
+        let original = LegacyFollowingRow(account)
+        let sender = FollowingParallelCopy(directory: root, store: store)
+        let receiver = FollowingParallelCopy(directory: second, store: store)
+        for writer in [sender, receiver] {
+            let report = try await writer.refresh(eligible: [owner: original])
+            XCTAssertEqual(report.matched, 1)
+        }
+        let first = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: second))
+        var previous = NEvent(content: "{}", kind: .contactList, tags: people.sorted().map { NostrTag(["p", $0]) })
+        previous.createdAt = NTimestamp(timestamp: 1700000000)
+        let signed = try previous.sign(keys)
+        var change = NEvent(content: "{}", kind: .contactList, tags: left.sorted().map { NostrTag(["p", $0]) })
+        let event = try change.sign(keys)
+        let review = try await sender.prepareReview(owner: owner, base: first.current.revision.id,
+            row: original, event: event, missing: removed, choice: .remove, automaticAfter: signed)
+        let revision = try await sender.commitReview(review, owner: owner)
+        let row = try await sender.mirror(revision, replacing: original, silent: [])
+        try await sender.verify(revision.id, owner: owner, row: row)
+        try await sender.appendReviewed(owner: owner, revision: revision.id)
+        // A third device authored this same unfollow with a different
+        // local revision ID. It must still be able to edit after syncing.
+        let third = root.appendingPathComponent("author")
+        try FileManager.default.createDirectory(at: third, withIntermediateDirectories: true)
+        let local = try await FollowingRecoveryBuffer.open(directory: third, verified: first.current.revision)
+        try await local.recordPublication(event, edits: .init(removed: removed), source: .init(owner: owner, rows: [row]))
+        try await local.background()
+        let author = FollowingParallelCopy(directory: third, store: store)
+        let receipt = try XCTUnwrap(context.fetch(CloudTask.fetchRequest()).first)
+        let value = receipt.value
+        context.delete(receipt)
+        try context.save()
+        do {
+            _ = try await receiver.resolveIncoming(event, row: row, stillCurrent: { true })
+            XCTFail("An unconfirmed change must stay held")
+        } catch is FollowingMigration.Failure {}
+        XCTAssertEqual(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: second)?.current.revision,
+                       first.current.revision)
+        do {
+            _ = try await author.resolveIncoming(event, row: row, stillCurrent: { true })
+            XCTFail("Matching siblings still require the receipt")
+        } catch is FollowingMigration.Failure {}
+        let task = NSEntityDescription.insertNewObject(forEntityName: "CloudTask", into: context) as! CloudTask
+        task.accountPubkey_ = owner
+        task.type = .followingRemoval
+        task.value = value
+        try context.save()
+        let fourth = root.appendingPathComponent("grouped")
+        try FileManager.default.createDirectory(at: fourth, withIntermediateDirectories: true)
+        let grouped = try await FollowingRecoveryBuffer.open(directory: fourth, verified: first.current.revision)
+        try await grouped.recordPublication(event, edits: .init(removed: removed), source: .init(owner: owner, rows: [row]))
+        let active = FollowingParallelCopy(directory: fourth, store: store)
+        let early = try await active.resolveIncoming(event, row: row, stillCurrent: { true })
+        XCTAssertEqual(early, .aligned(revision.id))
+        try await active.verify(revision.id, owner: owner, row: row)
+        let aligned = try await author.resolveIncoming(event, row: row, stillCurrent: { true })
+        XCTAssertEqual(aligned, .aligned(revision.id))
+        try await author.verify(revision.id, owner: owner, row: row)
+        let another = try XCTUnwrap(left.first)
+        let next = try await author.stage(.init(removed: [another]), owner: owner, base: revision.id, row: row, promoting: [])
+        XCTAssertEqual(try next.unpack(), left.subtracting([another]))
+        let result = try await receiver.resolveIncoming(event, row: row, stillCurrent: { true })
+        XCTAssertEqual(result, .aligned(revision.id))
+        try await receiver.verify(revision.id, owner: owner, row: row)
+        let replay = try await receiver.resolveIncoming(event, row: row, stillCurrent: { true })
+        XCTAssertEqual(replay, .ordinary)
+        // A delayed legacy write can restore the exact parent after the
+        // removal receipt arrives. Only that parent may be repaired.
+        let delayed = root.appendingPathComponent("lateRow")
+        try FileManager.default.createDirectory(at: delayed, withIntermediateDirectories: true)
+        let late = try await FollowingRecoveryBuffer.open(directory: delayed, verified: first.current.revision)
+        try await late.recordPublication(event, edits: .init(removed: removed), source: .init(owner: owner, rows: [row]))
+        try await late.background()
+        let restarted = FollowingParallelCopy(directory: delayed, store: store)
+        context.refresh(account, mergeChanges: false)
+        account.invalidateFollowingCaches()
+        account.followingPubkeys = people.union([String(format: "%064x", 1001)])
+        try context.save()
+        do {
+            _ = try await restarted.resolveIncoming(event, row: LegacyFollowingRow(account), stillCurrent: { true })
+            XCTFail("An unrelated addition must never be overwritten")
+        } catch is FollowingMigration.Failure {}
+        XCTAssertEqual(account.followingPubkeys.count, 1001)
+        account.followingPubkeys = people
+        try context.save()
+        let repaired = try await restarted.resolveIncoming(event, row: LegacyFollowingRow(account), stillCurrent: { true })
+        XCTAssertEqual(repaired, .aligned(revision.id))
+        context.refresh(account, mergeChanges: false)
+        account.invalidateFollowingCaches()
+        XCTAssertEqual(account.followingPubkeys, left)
+        try await restarted.verify(revision.id, owner: owner, row: LegacyFollowingRow(account))
+        let notices = try await FollowingRemovalReceipt.notices(owner: owner, in: store)
+        XCTAssertEqual(notices.count, 1)
+        XCTAssertEqual(try notices.first?.receipt.removed(), removed)
+        XCTAssertEqual(try context.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 2)
+    }
+
+    @MainActor
     func testRemovalReceiptSurvivesInterruptedReviewDuplicateDeliveryAndRestart() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
@@ -369,6 +584,15 @@ final class CloudFollowingStorageTests: XCTestCase {
             row.revisionID = capture.id.uuidString
             row.payload = payload
             try target.save()
+        }
+        for (index, incompleteStore) in [headOnly, receiver].enumerated() {
+            let directory = root.appendingPathComponent("partial-\(index)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+            let writer = FollowingParallelCopy(directory: directory, store: incompleteStore)
+            let report = try await writer.refresh()
+            XCTAssertEqual(report.deferred, 1)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("FollowingRecovery-v1").path))
+            XCTAssertNil(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory))
         }
         let partial = try await CloudFollowingStorage.verifyInitialImport(owner: owner, in: receiver)
         XCTAssertNil(partial)
@@ -999,6 +1223,10 @@ extension CloudFollowingStorageTests {
         try reversed.recordPublication(signed(leftRow, 500), edits: .init(added: [b]), source: leftRow, at: time)
         reversed.flush(at: time, background: true)
         XCTAssertEqual(reversed.current.publications?.count, 2)
+        var receiver = local
+        let resigned = try signed(leftRow, 600)
+        XCTAssertThrowsError(try receiver.advance(to: reversed, event: resigned, receipts: []))
+        XCTAssertEqual(receiver.current, local.current)
         XCTAssertThrowsError(try reversed.reconcile(with: remote.earlier + [remote.current], legacy: leftRow.membership(), event: rightEvent))
 
         var oldClient = History(verified: base, at: time)
@@ -1529,7 +1757,24 @@ extension CloudFollowingStorageTests {
         let unchanged = try await payloads()
         XCTAssertEqual(unchanged, staged)
         _ = try await change(5)
-        try await retry.prune(required: [], in: store, source: .isolated { Array($0.reversed()) })
+        let writer = FollowingParallelCopy(directory: root, store: store)
+        let row = try await change(5).rows[0]
+        let report = try await writer.refresh(eligible: [owner: row])
+        XCTAssertEqual(report.matched, 1)
+        @MainActor final class Eligibility {
+            var allowed = true
+        }
+        let eligibility = await Eligibility()
+        do {
+            try await writer.maintainHistory(owner: owner, row: row, source: .isolated { $0 }) {
+                defer { eligibility.allowed = false }
+                return eligibility.allowed
+            }
+            XCTFail("A pending Guardian review must stop deletion after server confirmation")
+        } catch FollowingMigration.Failure.sourceChanged {}
+        let preserved = try await payloads()
+        XCTAssertEqual(preserved, staged)
+        try await writer.maintainHistory(owner: owner, row: row, source: .isolated { Array($0.reversed()) }) { true }
         let saved = try await payloads()
         XCTAssertEqual(Set(saved.keys), Set(state.retainedIDs.map(\.uuidString)))
         XCTAssertEqual(saved[head.uuidString], staged[head.uuidString])
@@ -1641,6 +1886,16 @@ extension CloudFollowingStorageTests {
         let reopened = FollowingParallelCopy(directory: root, store: store)
         let matched = try await reopened.refresh()
         XCTAssertEqual(matched.matched, 1)
+        // A second device joining after multiple revisions must reuse the
+        // existing chain without inserting another root or losing hashtags.
+        let second = root.appendingPathComponent("second")
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        let receiver = FollowingParallelCopy(directory: second, store: store)
+        let imported = try await receiver.refresh(eligible: [owner: edit.1])
+        XCTAssertEqual(imported.matched, 1)
+        let received = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: second))
+        XCTAssertEqual(received.current.revision, saved.current.revision)
+        XCTAssertEqual(received.earlier.map(\.revision), saved.earlier.map(\.revision))
         let wipe = try await save([added], "new")
         let replacement = FollowingMigration(owner: owner, rows: [wipe.1])
         try await reopened.accepted(replacement, previous: edit.0, origin: .cloud, at: Date())

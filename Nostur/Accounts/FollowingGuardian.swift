@@ -454,6 +454,13 @@ extension FollowingGuardian {
         else if account.publicKey != accountPubkey {
             showAlert(.otherAccount)
         }
+        else if followingStore.awaitingStartup(account.publicKey) || DataProvider.shared().hasActiveCloudKitImport {
+            // A relay retry alone cannot finish an interrupted history check.
+            // Revalidate without replaying the user's edit.
+            followingStore.refreshParallelCopy()
+            checkForUpdatedContactList()
+            showAlert(.verifying)
+        }
         else if canStartContactList(for: account) {
             let current = session
             showAlert(.startNewList(onAgree: {
@@ -482,6 +489,7 @@ enum ContactListAlert {
     case refollowFailed(retry: @MainActor () -> Void)
     case startNewList(onAgree: @MainActor () -> Void)
     case notLoaded
+    case verifying
     case otherAccount
     case saveFailed
 
@@ -523,6 +531,7 @@ enum ContactListAlert {
         case .refollowFailed: String(localized: "Couldn’t sign your following list")
         case .startNewList: String(localized: "No following list found. Start a new one?")
         case .saveFailed: String(localized: "Couldn’t publish your following list")
+        case .verifying: String(localized: "Checking your following list")
         case .notLoaded, .otherAccount: String(localized: "Your following list has not loaded yet")
         }
     }
@@ -531,6 +540,7 @@ enum ContactListAlert {
         switch self {
         case .refollowFailed: String(localized: "Your changes are saved on this device. Retry signing to publish them.")
         case .startNewList: String(localized: "If you already follow people in another app, the new list can replace that list.")
+        case .verifying: String(localized: "Nostur is checking your saved follows against the latest list. Nothing changed. Please try again shortly.")
         case .notLoaded: String(localized: "Nothing was changed. Try again when the list has loaded.")
         case .saveFailed: String(localized: "Nostur couldn’t verify the saved list. Check your follows before trying again.")
         case .otherAccount: String(localized: "Nothing was changed. Switch to this account first, then try again.")

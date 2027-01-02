@@ -1252,6 +1252,58 @@ extension FollowListProtectionTests {
         await store.waitForEdits()
     }
 
+    func testAutomaticMigrationOnlyCopiesCheckedUnchangedAccountsWithoutPublishing() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = NSPersistentContainer(name: "Upgrade", managedObjectModel: DataProvider.shared().container.managedObjectModel)
+        try container.persistentStoreCoordinator.addPersistentStore(ofType: NSSQLiteStoreType,
+            configurationName: "Cloud", at: directory.appendingPathComponent("Upgrade.sqlite"))
+        let context = container.viewContext
+        let account = try makeAccount(context: context)
+        let owner = account.publicKey, silent = pubkey(), newcomer = pubkey()
+        let people = Set((1...1000).map { String(format: "%064x", $0) })
+        account.followingPubkeys = people
+        account.privateFollowingPubkeys = [silent]
+        account.followingHashtags = ["kept"]
+        try context.save()
+        await logIn(account)
+        let store = guardian.followingStore
+        let writer = FollowingParallelCopy(directory: directory, store: container)
+        store.installTestWriter(writer)
+        defer { store.forget(owner); store.installTestWriter(nil) }
+        store.recoverInterruptedEdits([account], using: writer)
+        XCTAssertTrue(store.migrationRows([account]).isEmpty)
+        await store.waitForEdits()
+        XCTAssertTrue(store.migrationRows([account, account]).isEmpty)
+        store.signing[owner] = (UUID(), .init())
+        XCTAssertTrue(store.migrationRows([account]).isEmpty)
+        store.signing[owner] = nil
+        store.reviews[owner] = RemovedPubkeys(accountPubkey: owner, pubkeys: people)
+        XCTAssertTrue(store.migrationRows([account]).isEmpty)
+        store.reviews[owner] = nil
+        let old = store.migrationRows([account])
+        XCTAssertEqual(old[owner], LegacyFollowingRow(account))
+        account.followingPubkeys.insert(newcomer)
+        try context.save()
+        let stale = try await writer.refresh(eligible: old)
+        XCTAssertEqual(stale.matched, 0)
+        XCTAssertNil(try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory))
+        let rows = store.migrationRows([account])
+        let first = try await writer.refresh(eligible: rows)
+        XCTAssertEqual(first.matched, 1)
+        let saved = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory))
+        XCTAssertTrue(try saved.current.revision.unpack() == people.union([newcomer]))
+        XCTAssertEqual(saved.current.revision.hashtags, ["kept"])
+        let second = try await writer.refresh(eligible: rows)
+        XCTAssertEqual(second.matched, 1)
+        XCTAssertEqual(try context.count(for: NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")), 1)
+        XCTAssertEqual(try context.count(for: NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")), 1)
+        XCTAssertEqual(rows[owner], LegacyFollowingRow(account))
+        XCTAssertEqual(account.privateFollowingPubkeys, [silent])
+        XCTAssertNil(publishedList(of: account))
+    }
+
     func testGuardianThresholds() {
         for (before, missing, after, expected) in [
             (1,1,0,false), (5,1,4,false), (5,5,0,true), (100,3,97,false),
