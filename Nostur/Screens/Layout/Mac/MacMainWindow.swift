@@ -15,18 +15,6 @@ extension EnvironmentValues {
     @Entry var columnTitlebarHeight: CGFloat = 0
 }
 
-#if targetEnvironment(macCatalyst)
-// The window controls extend past the sidebar into the first column.
-struct MainColumnBackButtonInset: ViewModifier {
-    @Environment(\.columnTitlebarHeight) private var height
-    let isAtRoot: Bool
-
-    func body(content: Content) -> some View {
-        content.padding(.top, isAtRoot ? 0 : height)
-    }
-}
-#endif
-
 struct MacMainWindow: View {
 #if targetEnvironment(macCatalyst)
     @Environment(\.columnTitlebarHeight) private var columnTitlebarHeight
@@ -92,6 +80,10 @@ struct MacMainWindow: View {
 
                             }
                             .modifier(ProMainColumnTabsStyle())
+#if targetEnvironment(macCatalyst)
+                            // Keep the Back button clear of the window controls without moving the stack on push or pop.
+                            .padding(.top, columnTitlebarHeight)
+#endif
                             .frame(width: columnWidth)
                             .debugDimensions()
 

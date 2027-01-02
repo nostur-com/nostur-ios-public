@@ -94,10 +94,6 @@ extension Notification.Name {
         return Notification.Name("newFollowingListFromRelay")
     }
     
-    static var requestConfirmationChangedFollows: Notification.Name {
-        return Notification.Name("requestConfirmationChangedFollows")
-    }
-    
     static var reportPost: Notification.Name {
         return Notification.Name("reportPost")
     }
