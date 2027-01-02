@@ -186,6 +186,7 @@ struct NotificationsScreen: View {
                 }
             }
 
+            FollowingChangeNotice(owner: account.publicKey)
             PrivateFollowsNotice(owner: account.publicKey, navPath: $navPath)
                 .id(account.publicKey)
             if selected != .followers {

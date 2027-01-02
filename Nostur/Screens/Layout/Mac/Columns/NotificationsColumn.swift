@@ -111,6 +111,7 @@ struct NotificationsColumnInner: View {
             .frame(width: availableWidth)
             
             if nvm.isMain {
+                FollowingChangeNotice(owner: pubkey)
                 PrivateFollowsNotice(owner: pubkey, navPath: $navPath)
                     .id(pubkey)
                 if nvm.tab != "Followers" {

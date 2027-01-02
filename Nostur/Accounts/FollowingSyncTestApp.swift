@@ -372,7 +372,8 @@ struct FollowingSyncTestApp: App {
                         guard try FollowingMigration(owner: owner, rows: [snapshot]).prepare(id: child.revision.id) == child.revision
                         else { throw Failure.sourceChanged }
                         if proof.head != child.revision.id {
-                            guard case .combined(let result) = try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }),
+                            guard case .reviewChanges(let changes) = try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }),
+                                  case .combined(let result) = try await writer.resolveIncoming(event, row: snapshot, approved: changes, stillCurrent: { true }),
                                   result.people == final, result.hashtags == tags else { throw Failure.sourceChanged }
                             report("Displaced writer merged both exported edits")
                             continue
@@ -424,8 +425,10 @@ struct FollowingSyncTestApp: App {
             }
             if let head, head != run, let remote = try? await Storage.editHistory(owner: owner, head: head, in: container) {
                 if mac, remote.current.merge == nil {
-                    let result = try await writer.resolveIncoming(event, row: row()) { true }
-                    guard case .awaitingRelay = result else { throw Failure.sourceChanged }
+                    let snapshot = try await row()
+                    guard case .reviewChanges(let changes) = try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }),
+                          case .combined = try await writer.resolveIncoming(event, row: snapshot, approved: changes, stillCurrent: { true })
+                    else { throw Failure.sourceChanged }
                     report("Mac merged both branches · stale parent held")
                     continue
                 }
@@ -438,7 +441,7 @@ struct FollowingSyncTestApp: App {
                     if !mac { _ = try await row(apply: final, hashtags: tags) }
                     let snapshot = try await row()
                     guard try FollowingMigration(owner: owner, rows: [snapshot]).prepare(id: head) == remote.current.revision,
-                          try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }) == .awaitingRelay(head),
+                          case .combined = try await writer.resolveIncoming(event, row: snapshot, stillCurrent: { true }),
                           try await writer.resolveIncoming(signed(final, tags), row: snapshot, stillCurrent: { true }) == .ordinary,
                           try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: local)?.current == remote.current
                     else { throw Failure.sourceChanged }

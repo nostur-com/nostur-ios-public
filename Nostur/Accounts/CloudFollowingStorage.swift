@@ -1019,11 +1019,11 @@ extension CloudFollowingStorage {
                         // A delayed compatibility row can match the stale event.
                         // Wait for the mirror instead of proposing its removals.
                         let aligned = legacy.people == people && legacy.hashtags == tags
-                        if merge.exportedChildDigest != nil && !aligned { return .conflict }
+                        if (merge.exportedChildDigest != nil || merge.reviewed == true) && !aligned { return .conflict }
                         // Both exported approvals are durable. The parent is
                         // ordering evidence only, never a new removal request.
                         if !matchesRow && aligned {
-                            if merge.exportedChildDigest != nil { return .combined(read) }
+                            if merge.exportedChildDigest != nil || merge.reviewed == true { return .combined(read) }
                             return .awaitingRelay(id)
                         }
                     }
@@ -1251,15 +1251,17 @@ extension CloudFollowingStorage {
             else { throw FollowingMigration.Failure.privacyConflict }
             let day = max(parent.day, Int(Date().timeIntervalSince1970 / 86400))
             let stable = day > parent.day ? parent.revision.id : (parent.stableID ?? parent.revision.id)
+            var evidence = proposal.evidence
+            if expectedRow != nil { evidence.reviewed = true }
             let merged = History.Entry(revision: revision, parentID: proposal.remote, day: day,
-                                       stableID: stable, merge: proposal.evidence)
+                                       stableID: stable, merge: evidence)
             try History.validateMerges(chain + [merged], afterCheckpoint: chain.count)
             let record = NSEntityDescription.insertNewObject(forEntityName: "CloudFollowingRevision",
                                                              into: context) as! CloudFollowingRevision
             record.ownerPubkey = proposal.owner
             record.revisionID = revision.id.uuidString
             record.payload = try PropertyListEncoder().encode(Payload(version: 4, revision: revision,
-                parentID: proposal.remote, day: day, stableID: stable, merge: proposal.evidence))
+                parentID: proposal.remote, day: day, stableID: stable, merge: evidence))
             head.revisionID = record.revisionID
             try context.save()
             return revision.id

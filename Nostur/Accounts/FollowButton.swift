@@ -29,7 +29,8 @@ struct FollowButton: View {
               forAccountPubkey == nil || forAccountPubkey == la.account.publicKey else { return }
 
         guard fg.canEditFollows(of: la.account) else {
-            if canStartNewList { showStartNewList = true }
+            if fg.changeReviews[la.pubkey] != nil { fg.showAlert(.reviewChanges) }
+            else if canStartNewList { showStartNewList = true }
             else if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
             else {
                 fg.checkForUpdatedContactList()
@@ -133,7 +134,7 @@ struct FollowLink: View {
                         
                         guard fg.canEditFollows(of: la.account) else {
                             if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
-                            else { fg.showAlert(.notLoaded) }
+                            else { fg.showAlert(fg.changeReviews[la.pubkey] == nil ? .notLoaded : .reviewChanges) }
                             return
                         }
                         withAnimation {
@@ -156,7 +157,7 @@ struct FollowLink: View {
                         
                         guard fg.canEditFollows(of: la.account) else {
                             if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
-                            else { fg.showAlert(.notLoaded) }
+                            else { fg.showAlert(fg.changeReviews[la.pubkey] == nil ? .notLoaded : .reviewChanges) }
                             return
                         }
                         guard getFollowState(la.account, pubkey: pubkey) == .unfollowed else { return }

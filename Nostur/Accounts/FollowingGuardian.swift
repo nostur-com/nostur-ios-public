@@ -16,6 +16,7 @@ import CoreData
 class FollowingGuardian: ObservableObject {
     
     let followingStore = FollowingStore()
+    @MainActor @Published var changeReviews: [String: FollowingRecoveryHistory.Reconciliation] = [:]
     @Published var didReceiveContactListThisSession = false
 
     // The account that didReceiveContactListThisSession belongs to
@@ -450,6 +451,10 @@ extension FollowingGuardian {
     // Otherwise it asks the user to start a new list, or tells why nothing changed.
     @MainActor
     func changeFollows(of account: CloudAccount, _ change: @escaping @MainActor () -> Void) {
+        if changeReviews[account.publicKey] != nil {
+            showAlert(.reviewChanges)
+            return
+        }
         if followingStore.reviews[account.publicKey] != nil, account.publicKey == accountPubkey {
             presentReview(for: account.publicKey)
             return
@@ -497,6 +502,7 @@ enum ContactListAlert {
     case startNewList(onAgree: @MainActor () -> Void)
     case notLoaded
     case verifying
+    case reviewChanges
     case otherAccount
     case saveFailed
 
@@ -538,6 +544,7 @@ enum ContactListAlert {
         case .refollowFailed: String(localized: "Couldn’t sign your following list")
         case .startNewList: String(localized: "No following list found. Start a new one?")
         case .saveFailed: String(localized: "Couldn’t publish your following list")
+        case .reviewChanges: String(localized: "Review changes to Following")
         case .verifying: String(localized: "Checking your following list")
         case .notLoaded, .otherAccount: String(localized: "Your following list has not loaded yet")
         }
@@ -547,6 +554,7 @@ enum ContactListAlert {
         switch self {
         case .refollowFailed: String(localized: "Your changes are saved on this device. Retry signing to publish them.")
         case .startNewList: String(localized: "If you already follow people in another app, the new list can replace that list.")
+        case .reviewChanges: String(localized: "Your devices have different follows. Open Notifications to review the changes before editing.")
         case .verifying: String(localized: "Nostur is checking your saved follows against the latest list. Nothing changed. Please try again shortly.")
         case .notLoaded: String(localized: "Nothing was changed. Try again when the list has loaded.")
         case .saveFailed: String(localized: "Nostur couldn’t verify the saved list. Check your follows before trying again.")

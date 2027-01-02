@@ -1091,8 +1091,19 @@ extension CloudFollowingStorageTests {
                     XCTFail("Unbound or superseded event changed history")
                 } catch is FollowingMigration.Failure {}
             }
-            let held = try await writer.resolveIncoming(rightEvent, row: row) { true }
-            guard case .awaitingRelay(let id) = held else { return XCTFail("Parent must remain held") }
+            let pending = try await writer.resolveIncoming(rightEvent, row: row) { true }
+            XCTAssertEqual(pending, .reviewChanges(proposal))
+            XCTAssertEqual(proposal.differences.added, [c, d])
+            XCTAssertEqual(proposal.differences.removed, [a, b])
+            do {
+                _ = try await writer.resolveIncoming(rightEvent, row: row, approved: mirror) { true }
+                XCTFail("An approval for another event must not carry over")
+            } catch FollowingMigration.Failure.sourceChanged {}
+            let unchanged = try await writer.resolveIncoming(rightEvent, row: row) { true }
+            XCTAssertEqual(unchanged, pending)
+            let held = try await writer.resolveIncoming(rightEvent, row: row, approved: proposal) { true }
+            guard case .combined(let reviewed) = held else { return XCTFail("Expected reviewed changes") }
+            let id = reviewed.revisionID
             let combined = try await verify.perform {
                 verify.reset()
                 let account = try XCTUnwrap(verify.fetch(CloudAccount.fetchRequest()).first)
@@ -1103,14 +1114,14 @@ extension CloudFollowingStorageTests {
             }
             let updated = try XCTUnwrap(combined.rows.first)
             let replay = try await writer.resolveIncoming(rightEvent, row: updated) { true }
-            XCTAssertEqual(replay, .awaitingRelay(id))
+            XCTAssertEqual(replay, .combined(reviewed))
             let otherParent = try await writer.resolveIncoming(leftEvent, row: updated) { true }
-            XCTAssertEqual(otherParent, .awaitingRelay(id))
+            XCTAssertEqual(otherParent, .combined(reviewed))
             let fresh = root.appendingPathComponent("fresh")
             try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
             let clean = FollowingParallelCopy(directory: fresh, store: reopened)
             let delayed = try await clean.resolveIncoming(leftEvent, row: updated) { true }
-            XCTAssertEqual(delayed, .awaitingRelay(id))
+            XCTAssertEqual(delayed, .combined(reviewed))
             let matching = try signed(combined, 400)
             let accepted = try await writer.resolveIncoming(matching, row: updated) { true }
             XCTAssertEqual(accepted, .ordinary)
@@ -1258,12 +1269,12 @@ extension CloudFollowingStorageTests {
         try await checkCompetingExports()
     }
 
-    func testCompetingExportsReconcileAutomaticallyWithEitherDeviceSelected() async throws {
+    func testCompetingExportsRequireReviewWithEitherDeviceSelected() async throws {
         for selected in [0, 1] { try await checkCompetingExports(selected: selected) }
     }
 
     @MainActor
-    private func checkAutomaticGuardianMerge(_ event: NEvent, writer: FollowingParallelCopy,
+    private func checkReviewedGuardianMerge(_ event: NEvent, writer: FollowingParallelCopy,
                                               in store: NSPersistentContainer) async throws {
         let guardian = FollowingGuardian.shared
         let follows = guardian.followingStore
@@ -1298,6 +1309,12 @@ extension CloudFollowingStorageTests {
         guardian.receivedNewContactList(event)
         XCTAssertTrue(follows.holdingList(owner))
         await follows.waitForEdits()
+        let proposal = try XCTUnwrap(guardian.changeReviews[owner])
+        XCTAssertTrue(follows.holdingList(owner))
+        XCTAssertFalse(guardian.canPublishContactList(for: account))
+        XCTAssertTrue(follows.acceptChanges(proposal, on: account))
+        await follows.waitForEdits()
+        XCTAssertNil(guardian.changeReviews[owner])
         XCTAssertFalse(follows.holdingList(owner))
         XCTAssertTrue(AccountsState.shared.accounts.first === account)
         XCTAssertTrue(guardian.didReceiveContactListThisSession)
@@ -1410,14 +1427,18 @@ extension CloudFollowingStorageTests {
             } catch is FollowingMigration.Failure {}
             if selected == 0 {
                 let liveWriter = FollowingParallelCopy(directory: directories[other], store: store)
-                try await checkAutomaticGuardianMerge(event, writer: liveWriter, in: store)
+                try await checkReviewedGuardianMerge(event, writer: liveWriter, in: store)
             }
             let original = try await context.perform {
                 context.reset()
                 return LegacyFollowingRow(try XCTUnwrap(context.fetch(CloudAccount.fetchRequest()).first))
             }
-            let result = try await displaced.resolveIncoming(event, row: original) { true }
-            guard case .combined(let read) = result else { return XCTFail("Expected automatic merge") }
+            var result = try await displaced.resolveIncoming(event, row: original) { true }
+            if selected != 0 {
+                guard case .reviewChanges(let proposal) = result else { return XCTFail("Expected review") }
+                result = try await displaced.resolveIncoming(event, row: original, approved: proposal) { true }
+            }
+            guard case .combined(let read) = result else { return XCTFail("Expected reviewed result") }
             XCTAssertEqual(read.people, people.subtracting(removed).union([added]))
             XCTAssertEqual(read.hashtags, ["new", "日本語"])
             let updated = try await context.perform {

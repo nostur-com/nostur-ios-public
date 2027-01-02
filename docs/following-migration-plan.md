@@ -17,6 +17,10 @@ The three steps below supersede the old phase sequence. Keep the phase notes as 
 
 Keep Guardian, cumulative wipe detection, private lists, quiet removal notices, grouped edits and three recent plus one stable recovery copy. Replace automatic reconstruction of competing histories with a short review of the affected people when intent is ambiguous. Retain the last trustworthy list until resolved. A suspicious replacement needs explicit approval before removing anyone. Keep existing copies readable and preserve pending edits before retiring old code.
 
+**Step B implementation** — A newer verified list on the same history can still advance without a prompt. When independent changes would require combining two lists, the device that can verify both shows **Review changes** in Notifications. Review shows the people and hashtags that differ. Closing it leaves the list unchanged. **Apply changes** checks the account, event and exact proposal again before saving. Applying the review does not itself publish a new kind 3.
+
+Keep the existing history reader and validation for previously saved records. An optional approval flag in the existing payload lets the app recognize a reviewed result when a relay repeats an old list. No new CloudKit fields. Incomplete evidence or incompatible edits stay protected. A pending review blocks public edits for that account until resolved. There is no separate admin screen or backup chooser.
+
 ### C. Verify the product
 
 Use ordinary profile and post menus. Follow five people, unfollow five, switch devices, restart, edit offline and reconnect. Verify quiet recovery and Refollow, an upgrade, a new empty account and private membership. Simulate a 1,000-person wipe only with disposable data and verify full recovery. Record device results separately from simulator tests. Hold release until these pass.

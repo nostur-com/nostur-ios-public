@@ -21,6 +21,10 @@ final class FollowingStore {
     // session's last accepted membership visible until Guardian decides.
     @MainActor
     private func hold(_ event: NEvent?, for key: String) {
+        if FollowingGuardian.shared.changeReviews[key] != nil,
+           event == nil || heldLists[key]?.id != event?.id {
+            FollowingGuardian.shared.changeReviews[key] = nil
+        }
         heldLists[key] = event
         FollowingReadCache.shared.hold(event == nil ? nil : snapshots[key], for: key)
     }
@@ -779,7 +783,8 @@ extension FollowingStore {
     // Keep an incoming parent out of the ordinary additive relay merge until
     // we know whether it belongs to a competing protected history.
     @MainActor
-    func checkHistories(_ event: NEvent, on account: CloudAccount, cloudRefresh: Bool = false) -> Bool {
+    func checkHistories(_ event: NEvent, on account: CloudAccount, cloudRefresh: Bool = false,
+                        approved: FollowingRecoveryHistory.Reconciliation? = nil) -> Bool {
         let key = event.publicKey
         guard checkedOwners.contains(key), account.isFullAccount, let writer = parallelCopy,
               pendingEdits[key] == nil, reviews[key] == nil, signing[key] == nil,
@@ -806,7 +811,14 @@ extension FollowingStore {
             }
             do {
                 guard current() else { throw FollowingMigration.Failure.sourceChanged }
-                let result = try await writer.resolveIncoming(event, row: row, stillCurrent: current)
+                let result = try await writer.resolveIncoming(event, row: row, approved: approved, stillCurrent: current)
+                if case .reviewChanges(let changes) = result {
+                    guard current() else { throw FollowingMigration.Failure.sourceChanged }
+                    if FollowingGuardian.shared.changeReviews[key] != changes {
+                        FollowingGuardian.shared.changeReviews[key] = changes
+                    }
+                    return
+                }
                 guard self.checkingLists[key] == token, !account.isDeleted, account.publicKey == key,
                       !DataProvider.shared().hasActiveCloudKitImport else { throw FollowingMigration.Failure.sourceChanged }
                 if case .legacyReview(let missing, let hashtags) = result {
@@ -853,6 +865,9 @@ extension FollowingStore {
                     FollowingGuardian.shared.processContactList(event, checked: true)
                 }
             } catch {
+                if approved != nil, self.checkingLists[key] == token, AccountsState.shared.activeAccountPublicKey == key {
+                    FollowingGuardian.shared.showAlert(.reviewChanges)
+                }
                 if DataProvider.shared().hasActiveCloudKitImport {
                     self.retryAfterImport()
                 } else if self.checkingLists[key] == token, !account.isDeleted,
@@ -867,6 +882,17 @@ extension FollowingStore {
             }
         }
         return true
+    }
+
+    @MainActor
+    func acceptChanges(_ proposal: FollowingRecoveryHistory.Reconciliation, on account: CloudAccount) -> Bool {
+        let key = proposal.owner
+        guard FollowingGuardian.shared.accountPubkey == key, !account.isDeleted, account.publicKey == key,
+              AccountsState.shared.accounts.contains(where: { $0 === account }),
+              FollowingGuardian.shared.changeReviews[key] == proposal,
+              let event = heldLists[key], event.id == proposal.evidence.eventID,
+              checkingLists[key] == nil, !DataProvider.shared().hasActiveCloudKitImport else { return false }
+        return checkHistories(event, on: account, approved: proposal)
     }
 
     @MainActor

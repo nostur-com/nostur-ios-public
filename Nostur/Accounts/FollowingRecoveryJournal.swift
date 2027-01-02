@@ -350,6 +350,7 @@ extension FollowingParallelCopy {
         case ordinary
         case aligned(UUID)
         case combined(CloudFollowingStorage.ProtectedRead)
+        case reviewChanges(FollowingRecoveryHistory.Reconciliation)
         case legacyReview(missing: Set<String>, hashtags: Set<String>)
         case awaitingRelay(UUID)
     }
@@ -387,8 +388,14 @@ extension FollowingParallelCopy {
     /// Check only a signed kind 3 from the normal importer. A missing branch
     /// stays pending. This writer never asks a signer or contacts a relay.
     func resolveIncoming(_ event: NEvent, row: LegacyFollowingRow, cached: Bool = false,
+                         approved: FollowingRecoveryHistory.Reconciliation? = nil,
                          stillCurrent: @MainActor @Sendable () -> Bool) async throws -> Incoming {
         let owner = event.publicKey
+        if let approved {
+            guard approved.owner == owner, approved.evidence.eventID == event.id,
+                  try FollowingMigration(owner: owner, rows: [row]).membership() == approved.source
+            else { throw FollowingMigration.Failure.sourceChanged }
+        }
         let context = store.newBackgroundContext()
         let heads = try await context.perform {
             let request = NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")
@@ -560,6 +567,9 @@ extension FollowingParallelCopy {
                 try await verify(proposal.remote, owner: owner, row: row)
                 return .aligned(proposal.remote)
             }
+            // Never silently choose between two independent edits. Recompute
+            // on tap so approval cannot follow a changed account or relay event.
+            guard approved == proposal else { return .reviewChanges(proposal) }
             id = try await buffer.apply(proposal, event: event, in: store, expectedRow: row)
         case .resumeMerge(let revision):
             guard event.kind == .contactList, try event.verified(logInvalidID: false)

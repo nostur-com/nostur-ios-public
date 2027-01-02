@@ -50,11 +50,16 @@ extension FollowingRecoveryHistory {
         // Present only when both parents were exported separately. Pin the
         // exact secondary record so a missing or changed copy blocks writes.
         var exportedChildDigest: Data?
+        // Missing on older records. A reviewed result is safe to display
+        // even when a relay still serves one of the two older lists.
+        var reviewed: Bool?
     }
 
-    struct Reconciliation: Equatable, Sendable {
+    struct Reconciliation: Equatable, Sendable, Identifiable {
+        var id: UUID { remote }
         let owner: String
         let source: FollowingMigration.Membership
+        let differences: Edits
         var evidence: Merge
         let base: UUID
         let local: UUID
@@ -211,7 +216,12 @@ extension FollowingRecoveryHistory {
         else { throw FollowingMigration.Failure.privacyConflict }
         let evidence = Merge(base: base.id, local: current.revision.id,
                              publications: local.dropFirst(i + 1).flatMap { $0.publications ?? [] }, eventID: event.id)
-        return Reconciliation(owner: owner, source: legacy, evidence: evidence, base: base.id, local: current.revision.id,
+        let differences = Edits(added: people.subtracting(left.people.intersection(right.people)),
+                                removed: left.people.union(right.people).subtracting(people),
+                                followedTags: tags.subtracting(left.tags.intersection(right.tags)),
+                                unfollowedTags: left.tags.union(right.tags).subtracting(tags))
+        return Reconciliation(owner: owner, source: legacy, differences: differences,
+                              evidence: evidence, base: base.id, local: current.revision.id,
                               remote: tip.revision.id, people: people, hashtags: tags)
     }
 }

@@ -361,3 +361,92 @@ private struct RefollowAllButton: View {
         }
     }
 }
+
+// The proposal belongs to this account and these exact edits. Closing the
+// sheet leaves the accepted list alone. Reopening always shows the latest diff.
+struct FollowingChangeNotice: View {
+    let owner: String
+    @Environment(\.theme) private var theme
+    @ObservedObject private var guardian = FollowingGuardian.shared
+    @State private var shown: FollowingRecoveryHistory.Reconciliation?
+    @State private var failed = false
+
+    var body: some View {
+        if let proposal = guardian.changeReviews[owner] {
+            Button { shown = proposal } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "person.2").foregroundColor(theme.accent)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Your devices have different follows").foregroundColor(theme.primary)
+                        Text("Review changes").font(.subheadline).foregroundColor(theme.accent)
+                    }
+                    Spacer()
+                }
+                .multilineTextAlignment(.leading)
+                .padding().background(theme.listBackground).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .sheet(item: $shown) { selected in
+                FollowingChangeReview(changes: selected.differences) {
+                    shown = nil
+                    guard let account = AccountsState.shared.loggedInAccount?.account,
+                          account.publicKey == owner,
+                          guardian.followingStore.acceptChanges(selected, on: account)
+                    else { failed = true; return }
+                }
+            }
+            .alert("Please review the latest changes", isPresented: $failed) {
+                Button("OK", role: .cancel) {}
+            }
+        }
+    }
+}
+
+private struct FollowingChangeReview: View {
+    let changes: FollowingRecoveryHistory.Edits
+    let apply: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var people: [RemovalProfile]?
+
+    var body: some View {
+        NavigationView {
+            List {
+                if let people {
+                    section("Follow", people: people.filter { changes.added.contains($0.id) }, tags: changes.followedTags)
+                    section("Unfollow", people: people.filter { changes.removed.contains($0.id) }, tags: changes.unfollowedTags)
+                    Button("Apply changes", action: apply)
+                        .frame(maxWidth: .infinity)
+                        .buttonStyle(.borderedProminent)
+                } else { ProgressView() }
+            }
+            .navigationTitle("Review changes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .task(id: changes.added.union(changes.removed)) {
+            let loaded = await RemovalProfile.load(changes.added.union(changes.removed).sorted())
+            if !Task.isCancelled { people = loaded }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: LocalizedStringKey, people: [RemovalProfile], tags: Set<String>) -> some View {
+        if !people.isEmpty || !tags.isEmpty {
+            Section(header: Text(title)) {
+                ForEach(people) { person in
+                    HStack {
+                        PFP(pubkey: person.id, pictureUrl: person.picture, size: 36)
+                        Text(person.label)
+                    }
+                }
+                ForEach(tags.sorted(), id: \.self) { tag in Text(verbatim: "#" + tag) }
+            }
+        }
+    }
+}
