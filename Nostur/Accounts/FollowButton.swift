@@ -28,25 +28,18 @@ struct FollowButton: View {
         guard let la = AccountsState.shared.loggedInAccount,
               forAccountPubkey == nil || forAccountPubkey == la.account.publicKey else { return }
 
-        guard fg.canEditFollows(of: la.account) else {
-            if fg.changeReviews[la.pubkey] != nil { fg.showAlert(.reviewChanges) }
-            else if canStartNewList { showStartNewList = true }
-            else if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
-            else {
-                fg.checkForUpdatedContactList()
-                fg.discoverIfNeeded(for: la.account)
-                fg.showAlert(.notLoaded)
-            }
-            return
-        }
-
         // A cloud import or account switch can land between drawing and
         // tapping. Never turn a stale Unfollow into a public Follow.
+        // The first tap can also arrive before onAppear stored the owner.
+        if displayedOwner.isEmpty {
+            updateState(la.account)
+        }
         guard displayedOwner == la.account.publicKey, followState == getFollowState(la.account, pubkey: pubkey) else {
             updateState(la.account)
             return
         }
-        la.toggleFollow(pubkey)
+        if canStartNewList && followState == .unfollowed { showStartNewList = true; return }
+        fg.requestFollow(pubkey, following: followState == .unfollowed, on: la.account)
         updateState(la.account)
     }
 
@@ -68,12 +61,9 @@ struct FollowButton: View {
                 Task { @MainActor in
                     defer { disabled = false }
                     let key = la.pubkey
-                    guard await fg.startContactList(for: la.account), key == la.pubkey else {
-                        if key == la.pubkey { fg.showAlert(.notLoaded) }
-                        return
-                    }
-                    followState = .following
-                    la.follow(pubkey)
+                    guard await fg.startContactList(for: la.account), key == la.pubkey else { return }
+                    fg.requestFollow(pubkey, following: true, on: la.account)
+                    updateState(la.account)
                 }
             }
             Button("Cancel", role: .cancel) { }
@@ -132,16 +122,11 @@ struct FollowLink: View {
                     .highPriorityGesture(TapGesture().onEnded {
                         guard let la = AccountsState.shared.loggedInAccount else { return }
                         
-                        guard fg.canEditFollows(of: la.account) else {
-                            if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
-                            else { fg.showAlert(fg.changeReviews[la.pubkey] == nil ? .notLoaded : .reviewChanges) }
-                            return
-                        }
+                        fg.requestFollow(pubkey, following: false, on: la.account)
                         withAnimation {
                             followState = .unfollowed
                             didFollow = false
                         }
-                        la.unfollow(pubkey)
                     })
             }
             else if pubkey == AccountsState.shared.activeAccountPublicKey ||  followState == .following || followState == .privateFollowing || !fg.didReceiveContactListThisSession {
@@ -155,17 +140,11 @@ struct FollowLink: View {
                         guard isFullAccount() else { showReadOnlyMessage(); return }
                         guard let la = AccountsState.shared.loggedInAccount else { return }
                         
-                        guard fg.canEditFollows(of: la.account) else {
-                            if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
-                            else { fg.showAlert(fg.changeReviews[la.pubkey] == nil ? .notLoaded : .reviewChanges) }
-                            return
-                        }
-                        guard getFollowState(la.account, pubkey: pubkey) == .unfollowed else { return }
+                        fg.requestFollow(pubkey, following: true, on: la.account)
                         withAnimation {
                             followState = .following
                             didFollow = true
                         }
-                        la.follow(pubkey)
                     })
             }
         }

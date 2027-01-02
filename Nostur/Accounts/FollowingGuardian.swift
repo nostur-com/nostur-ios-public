@@ -17,6 +17,8 @@ class FollowingGuardian: ObservableObject {
     
     let followingStore = FollowingStore()
     @MainActor @Published var changeReviews: [String: FollowingRecoveryHistory.Reconciliation] = [:]
+    @Published var unreadWipe: Set<String> = []
+    private var announcedWipe: [String: UUID] = [:]
     @Published var didReceiveContactListThisSession = false
 
     // The account that didReceiveContactListThisSession belongs to
@@ -32,6 +34,13 @@ class FollowingGuardian: ObservableObject {
     @MainActor private var retrySearch: Task<Void, Never>?
     @MainActor private var session = UUID()
 
+    // Keep only the requested direction, never a stale list or a view callback.
+    // After an account switch or restart only an explicit Retry can apply it.
+    @MainActor @Published private(set) var waiting: [String: [String: Bool]] = [:]
+    @MainActor @Published var signingRetries: [String: @MainActor () -> Void] = [:]
+    @MainActor @Published var needsFollowRefresh: Set<String> = []
+    @MainActor private var retries: [String: Task<Void, Never>] = [:]
+
     static let shared = FollowingGuardian()
     
     var subscriptions = Set<AnyCancellable>()
@@ -46,6 +55,20 @@ class FollowingGuardian: ObservableObject {
         listenForAccountChanged()
     }
     
+    @MainActor private var lastRefresh: (owner: String, time: TimeInterval)?
+
+    // Restoring feed subscriptions does not request the owner's kind 3.
+    @MainActor
+    func refreshOwnList() {
+        let owner = AccountsState.shared.activeAccountPublicKey
+        guard owner == accountPubkey, !owner.isEmpty, owner != GUEST_ACCOUNT_PUBKEY,
+              AccountsState.shared.loggedInAccount?.account.isFullAccount == true else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastRefresh, lastRefresh.owner == owner, now - lastRefresh.time < 5 { return }
+        lastRefresh = (owner, now)
+        req(RM.getAuthorContactsList(pubkey: owner, subscriptionId: "RM.getAuthorContactsList"), accountPubkey: owner)
+    }
+
     func checkForUpdatedContactList() {
         guard !AccountsState.shared.activeAccountPublicKey.isEmpty else { return }
 #if DEBUG
@@ -57,12 +80,12 @@ class FollowingGuardian: ObservableObject {
     
     func listenForAccountChanged() {
         receiveNotification(.activeAccountChanged)
-            .debounce(for: .seconds(7), scheduler: RunLoop.main)
+            .debounce(for: .seconds(1), scheduler: RunLoop.main)
             .sink { notification in
                 let account = notification.object as! CloudAccount
                 guard account.isFullAccount else { return }
 #if DEBUG
-                L.user.debug("Fetch kind 0 and 3, 7 seconds after .activeAccountChanged")
+                L.user.debug("Fetch kind 0 and 3, after .activeAccountChanged")
 #endif
                 req(RM.getAuthorContactsList(pubkey: account.publicKey, subscriptionId: "RM.getAuthorContactsList"))
                 req(RM.getUserMetadata(pubkey: AccountsState.shared.activeAccountPublicKey, subscriptionId: "RM.getUserMetadata"))
@@ -70,28 +93,6 @@ class FollowingGuardian: ObservableObject {
             .store(in: &subscriptions)
     }
     
-    @MainActor
-    func presentReview(for key: String) {
-        guard key == AccountsState.shared.activeAccountPublicKey, !followingStore.resolvingReview(key),
-              let review = followingStore.reviews[key] else { return }
-        guard review.pubkeys.count < 10 else {
-            sendNotification(.requestConfirmationChangedFollows, review)
-            return
-        }
-        let context = bg()
-        Task { @MainActor in
-            let names = await context.perform {
-                Contact.fetchByPubkeys(Array(review.pubkeys), context: context)
-                    .map { String($0.anyName.prefix(30)) }.joined(separator: ", ")
-            }
-            guard key == AccountsState.shared.activeAccountPublicKey,
-                  self.followingStore.reviews[key]?.id == review.id else { return }
-            var named = review
-            named.namesString = names
-            sendNotification(.requestConfirmationChangedFollows, named)
-        }
-    }
-
     #if DEBUG
     // Isolated startup tests only. Never replace a live review or cancel an edit.
     @MainActor
@@ -225,7 +226,7 @@ extension FollowingGuardian {
         let key = account.publicKey
         let allMissing = missing.union(followingStore.reviews[key]?.pubkeys ?? [])
         holdForReview(allMissing, key: key)
-        presentReview(for: key)
+        announceWipeIfNeeded(on: account)
     }
 
     @MainActor
@@ -248,18 +249,89 @@ extension FollowingGuardian {
                 la.finishLoadingFollowingList()
             }
             assessRemoval(on: account, after: previous)
+            announceWipeIfNeeded(on: account)
         }
     }
 
     @MainActor
     private func assessRemoval(on account: CloudAccount, after previous: NEvent?) {
+        applyOrdinaryRemoval(on: account, after: previous)
+    }
+
+    // Ordinary removals apply immediately. Wipe protection still holds a
+    // catastrophic list, but Notifications no longer asks to Accept or Restore.
+    @MainActor
+    func applyOrdinaryRemoval(on account: CloudAccount, after previous: NEvent? = nil) {
         let key = account.publicKey
-        guard let review = followingStore.reviews[key] else { return }
-        if let previous, AccountsState.shared.activeAccountPublicKey == key,
-           followingStore.publicationBatches[key] == nil,
-           followingStore.resolveReview(review, on: account, action: .remove, guardian: self,
-                                        automaticAfter: previous) { return }
-        presentReview(for: key)
+        guard let review = followingStore.reviews[key],
+              AccountsState.shared.activeAccountPublicKey == key,
+              followingStore.publicationBatches[key] == nil else { return }
+        let incoming = account.followingPubkeys.subtracting(review.pubkeys)
+        do {
+            try FollowingRemovalPolicy.check(before: account.followingPubkeys, incoming: incoming,
+                                              earlier: review.earlierRemovals, baseline: nil)
+        } catch {
+            return
+        }
+        // A signed ordinary removal must update this device even when
+        // CloudFollowingList/Revision cannot resolve the review.
+        applyResolution(review, on: account, action: .remove)
+        if let writer = followingStore.ordinaryWriter(for: account) {
+            Task { @MainActor in
+                _ = try? await writer.acceptOrdinaryRow(owner: account.publicKey, row: LegacyFollowingRow(account))
+            }
+        }
+    }
+
+    @MainActor
+    func announceWipeIfNeeded(on account: CloudAccount) {
+        let key = account.publicKey
+        guard let review = followingStore.reviews[key],
+              AccountsState.shared.activeAccountPublicKey == key else { return }
+        let incoming = account.followingPubkeys.subtracting(review.pubkeys)
+        do {
+            try FollowingRemovalPolicy.check(before: account.followingPubkeys, incoming: incoming,
+                                              earlier: review.earlierRemovals, baseline: nil)
+            return
+        } catch {
+            unreadWipe.insert(key)
+            guard announcedWipe[key] != review.id else { return }
+            announcedWipe[key] = review.id
+            showAlert(.wipe(count: review.pubkeys.count, onView: {
+                self.openWipeNotice()
+            }))
+        }
+    }
+
+    @MainActor
+    func confirmWipe(on account: CloudAccount) {
+        let key = account.publicKey
+        guard let review = followingStore.reviews[key],
+              AccountsState.shared.activeAccountPublicKey == key else { return }
+        applyResolution(review, on: account, action: .remove)
+        unreadWipe.remove(key)
+        announcedWipe[key] = nil
+        account.publishNewContactList(removing: review.pubkeys)
+        if let writer = followingStore.ordinaryWriter(for: account) {
+            Task { @MainActor in
+                _ = try? await writer.acceptOrdinaryRow(owner: key, row: LegacyFollowingRow(account))
+            }
+        }
+    }
+
+    @MainActor
+    func markWipeRead(_ owner: String) {
+        unreadWipe.remove(owner)
+    }
+
+    @MainActor
+    private func openWipeNotice() {
+        UserDefaults.standard.set("Notifications", forKey: "selected_tab")
+        UserDefaults.standard.set("Followers", forKey: "selected_notifications_tab")
+        #if targetEnvironment(macCatalyst)
+        MacColumnsVM.shared.selectedTab = "Notifications"
+        MacColumnsVM.shared.selectedNotificationsTab = "Followers"
+        #endif
     }
 
     @MainActor
@@ -338,6 +410,7 @@ extension FollowingGuardian {
         let eligible = checked && !repeated && followingStore.reviews[key] == nil &&
             followingStore.signing[key] == nil && queued == nil && accounts.count == 1
         followingStore.latest[key] = list
+        let beforePeople = account.followingPubkeys
         for row in accounts {
             merge(list, into: row)
             if let queued, queued.id != list.id { merge(queued, into: row) }
@@ -356,6 +429,7 @@ extension FollowingGuardian {
                 la.finishLoadingFollowingList()
             }
             assessRemoval(on: account, after: eligible ? previous : nil)
+            announceWipeIfNeeded(on: account)
         }
         if let queued, queued.id != list.id, followingStore.reviews[key] == nil {
             account.publishNewContactList(restoring: true)
@@ -367,7 +441,7 @@ extension FollowingGuardian {
     // for example when the app saved it before the user added the account.
     func receivedKnownContactList(of pubkey: String) {
         Task { @MainActor in
-            guard pubkey == accountPubkey, !didReceiveContactListThisSession else { return }
+            guard pubkey == accountPubkey else { return }
             let queued = Unpublisher.shared.queuedContactList(of: pubkey)
             let context = bg()
             let current = session
@@ -378,8 +452,17 @@ extension FollowingGuardian {
                 }
                 return Self.newestContactList(of: pubkey, queued: queued, context: context)
             }
-            // When the list loaded while we waited, a second merge could undo an unfollow
-            guard let newest, current == session, pubkey == accountPubkey, !didReceiveContactListThisSession else { return }
+            guard let newest, current == session, pubkey == accountPubkey else { return }
+            // A duplicate relay response can point to a newer saved event
+            // than the one applied this session. Never replay a local draft.
+            if didReceiveContactListThisSession {
+                guard queued == nil, !followingStore.saving(pubkey), followingStore.signing[pubkey] == nil,
+                      Unpublisher.shared.queuedContactList(of: pubkey) == nil,
+                      let applied = followingStore.latest[pubkey],
+                      newest.createdAt.timestamp > applied.createdAt.timestamp ||
+                        (newest.createdAt.timestamp == applied.createdAt.timestamp && newest.id < applied.id)
+                else { return }
+            }
             receivedNewContactList(newest)
         }
     }
@@ -420,6 +503,9 @@ extension FollowingGuardian {
     func accountChanged(to account: CloudAccount) {
         retrySearch?.cancel()
         retrySearch = nil
+        stopRetries()
+        waiting[account.publicKey] = nil
+        UserDefaults.standard.removeObject(forKey: "waitingFollows." + account.publicKey)
         session = UUID()
         contactListSearchPubkey = nil
         pubkeyWithoutContactList = nil
@@ -447,16 +533,109 @@ extension FollowingGuardian {
         return followingStore.hasMergedList(for: account)
     }
 
+    // Follow or Unfollow edits the list already on screen. Wipe protection
+    // still holds a catastrophic incoming list. History checks can finish later.
+    @MainActor
+    func canApplyOrdinaryFollow(of account: CloudAccount) -> Bool {
+        guard !account.isDeleted, account.isFullAccount,
+              followingStore.isConsistent(account) else { return false }
+        if canEditFollows(of: account) { return true }
+        if account.publicKey == accountPubkey {
+            return didReceiveContactListThisSession
+                || followingStore.holdingList(account.publicKey)
+                || followingStore.reviews[account.publicKey] != nil
+        }
+        return followingStore.hasMergedList(for: account)
+    }
+
+    // A notice can render from saved membership. Only a tap needs a writable
+    // list. Retry briefly without relaxing the receipt or account checks.
+    @MainActor
+    func requestRefollow(_ group: FollowingRemovalGroup, selected: Set<String>,
+                         on account: CloudAccount, individual: Bool) async -> Bool {
+        let current = session
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        for attempt in 0...8 {
+            if attempt > 0 {
+                do { try await Task.sleep(nanoseconds: 500_000_000) }
+                catch { return false }
+            }
+            guard !Task.isCancelled, current == session, !account.isDeleted,
+                  ProcessInfo.processInfo.systemUptime < deadline,
+                  account.publicKey == group.owner, accountPubkey == group.owner,
+                  AccountsState.shared.activeAccountPublicKey == group.owner,
+                  changeReviews[group.owner] == nil, followingStore.reviews[group.owner] == nil,
+                  group.allows(selected, individual: individual, from: account.displayedFollows)
+            else { return false }
+            if followingStore.refollow(group, confirmed: selected, on: account, individual: individual) {
+                return true
+            }
+        }
+        return false
+    }
+
+    @MainActor
+    func remember(_ following: Bool?, person: String, owner: String) {
+        if owner == accountPubkey {
+            retries.removeValue(forKey: person)?.cancel()
+        }
+        var changes = waiting[owner] ?? [:]
+        guard changes[person] != following else { return }
+        changes[person] = following
+        waiting[owner] = changes
+        UserDefaults.standard.set(changes, forKey: "waitingFollows." + owner)
+    }
+
+    @MainActor
+    func forgetRequests(_ owner: String) {
+        if owner == accountPubkey { stopRetries() }
+        signingRetries[owner] = nil
+        needsFollowRefresh.remove(owner)
+        waiting[owner] = nil
+        UserDefaults.standard.removeObject(forKey: "waitingFollows." + owner)
+    }
+
+    @MainActor
+    private func stopRetries() {
+        for task in retries.values { task.cancel() }
+        retries.removeAll()
+    }
+
+    @MainActor
+    func requestFollow(_ person: String, following: Bool, on account: CloudAccount) {
+        guard !account.isDeleted, account.isFullAccount else { return }
+        let owner = account.publicKey
+        guard owner == accountPubkey, owner == AccountsState.shared.activeAccountPublicKey else { return }
+        if applyFollow(person, following: following, on: account) {
+            remember(nil, person: person, owner: owner)
+            return
+        }
+        remember(nil, person: person, owner: owner)
+        changeFollows(of: account) {
+            _ = self.applyFollow(person, following: following, on: account)
+        }
+    }
+
+    @MainActor
+    private func applyFollow(_ person: String, following: Bool, on account: CloudAccount) -> Bool {
+        guard canApplyOrdinaryFollow(of: account) else { return false }
+        let state = getFollowState(account, pubkey: person)
+        let desired: FollowState = following ? .following : .unfollowed
+        if state == desired { return true }
+        if let la = AccountsState.shared.loggedInAccount, la.account === account {
+            if following { la.follow(person, ordinary: true) } else { la.unfollow(person, ordinary: true) }
+            return getFollowState(account, pubkey: person) == desired
+        }
+        return following ? followingStore.followExplicitly(person, on: account, ordinary: true)
+                         : followingStore.edit(account, removing: [person], ordinary: true)
+    }
+
     // Runs the change only when the new list cannot replace a list that did not load yet.
     // Otherwise it asks the user to start a new list, or tells why nothing changed.
     @MainActor
     func changeFollows(of account: CloudAccount, _ change: @escaping @MainActor () -> Void) {
-        if changeReviews[account.publicKey] != nil {
-            showAlert(.reviewChanges)
-            return
-        }
         if followingStore.reviews[account.publicKey] != nil, account.publicKey == accountPubkey {
-            presentReview(for: account.publicKey)
+            if canApplyOrdinaryFollow(of: account) { change() }
             return
         }
         // A read-only account publishes nothing
@@ -464,14 +643,11 @@ extension FollowingGuardian {
             change()
         }
         else if account.publicKey != accountPubkey {
-            showAlert(.otherAccount)
+            return
         }
         else if followingStore.awaitingStartup(account.publicKey) || DataProvider.shared().hasActiveCloudKitImport {
-            // A relay retry alone cannot finish an interrupted history check.
-            // Revalidate without replaying the user's edit.
             followingStore.refreshParallelCopy()
             checkForUpdatedContactList()
-            showAlert(.verifying)
         }
         else if canStartContactList(for: account) {
             let current = session
@@ -480,7 +656,7 @@ extension FollowingGuardian {
                     guard current == self.session, !account.isDeleted else { return }
                     // The list can arrive while the question is on screen
                     if !self.canPublishContactList(for: account) {
-                        guard await self.startContactList(for: account) else { return self.showAlert(.notLoaded) }
+                        guard await self.startContactList(for: account) else { return }
                     }
                     guard current == self.session, self.canPublishContactList(for: account) else { return }
                     change()
@@ -488,7 +664,6 @@ extension FollowingGuardian {
             }))
         }
         else {
-            showAlert(.notLoaded)
             // The first request can fail, for example without internet
             checkForUpdatedContactList()
             // When no relay has a list, the next try asks to start a new one
@@ -498,13 +673,8 @@ extension FollowingGuardian {
 }
 
 enum ContactListAlert {
-    case refollowFailed(retry: @MainActor () -> Void)
     case startNewList(onAgree: @MainActor () -> Void)
-    case notLoaded
-    case verifying
-    case reviewChanges
-    case otherAccount
-    case saveFailed
+    case wipe(count: Int, onView: @MainActor () -> Void)
 
     // The alert has its own window, because the sheet or menu with the button can close at the same time.
     // That would also close an alert of that sheet.
@@ -529,36 +699,24 @@ enum ContactListAlert {
             addButton(String(localized: "Start new list"), .default, onAgree)
             addButton(String(localized: "Cancel"), .cancel)
         }
-        else if case .refollowFailed(let retry) = self {
-            addButton(String(localized: "Retry"), .default, retry)
-            addButton(String(localized: "Cancel"), .cancel)
-        }
-        else {
-            addButton(String(localized: "OK"), .default)
+        if case .wipe(_, let onView) = self {
+            addButton(String(localized: "View notification"), .default, onView)
+            addButton(String(localized: "Keep follows"), .cancel)
         }
         presenter.present(alert, animated: true)
     }
 
     private var title: String {
         switch self {
-        case .refollowFailed: String(localized: "Couldn’t sign your following list")
         case .startNewList: String(localized: "No following list found. Start a new one?")
-        case .saveFailed: String(localized: "Couldn’t publish your following list")
-        case .reviewChanges: String(localized: "Review changes to Following")
-        case .verifying: String(localized: "Checking your following list")
-        case .notLoaded, .otherAccount: String(localized: "Your following list has not loaded yet")
+        case .wipe: String(localized: "Following may have been wiped")
         }
     }
 
     private var message: String {
         switch self {
-        case .refollowFailed: String(localized: "Your changes are saved on this device. Retry signing to publish them.")
         case .startNewList: String(localized: "If you already follow people in another app, the new list can replace that list.")
-        case .reviewChanges: String(localized: "Your devices have different follows. Open Notifications to review the changes before editing.")
-        case .verifying: String(localized: "Nostur is checking your saved follows against the latest list. Nothing changed. Please try again shortly.")
-        case .notLoaded: String(localized: "Nothing was changed. Try again when the list has loaded.")
-        case .saveFailed: String(localized: "Nostur couldn’t verify the saved list. Check your follows before trying again.")
-        case .otherAccount: String(localized: "Nothing was changed. Switch to this account first, then try again.")
+        case .wipe(let count, _): String(localized: "\(count) follows are missing from the latest list, perhaps by another app. Your follows were kept.")
         }
     }
 }

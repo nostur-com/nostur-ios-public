@@ -104,18 +104,17 @@ struct NotificationsColumnInner: View {
                         withAnimation {
                             nvm.tab = "Followers"
                         }
-                    }, systemIcon: "person.3", selected: nvm.tab == "Followers", unread: nvm.unreadNewFollowers_, muted: nvm.muteFollows)
+                    }, systemIcon: "person.3", selected: nvm.tab == "Followers", unread: nvm.unreadNewFollowers, muted: nvm.muteFollows)
                 }
                 .frame(minWidth: availableWidth)
             }
             .frame(width: availableWidth)
             
             if nvm.isMain {
-                FollowingChangeNotice(owner: pubkey)
                 PrivateFollowsNotice(owner: pubkey, navPath: $navPath)
                     .id(pubkey)
-                if nvm.tab != "Followers" {
-                    FollowingRemovalSummary(owner: pubkey, navPath: $navPath).id(pubkey)
+                if nvm.tab == "Followers" {
+                    FollowingChangeNotice(owner: pubkey)
                 }
                 NotificationPermissionBanner()
                 RelayConfigNotOptimalBanner()

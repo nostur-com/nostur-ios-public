@@ -78,11 +78,14 @@ struct NotificationsFollowers: View {
             }
     }
 
+    @ObservedObject private var followingStore = FollowingGuardian.shared.followingStore
+
     private func mergedRows(_ groups: [FollowingRemovalGroup]) -> [Row] {
+        let visible = groups
         // Keep the normal fetched-results path lazy when there are no removals.
-        guard !groups.isEmpty else { return [] }
+        guard !visible.isEmpty else { return [] }
         var rows: [Row] = notifications.map(Row.followers)
-        rows.append(contentsOf: groups.map(Row.removal))
+        rows.append(contentsOf: visible.map(Row.removal))
         rows.sort { $0.date > $1.date }
         return rows
     }

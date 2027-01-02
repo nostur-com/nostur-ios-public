@@ -117,21 +117,6 @@ private struct RemovalProfile: Identifiable, Sendable {
     }
 }
 
-struct FollowingRemovalSummary: View {
-    let owner: String
-    @Binding var navPath: NBNavigationPath
-
-    var body: some View {
-        FollowingRemovalTimeline(owner: owner) { groups in
-            VStack(spacing: 0) {
-                if let group = groups.first(where: { !$0.unread.isEmpty }) {
-                    FollowingRemovalCard(group: group, navPath: $navPath)
-                }
-            }
-        }
-    }
-}
-
 struct FollowingRemovalCard: View {
     @Environment(\.theme) private var theme
     let group: FollowingRemovalGroup
@@ -139,13 +124,11 @@ struct FollowingRemovalCard: View {
     @State private var preview = [RemovalProfile]()
 
     @EnvironmentObject private var la: LoggedInAccount
-    @State private var readFailed = false
 
     private func acknowledge() {
         guard !group.unread.isEmpty else { return }
         Task { @MainActor in
-            do { try await FollowingNoticeID.markRead(group.unread, in: DataProvider.shared().container) }
-            catch { readFailed = true }
+            try? await FollowingNoticeID.markRead(group.unread, in: DataProvider.shared().container)
         }
     }
 
@@ -186,7 +169,7 @@ struct FollowingRemovalCard: View {
                                 } else {
                                     Text("You unfollowed \(group.people.count) people").fontWeight(.semibold)
                                     Text(preview.map(\.label).formatted(.list(type: .and)))
-                                        .font(.subheadline).foregroundColor(theme.secondary).lineLimit(2)
+                                        .font(.subheadline).foregroundColor(theme.secondary)
                                 }
                             }.multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
@@ -207,11 +190,8 @@ struct FollowingRemovalCard: View {
             .background(theme.listBackground)
             .task(id: group.people) {
                 preview = []
-                let result = await RemovalProfile.load(Array(group.people.prefix(3)))
+                let result = await RemovalProfile.load(group.people)
                 if !Task.isCancelled { preview = result }
-            }
-            .alert("Couldn’t mark this notification as read", isPresented: $readFailed) {
-                Button("OK", role: .cancel) {}
             }
         }
     }
@@ -227,27 +207,29 @@ private struct RefollowAction: View {
     @Environment(\.theme) private var theme
     @State private var failed = false
 
+    @State private var submitting = false
+
     var body: some View {
         let snapshot = account.displayedFollows
         if snapshot.key == group.owner, !snapshot.silent.contains(key), account.isFullAccount {
-            if guardian.followingStore.awaitingStartup(group.owner) {
-                Text("Checking follows…").font(.caption).foregroundColor(theme.secondary)
-            } else if snapshot.people.contains(key) {
+            if snapshot.people.contains(key) {
                 Label(inline ? LocalizedStringKey("Following again") : LocalizedStringKey("Following"), systemImage: "checkmark")
                     .font(.subheadline).foregroundColor(theme.secondary)
             } else {
-                Button("Refollow") {
-                    if guardian.followingStore.refollow(group, confirmed: [key], on: account, individual: true) {
-                        acknowledge()
-                    } else { failed = true }
+                Button(failed ? "Retry refollow" : "Refollow") {
+                    submitting = true
+                    Task { @MainActor in
+                        let accepted = await guardian.requestRefollow(group, selected: [key], on: account, individual: true)
+                        submitting = false
+                        failed = !accepted
+                        if accepted { acknowledge() }
+                    }
                 }
+                .disabled(submitting)
                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(theme.primary)
                 .foregroundColor(theme.listBackground)
                 .font(.subheadline.weight(.semibold))
                 .accessibilityHint("Publicly follow this person again")
-                .alert("Couldn’t refollow", isPresented: $failed) {
-                    Button("OK", role: .cancel) {}
-                } message: { Text("Check your current follows and try again when your list is ready.") }
             }
         }
     }
@@ -262,7 +244,6 @@ struct FollowingRemovalDetail: View {
     @State private var people: [RemovalProfile]?
     @State private var group: FollowingRemovalGroup?
     @State private var failed = false
-    @State private var readFailed = false
 
     var body: some View {
         Group {
@@ -315,13 +296,9 @@ struct FollowingRemovalDetail: View {
                 self.group = group
                 people = result
                 if !group.unread.isEmpty {
-                    do { try await FollowingNoticeID.markRead(group.unread, in: container) }
-                    catch { readFailed = true }
+                    try? await FollowingNoticeID.markRead(group.unread, in: container)
                 }
             } catch { if !Task.isCancelled { failed = true } }
-        }
-        .alert("Couldn’t mark this notification as read", isPresented: $readFailed) {
-            Button("OK", role: .cancel) {}
         }
     }
 
@@ -336,18 +313,23 @@ private struct RefollowAllButton: View {
     @ObservedObject var account: CloudAccount
     @State private var confirmation: Set<String>?
     @State private var changed = false
+    @State private var submitting = false
 
     var body: some View {
         let missing = group.missing(from: account.displayedFollows)
         if !missing.isEmpty, account.isFullAccount {
-            Button("Refollow all") { confirmation = missing }
+            Button(changed ? "Retry refollow all" : "Refollow all") { confirmation = missing }
+                .disabled(submitting)
                 .buttonStyle(.borderedProminent)
                 .padding()
                 .alert("Refollow all?", isPresented: Binding(get: { confirmation != nil },
                     set: { if !$0 { confirmation = nil } }), presenting: confirmation) { selected in
                     Button("Refollow all") {
-                        if !FollowingGuardian.shared.followingStore.refollow(group, confirmed: selected, on: account) {
-                            changed = true
+                        submitting = true
+                        Task { @MainActor in
+                            let accepted = await FollowingGuardian.shared.requestRefollow(group, selected: selected, on: account, individual: false)
+                            changed = !accepted
+                            submitting = false
                         }
                     }
                     Button("Cancel", role: .cancel) {}
@@ -355,9 +337,6 @@ private struct RefollowAllButton: View {
                     if selected.count == 1 { Text("You’ll publicly follow 1 person.") }
                     else { Text("You’ll publicly follow \(selected.count) people.") }
                 }
-                .alert("Couldn’t refollow", isPresented: $changed) {
-                    Button("OK", role: .cancel) {}
-                } message: { Text("Check your current follows and try again when your list is ready.") }
         }
     }
 }
@@ -368,10 +347,30 @@ struct FollowingChangeNotice: View {
     let owner: String
     @Environment(\.theme) private var theme
     @ObservedObject private var guardian = FollowingGuardian.shared
+    @EnvironmentObject private var la: LoggedInAccount
     @State private var shown: FollowingRecoveryHistory.Reconciliation?
-    @State private var failed = false
+    @ObservedObject private var store = FollowingGuardian.shared.followingStore
 
     var body: some View {
+        if let review = store.reviews[owner], !store.resolvingReview(owner) {
+            FollowingWipeNotice(review: review)
+                .onAppear {
+                    guard let account = AccountsState.shared.loggedInAccount?.account,
+                          account.publicKey == owner else { return }
+                    guardian.applyOrdinaryRemoval(on: account)
+                    guardian.announceWipeIfNeeded(on: account)
+                    guardian.markWipeRead(owner)
+                }
+        }
+        if let retry = guardian.signingRetries[owner] {
+            HStack {
+                Text("Your follows are saved here but haven’t been published.")
+                Button("Retry") {
+                    guardian.signingRetries[owner] = nil
+                    retry()
+                }
+            }.padding()
+        }
         if let proposal = guardian.changeReviews[owner] {
             Button { shown = proposal } label: {
                 HStack(spacing: 12) {
@@ -392,12 +391,234 @@ struct FollowingChangeNotice: View {
                     guard let account = AccountsState.shared.loggedInAccount?.account,
                           account.publicKey == owner,
                           guardian.followingStore.acceptChanges(selected, on: account)
-                    else { failed = true; return }
+                    else { guardian.needsFollowRefresh.insert(owner); return }
                 }
             }
-            .alert("Please review the latest changes", isPresented: $failed) {
-                Button("OK", role: .cancel) {}
+        }
+    }
+}
+
+private struct FollowingWipeNotice: View {
+    let review: RemovedPubkeys
+    @Environment(\.theme) private var theme
+    @EnvironmentObject private var la: LoggedInAccount
+    @State private var preview = [RemovalProfile]()
+    @State private var shown = false
+
+    var body: some View {
+        Button { shown = true } label: {
+            HStack(alignment: .top, spacing: 10) {
+                HStack(spacing: -12) {
+                    ForEach(review.pubkeys.sorted().prefix(3), id: \.self) { key in
+                        PFP(pubkey: key, pictureUrl: preview.first { $0.id == key }?.picture, size: 32)
+                            .overlay(Circle().stroke(theme.listBackground, lineWidth: 2))
+                    }
+                }.accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(review.pubkeys.count) follows removed, perhaps by another app").fontWeight(.semibold)
+                    Text("Your follows were kept. Review who would be unfollowed.")
+                        .font(.subheadline).foregroundColor(theme.secondary)
+                }.multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
             }
+            .foregroundColor(theme.primary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding().background(theme.listBackground)
+        .task(id: review.pubkeys) {
+            preview = await RemovalProfile.load(Array(review.pubkeys.sorted().prefix(3)))
+        }
+        .sheet(isPresented: $shown) {
+            FollowingWipeReview(review: review)
+                .environmentObject(la)
+        }
+    }
+}
+
+private struct FollowingWipeReview: View {
+    let review: RemovedPubkeys
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @EnvironmentObject private var la: LoggedInAccount
+    @State private var people: [RemovalProfile]?
+    @State private var confirming = false
+
+    var body: some View {
+        NavigationView {
+            Group {
+                if la.pubkey != review.accountPubkey {
+                    Text("Switch back to the original account to view this list.")
+                } else if let people {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(people) { person in
+                                HStack(spacing: 10) {
+                                    PFP(pubkey: person.id, pictureUrl: person.picture, size: 40)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(person.label).font(.headline).lineLimit(1)
+                                        if let handle = person.handle, handle != person.label {
+                                            Text(handle).font(.caption).foregroundColor(theme.secondary).lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                Divider().padding(.leading, 66)
+                            }
+                            Button("Confirm unfollow") { confirming = true }
+                                .buttonStyle(.borderedProminent)
+                                .padding()
+                        }
+                    }
+                } else { ProgressView() }
+            }
+            .background(theme.listBackground)
+            .navigationTitle("Would be unfollowed")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close")
+                }
+            }
+            .alert("Apply this unfollow?", isPresented: $confirming) {
+                Button("Confirm") {
+                    FollowingGuardian.shared.confirmWipe(on: la.account)
+                    dismiss()
+                }
+                Button("Keep follows", role: .cancel) {}
+            } message: {
+                Text("This publishes a new following list without these people.")
+            }
+        }
+        .navigationViewStyle(.stack)
+        .task(id: review.pubkeys) {
+            let loaded = await RemovalProfile.load(review.pubkeys.sorted())
+            if !Task.isCancelled { people = loaded }
+        }
+    }
+}
+
+struct FollowingLatestChangesNotice: View {
+    let owner: String
+    @Environment(\.theme) private var theme
+    @EnvironmentObject private var la: LoggedInAccount
+    @ObservedObject private var store = FollowingGuardian.shared.followingStore
+    @State private var preview = [RemovalProfile]()
+    @State private var shown: FollowingStore.AppliedFollowChanges?
+
+    var body: some View {
+        if let changes = store.appliedChanges[owner], !changes.added.isEmpty || !changes.removed.isEmpty {
+            Button { shown = changes } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    HStack(spacing: -12) {
+                        ForEach(changes.people.prefix(3), id: \.self) { key in
+                            PFP(pubkey: key, pictureUrl: preview.first { $0.id == key }?.picture, size: 32)
+                                .overlay(Circle().stroke(theme.listBackground, lineWidth: 2))
+                        }
+                    }.accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        title(changes)
+                        if !preview.isEmpty {
+                            Text(preview.map(\.label).formatted(.list(type: .and)))
+                                .font(.subheadline).foregroundColor(theme.secondary)
+                        }
+                    }.multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Ago(changes.date).font(.caption).foregroundColor(theme.secondary)
+                }
+                .foregroundColor(theme.primary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12).padding(.vertical, 12)
+            .background(theme.listBackground)
+            .task(id: changes.people) {
+                preview = await RemovalProfile.load(changes.people)
+            }
+            .sheet(item: $shown) { selected in
+                FollowingAppliedChanges(owner: owner, changes: selected)
+                    .environmentObject(la)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func title(_ changes: FollowingStore.AppliedFollowChanges) -> some View {
+        if changes.added.isEmpty, !changes.removed.isEmpty {
+            if changes.removed.count == 1 {
+                Text("You unfollowed \(Text(preview.first?.label ?? "1 person").bold())")
+            } else {
+                Text("You unfollowed \(changes.removed.count) people").fontWeight(.semibold)
+            }
+        } else if changes.removed.isEmpty, !changes.added.isEmpty {
+            if changes.added.count == 1 {
+                Text("You followed \(Text(preview.first?.label ?? "1 person").bold())")
+            } else {
+                Text("You followed \(changes.added.count) people").fontWeight(.semibold)
+            }
+        } else {
+            Text("Following was updated").fontWeight(.semibold)
+        }
+    }
+}
+
+extension FollowingStore.AppliedFollowChanges: Identifiable {
+    var id: String { people.joined(separator: ",") }
+}
+
+private struct FollowingAppliedChanges: View {
+    let owner: String
+    let changes: FollowingStore.AppliedFollowChanges
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @EnvironmentObject private var la: LoggedInAccount
+    @State private var people: [RemovalProfile]?
+
+    var body: some View {
+        NavigationView {
+            Group {
+                if la.pubkey != owner {
+                    Text("Switch back to the original account to view this list.")
+                } else if let people {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(people) { person in
+                                HStack(spacing: 10) {
+                                    PFP(pubkey: person.id, pictureUrl: person.picture, size: 40)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(person.label).font(.headline).lineLimit(1)
+                                        if let handle = person.handle, handle != person.label {
+                                            Text(handle).font(.caption).foregroundColor(theme.secondary).lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                    FollowButton(pubkey: person.id)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                Divider().padding(.leading, 66)
+                            }
+                        }
+                    }
+                } else { ProgressView() }
+            }
+            .background(theme.listBackground)
+            .navigationTitle("Review changes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Close")
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .task(id: changes.people) {
+            let loaded = await RemovalProfile.load(changes.people)
+            if !Task.isCancelled { people = loaded }
         }
     }
 }

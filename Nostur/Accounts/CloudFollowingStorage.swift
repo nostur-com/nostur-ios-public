@@ -312,6 +312,76 @@ extension CloudFollowingStorage {
         return (head, result)
     }
 
+    static func protectedHeadCount(owner: String, in container: NSPersistentContainer) async throws -> Int {
+        let context = container.newBackgroundContext()
+        return try await context.perform {
+            let heads = NSFetchRequest<CloudFollowingList>(entityName: "CloudFollowingList")
+            heads.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+            return try context.count(for: heads)
+        }
+    }
+
+    static func leftoverRevisionsAreSuperseded(owner: String, history: History, allowed: Set<String>? = nil,
+                                               in container: NSPersistentContainer) async throws -> Bool {
+        let context = container.newBackgroundContext()
+        return try await context.perform {
+            try supersededExtras(owner: owner, history: history, allowed: allowed, context: context)
+        }
+    }
+
+    // Older lists can be larger or smaller than the current one. A mixed
+    // leftover, with people on both sides, is a competing branch.
+    private static func supersededExtras(owner: String, history: History, allowed: Set<String>? = nil,
+                                         context: NSManagedObjectContext) throws -> Bool {
+        let known = Set((history.earlier + [history.current]).map { $0.revision.id })
+        let current = try allowed ?? (history.pending?.revision ?? history.current.revision).unpack()
+        let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+        request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+        for row in try context.fetch(request) {
+            guard let id = row.revisionID.flatMap(UUID.init(uuidString:)), !known.contains(id) else { continue }
+            guard let data = row.payload else { return false }
+            guard let decoded = try? Retention.decode(data) else { return false }
+            let payload = decoded.0
+            guard payload.revision.owner == owner, let extra = try? payload.revision.unpack() else { return false }
+            if !extra.isSubset(of: current) && !current.isSubset(of: extra) { return false }
+        }
+        return true
+    }
+
+    static func mergeEvidenceIsPresent(_ history: History, in container: NSPersistentContainer) async throws -> Bool {
+        let context = container.newBackgroundContext()
+        return try await context.perform {
+            try mergeEvidencePresent(history, context: context)
+        }
+    }
+
+    private static func mergeEvidencePresent(_ history: History, context: NSManagedObjectContext) throws -> Bool {
+        let owner = history.current.revision.owner
+        var required = Set((history.earlier + [history.current]).map { $0.revision.id })
+        for entry in history.earlier + [history.current] {
+            if let side = entry.merge?.local { required.insert(side) }
+        }
+        let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+        request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+        let present = Set(try context.fetch(request).compactMap { $0.revisionID.flatMap(UUID.init(uuidString:)) })
+        return required.isSubset(of: present)
+    }
+
+    private static func presentKnownCopies(_ history: History, context: NSManagedObjectContext) throws
+        -> [UUID: CloudFollowingRevision] {
+        let owner = history.current.revision.owner
+        let known = Set((history.earlier + [history.current]).map { $0.revision.id })
+        let request = NSFetchRequest<CloudFollowingRevision>(entityName: "CloudFollowingRevision")
+        request.predicate = NSPredicate(format: "ownerPubkey == %@", owner)
+        var result = [UUID: CloudFollowingRevision]()
+        for row in try context.fetch(request) {
+            guard let id = row.revisionID.flatMap(UUID.init(uuidString:)), known.contains(id) else { continue }
+            guard result[id] == nil else { throw FollowingMigration.Failure.conflictingRows }
+            result[id] = row
+        }
+        return result
+    }
+
     /// A delayed head may lag finalized local groups, but the complete
     /// prefix up to that head must still be the one we verified.
     static func checkMirrorLineage(_ state: FollowingRecoveryHistory, in context: NSManagedObjectContext) throws {
@@ -978,7 +1048,16 @@ extension CloudFollowingStorage {
                         return .reconcile(try proposeMerge(local: history, chain: Array(remote.reversed()),
                                                            legacy: legacy, event: event, context: context))
                     }
-                    let (_, copies) = try readLineage(history, context: context)
+                    let copies: [UUID: CloudFollowingRevision]
+                    do {
+                        copies = try readLineage(history, context: context).1
+                    } catch {
+                        guard lists.count == 1,
+                              try supersededExtras(owner: owner, history: history, context: context),
+                              try mergeEvidencePresent(history, context: context)
+                        else { return .conflict }
+                        copies = try presentKnownCopies(history, context: context)
+                    }
                     let expected = Set(chain.prefix(index + 1).map { $0.revision.id })
                     guard Set(copies.keys).isSubset(of: expected) else { return .conflict }
                     guard copies.count == expected.count else { return .waiting }

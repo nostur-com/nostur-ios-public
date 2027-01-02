@@ -126,8 +126,8 @@ extension LoggedInAccount {
     }
 
     @MainActor
-    public func follow(_ pubkey: String) {
-        guard FollowingGuardian.shared.followingStore.followExplicitly(pubkey, on: account) else { return }
+    public func follow(_ pubkey: String, ordinary: Bool = false) {
+        guard FollowingGuardian.shared.followingStore.followExplicitly(pubkey, on: account, ordinary: ordinary) else { return }
         viewFollowingPublicKeys.insert(pubkey)
 
         let viewFollowingPublicKeys = viewFollowingPublicKeys
@@ -207,8 +207,8 @@ extension LoggedInAccount {
     }
     
     @MainActor
-    public func unfollow(_ pubkey: String) {
-        guard FollowingGuardian.shared.followingStore.edit(account, removing: [pubkey]) else { return }
+    public func unfollow(_ pubkey: String, ordinary: Bool = false) {
+        guard FollowingGuardian.shared.followingStore.edit(account, removing: [pubkey], ordinary: ordinary) else { return }
         viewFollowingPublicKeys.remove(pubkey)
 
         let viewFollowingPublicKeys = viewFollowingPublicKeys

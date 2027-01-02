@@ -150,7 +150,7 @@ struct LegacyRelayEditor: View {
     func publish() {
         // This editor copies raw tags rather than using the merged account list.
         guard account.publicKey == FollowingGuardian.shared.accountPubkey else {
-            FollowingGuardian.shared.showAlert(.otherAccount)
+            errorMessage = String(localized: "Switch back to this account to update its relays.")
             return
         }
         FollowingGuardian.shared.changeFollows(of: account) {

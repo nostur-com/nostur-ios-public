@@ -17,8 +17,21 @@ struct ProfileFollowingList: View {
     let pubkey: String
     
     @StateObject private var vm = FetchVM<FollowsInfo>() // Array of following pubkeys and array of silent follow pubkeys
+    @ObservedObject private var followingStore = FollowingGuardian.shared.followingStore
 
     var body: some View {
+        if pubkey == AccountsState.shared.activeAccountPublicKey,
+           let account = AccountsState.shared.loggedInAccount?.account,
+           account.publicKey == pubkey {
+            ContactList(pubkeys: Array(followingStore.projectedPeople(account)),
+                        silent: Array(account.pendingSilentFollows))
+        } else {
+            remoteList
+        }
+    }
+
+    @ViewBuilder
+    private var remoteList: some View {
         switch vm.state {
         case .initializing, .loading, .altLoading:
             ProgressView()

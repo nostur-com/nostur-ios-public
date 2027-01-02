@@ -121,6 +121,7 @@ class NotificationsViewModel: ObservableObject {
         set { accountDataLock.withLock { storedAccountData = newValue } }
     }
     private var readStateSubscription: AnyCancellable?
+    private var wipeSubscription: AnyCancellable?
     private var pendingReadKeys = Set<PartialKeyPath<CloudAccount>>()
     private var pubkey: String?
     
@@ -150,6 +151,14 @@ class NotificationsViewModel: ObservableObject {
 #endif
         badgeSubcription?.cancel()
         badgeSubcription = nil
+        wipeSubscription?.cancel()
+        wipeSubscription = FollowingGuardian.shared.$unreadWipe
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.objectWillChange.send()
+                if self.id == Self.shared.id { self.unreadPublisher.send(self.unread) }
+            }
         
         notificationNeedsUpdateSubscription?.cancel()
         notificationNeedsUpdateSubscription = nil
@@ -313,7 +322,8 @@ class NotificationsViewModel: ObservableObject {
         
     public var unreadNewFollowers: Int {
         guard !muteFollows else { return 0 }
-        return unreadNewFollowers_
+        let wipe = FollowingGuardian.shared.unreadWipe.contains(pubkey ?? "") ? 1 : 0
+        return unreadNewFollowers_ + wipe
     }
     
     public var unreadReposts: Int {

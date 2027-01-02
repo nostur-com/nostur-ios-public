@@ -86,9 +86,14 @@ public class CloudAccount: NSManagedObject {
         guard !store.saving(key) else { return }
         if let saved, LegacyFollowingRow(self) != saved.row { return }
         // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
-        guard !FollowingGuardian.shared.followingStore.awaitingStartup(publicKey),
-              FollowingGuardian.shared.followingStore.reviews[publicKey] == nil,
-              restoring || (saved != nil ? FollowingGuardian.shared.canEditFollows(of: self) : FollowingGuardian.shared.canPublishContactList(for: self)) else {
+        let ordinary = saved?.ordinary == true && FollowingGuardian.shared.canApplyOrdinaryFollow(of: self)
+        let review = FollowingGuardian.shared.followingStore.reviews[publicKey]
+        let reviewAllowsCurrentRow = review.map {
+            $0.pubkeys.isSubset(of: followingPubkeys.union(privateFollowingPubkeys))
+        } ?? true
+        guard ordinary || !FollowingGuardian.shared.followingStore.awaitingStartup(publicKey),
+              ordinary ? reviewAllowsCurrentRow : review == nil,
+              restoring || ordinary || (saved != nil ? FollowingGuardian.shared.canEditFollows(of: self) : FollowingGuardian.shared.canPublishContactList(for: self)) else {
             L.og.error("🔴🔴 The contact list did not load yet, not publishing a new one")
             return
         }
@@ -148,7 +153,7 @@ public class CloudAccount: NSManagedObject {
         let owner = publicKey
         let source = store.latest[owner]?.id
         var used = false
-        guardian.showAlert(.refollowFailed { [weak self] in
+        guardian.signingRetries[owner] = { [weak self] in
             guard !used else { return }
             used = true
             Task { @MainActor in
@@ -161,9 +166,9 @@ public class CloudAccount: NSManagedObject {
                           store.latest[owner]?.id == source, store.signing[owner] == nil,
                           Unpublisher.shared.queuedContactList(of: owner) == nil else { throw FollowingMigration.Failure.sourceChanged }
                     self.publishContactList(removing: [], removingHashtags: [], saved: saved)
-                } catch { guardian.showAlert(.saveFailed) }
+                } catch { }
             }
-        })
+        }
     }
 
     @MainActor
@@ -176,7 +181,7 @@ public class CloudAccount: NSManagedObject {
             catch {
                 if store.signing[key]?.id == request {
                     store.signing[key] = nil
-                    FollowingGuardian.shared.showAlert(.saveFailed)
+                    return
                 }
                 return
             }
@@ -192,7 +197,8 @@ public class CloudAccount: NSManagedObject {
         if let saved {
             guard saved.reviewIsCurrent(owner: key, store: store),
                   LegacyFollowingRow(self) == saved.row, store.canQueue(signed),
-                  FollowingGuardian.shared.canEditFollows(of: self) else { return }
+                  saved.ordinary ? FollowingGuardian.shared.canApplyOrdinaryFollow(of: self)
+                                 : FollowingGuardian.shared.canEditFollows(of: self) else { return }
         }
         let people = Set(signed.pTags()), hashtags = Set(signed.tTags().map { $0.lowercased() })
         // Only re-sign additive changes. A smaller snapshot can be

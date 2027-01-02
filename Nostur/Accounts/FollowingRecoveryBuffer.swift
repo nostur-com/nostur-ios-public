@@ -348,6 +348,15 @@ struct FollowingRecoveryHistory: Codable, Sendable {
                            boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
     }
 
+    mutating func adoptSignedRemote(_ remote: Self) throws {
+        guard pending == nil, review == nil, mirrorIntent == nil, rootAliases == nil else {
+            throw FollowingMigration.Failure.sourceChanged
+        }
+        earlier = remote.earlier
+        current = remote.current
+        resolution = remote.resolution
+    }
+
     // A late legacy write can replay an ancestor after this device has
     // already accepted a removal. Require the complete, removal-only path
     // from that exact ancestor to the signed head, including the local tip.
@@ -360,9 +369,9 @@ struct FollowingRecoveryHistory: Codable, Sendable {
               relayGuard?.boundary?.precedesOrMatches(event) ?? (relayGuard == nil),
               local.count <= chain.count, zip(local, chain).allSatisfy({ a, b in
                   a == b || (a.parentID == nil && b.parentID == nil && a.revision == b.revision)
-              }), let index = try earlier.lastIndex(where: { try source.prepare(id: $0.revision.id) == $0.revision })
+              }), let index = try local.lastIndex(where: { try source.prepare(id: $0.revision.id) == $0.revision })
         else { throw FollowingMigration.Failure.sourceChanged }
-        let base = earlier[index].revision
+        let base = local[index].revision
         let people = try base.unpack()
         let final = try remote.current.revision.unpack()
         guard final.isStrictSubset(of: people), final.isDisjoint(with: try source.membership().silent),
@@ -371,9 +380,13 @@ struct FollowingRecoveryHistory: Codable, Sendable {
                       $0.edits == Edits(removed: $0.edits.removed) && !$0.edits.removed.isEmpty
                   } != false
               }) else { throw FollowingMigration.Failure.sourceChanged }
+        if base == current.revision {
+            guard remote.current.publications?.last?.eventID == event.id else { throw FollowingMigration.Failure.sourceChanged }
+            try FollowingRemovalPolicy.check(before: people, incoming: final, earlier: [], baseline: nil)
+        }
         var candidate = self
-        candidate.current = earlier[index]
-        candidate.earlier = Array(earlier.prefix(index))
+        candidate.current = local[index]
+        candidate.earlier = Array(local.prefix(index))
         try candidate.advance(to: remote, event: event, receipts: receipts)
         candidate.relayGuard = .init(edits: .init(removed: people.subtracting(final)),
                                      boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
@@ -761,6 +774,69 @@ actor FollowingRecoveryBuffer {
                   try source.prepare(id: parent.id) == parent else { throw FollowingMigration.Failure.sourceChanged }
             next.mirrorIntent = .init(before: repair, target: next.current.revision.id,
                                       silent: try source.membership().silent, removal: receipt)
+        }
+        try save(next, now: Date())
+    }
+
+    // Another device can group three unfollows while this device has
+    // already accepted the first two. No merge or publication is needed
+    // when the only remaining differences are proven removals in that batch.
+    func finishRemovalBatch(_ remote: History, event: NEvent, expected: History) throws {
+        guard history.current == expected.current, history.relayGuard == expected.relayGuard, history.pending == nil, history.mirrorIntent == nil,
+              history.review == nil, history.rootAliases == nil, !storeUpdateInProgress,
+              history.relayGuard?.boundary?.precedesOrMatches(event) ?? (history.relayGuard == nil),
+              history.resolution == nil || history.resolution?.choice == .remove,
+              let base = remote.earlier.last, remote.current.parentID == base.revision.id,
+              remote.current.merge == nil, let publications = remote.current.publications,
+              publications.last?.eventID == event.id,
+              publications.allSatisfy({ $0.edits == History.Edits(removed: $0.edits.removed) }),
+              event.kind == .contactList, event.publicKey == history.current.revision.owner,
+              try event.verified(logInvalidID: false) else { throw FollowingMigration.Failure.sourceChanged }
+        let before = try base.revision.unpack()
+        let visible = try history.current.revision.unpack()
+        let after = try remote.current.revision.unpack()
+        guard visible.isSubset(of: before), after.isStrictSubset(of: visible),
+              before.count - after.count <= 3, after == Set(event.pTags()),
+              history.current.revision.hashtags == remote.current.revision.hashtags,
+              Set(event.tTags()) == Set(remote.current.revision.hashtags) else { throw FollowingMigration.Failure.sourceChanged }
+        try History.validatePublications([base, remote.current], afterCheckpoint: 1)
+        try FollowingRemovalPolicy.check(before: before, incoming: after, earlier: [], baseline: nil)
+        var next = remote
+        next.relayGuard = .init(edits: .init(removed: before.subtracting(after)),
+                                boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
+        try save(next, now: Date())
+    }
+
+    // Signed remote membership is already verified. Align the local journal
+    // and, when needed, pin a CloudAccount rewrite to that exact head.
+    func alignSignedHead(_ remote: History, event: NEvent, row: LegacyFollowingRow,
+                         expected: History, replaceLocal: Bool) throws {
+        guard history.current == expected.current, history.relayGuard == expected.relayGuard,
+              history.pending == nil, history.mirrorIntent == nil, history.review == nil,
+              history.rootAliases == nil, !storeUpdateInProgress,
+              history.relayGuard?.boundary?.precedesOrMatches(event) ?? (history.relayGuard == nil),
+              remote.current.publications?.last?.eventID == event.id || replaceLocal,
+              event.kind == .contactList, event.publicKey == history.current.revision.owner,
+              try event.verified(logInvalidID: false),
+              try remote.current.revision.unpack() == Set(event.pTags()),
+              Set(event.tTags()) == Set(remote.current.revision.hashtags)
+        else { throw FollowingMigration.Failure.sourceChanged }
+        let source = FollowingMigration(owner: event.publicKey, rows: [row])
+        let members = try source.membership()
+        var next = history
+        if replaceLocal || history.current.revision.id != remote.current.revision.id {
+            try next.adoptSignedRemote(remote)
+        } else {
+            guard try history.current.revision.unpack() == remote.current.revision.unpack(),
+                  history.current.revision.hashtags == remote.current.revision.hashtags
+            else { throw FollowingMigration.Failure.sourceChanged }
+        }
+        let before = try history.current.revision.unpack()
+        let after = try remote.current.revision.unpack()
+        next.relayGuard = .init(edits: .init(added: after.subtracting(before), removed: before.subtracting(after)),
+                                boundary: .init(timestamp: event.createdAt.timestamp, id: event.id))
+        if members.people != after || members.hashtags != Set(remote.current.revision.hashtags) {
+            next.mirrorIntent = .init(before: row, target: remote.current.revision.id, silent: members.silent)
         }
         try save(next, now: Date())
     }

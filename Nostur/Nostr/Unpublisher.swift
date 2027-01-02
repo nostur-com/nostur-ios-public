@@ -175,9 +175,12 @@ class Unpublisher {
         do { try await saved.writer.verify(saved.revision, owner: key, row: saved.row) }
         catch {
             guard stillQueued() else { return }
-            queue.removeAll { $0.cancellationId == item.cancellationId }
-            FollowingGuardian.shared.showAlert(.saveFailed)
-            return
+            // Ordinary Follow/Unfollow already matches CloudAccount. CloudKit
+            // history must not drop that signed kind 3.
+            if !saved.ordinary {
+                queue.removeAll { $0.cancellationId == item.cancellationId }
+                return
+            }
         }
         guard stillQueued(), store.canSend(event),
               let account = AccountsState.shared.accounts.first(where: { !$0.isDeleted && $0.publicKey == key }),
@@ -203,7 +206,8 @@ class Unpublisher {
     @MainActor @objc func onNextTick(notification: NSNotification) {
         guard !queue.isEmpty else { return }
         
-        let due = queue.filter { $0.createdAt < Date.now.addingTimeInterval(-Self.publishDelay) }
+        let now = Date()
+        let due = queue.filter { $0.isDue(at: now) }
         due.forEach { checkProtected($0) }
         due.filter { readyToSend($0) }
             .forEach({ [weak self] item in
@@ -394,6 +398,13 @@ extension Unpublisher {
         var cancellationId: UUID
         var nEvent: NEvent
         var createdAt: Date
+
+        // Coalesce rapid edits, but don't wait out the post undo window.
+        func isDue(at now: Date) -> Bool {
+            let delay = type == .contactList && savedEdit != nil ? 1 : Unpublisher.publishDelay
+            return now.timeIntervalSince(createdAt) >= delay
+        }
+
         var lockToThisRelay: RelayData?
         var removals = FollowingStore.Removals()
         var savedEdit: FollowingStore.SavedEdit?

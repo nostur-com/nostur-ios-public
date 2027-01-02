@@ -42,9 +42,6 @@ struct WithSheets: ViewModifier {
     @State private var imposterDetails: ImposterDetails? = nil
     
     // Confirmation dialogs
-    @State private var restoreContactSheet = false
-    @State private var removed: RemovedPubkeys? = nil
-    
     @State private var deletePostSheet = false
     @State private var deletePost: DeletePost? = nil
     
@@ -158,27 +155,6 @@ struct WithSheets: ViewModifier {
                         .presentationBackgroundCompat(theme.listBackground)
                 }
                 .nbUseNavigationStack(.never)
-            })
-        
-            .onReceive(windowNotification(.requestConfirmationChangedFollows)) { notification in
-                let removed = notification.object as! RemovedPubkeys
-                self.removed = removed
-                self.restoreContactSheet = true
-            }
-            .confirmationDialog(removed?.reviewTitle ?? "", isPresented: $restoreContactSheet, titleVisibility: .visible,  actions: {
-                Button("Accept removals", role: .destructive) {
-                    guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
-                    FollowingGuardian.shared.resolve(removed, on: account, action: .remove)
-                }
-                Button("Restore \(removed?.restoreCount ?? 0) contacts") {
-                    guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
-                    FollowingGuardian.shared.resolve(removed, on: account, action: .restore)
-                }
-                Button("Ignore", role: .cancel) {
-                    guard let removed, let account = account(), account.publicKey == removed.accountPubkey else { return }
-                    FollowingGuardian.shared.resolve(removed, on: account, action: .ignore)
-                }
-                .keyboardShortcut(.defaultAction)
             })
         
             .onReceive(windowNotification(.requestDeletePost)) { notification in
@@ -510,20 +486,11 @@ struct RemovedPubkeys: Identifiable {
     var startup: CloudFollowingStorage.StartupReview? = nil
     #endif
     let accountPubkey: String
-    let pubkeys:Set<String>
+    var pubkeys: Set<String>
     let id = UUID()
-    var namesString: String?
     var earlierRemovals: Set<String> = []
     var restoreCount: Int { pubkeys.union(earlierRemovals).count }
-    var reviewTitle: String {
-        if !earlierRemovals.isEmpty {
-            return String(localized: "\(restoreCount) people were removed from Following in the last 24 hours. Restore them all?")
-        }
-        if let namesString, !namesString.isEmpty {
-            return String(localized: "Removed from Following — \(namesString)")
-        }
-        return String(localized: "\(pubkeys.count) people were removed from Following. Restore them?")
-    }
+
 }
 
 struct ReportPost: Identifiable {
@@ -562,12 +529,6 @@ struct Previews_View_withSheets_Previews: PreviewProvider {
             pe.loadPosts()
         }) {
             VStack {
-                Button("Test") {
-                    sendNotification(
-                        .requestConfirmationChangedFollows,
-                        Set(["dede","dededed"])
-                    )
-                }
                 Color.clear.withSheets()
             }
         }

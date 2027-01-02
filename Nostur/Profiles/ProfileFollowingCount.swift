@@ -11,8 +11,20 @@ struct ProfileFollowingCount: View {
     let pubkey: String
     
     @StateObject private var vm = FetchVM<Int>()
+    @ObservedObject private var followingStore = FollowingGuardian.shared.followingStore
 
     var body: some View {
+        if pubkey == AccountsState.shared.activeAccountPublicKey,
+           let account = AccountsState.shared.loggedInAccount?.account,
+           account.publicKey == pubkey {
+            Text("\(followingStore.projectedPeople(account).count) Following", comment: "Label for Following count")
+        } else {
+            remoteCount
+        }
+    }
+
+    @ViewBuilder
+    private var remoteCount: some View {
         switch vm.state {
         case .initializing, .loading, .altLoading:
             Text("\(Image(systemName: "hourglass.circle.fill")) Following", comment: "Label for Following count")

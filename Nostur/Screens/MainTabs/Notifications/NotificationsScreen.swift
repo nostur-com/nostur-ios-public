@@ -116,7 +116,7 @@ struct NotificationsScreen: View {
         case .reactions: (nvm.unreadReactions_, nvm.muteReactions)
         case .reposts: (nvm.unreadReposts_, nvm.muteReposts)
         case .zaps: (nvm.unreadFailedZaps_ + (nvm.muteZaps ? 0 : nvm.unreadZaps_), nvm.muteZaps)
-        case .followers: (nvm.unreadNewFollowers_, nvm.muteFollows)
+        case .followers: (nvm.unreadNewFollowers, nvm.muteFollows)
         }
     }
 
@@ -183,12 +183,10 @@ struct NotificationsScreen: View {
                 }
             }
 
-            FollowingChangeNotice(owner: account.publicKey)
             PrivateFollowsNotice(owner: account.publicKey, navPath: $navPath)
                 .id(account.publicKey)
-            if selected != .followers {
-                FollowingRemovalSummary(owner: account.publicKey, navPath: $navPath)
-                    .id(account.publicKey)
+            if selected == .followers {
+                FollowingChangeNotice(owner: account.publicKey)
             }
             NotificationPermissionBanner()
             RelayConfigNotOptimalBanner()

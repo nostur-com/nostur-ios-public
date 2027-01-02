@@ -179,7 +179,10 @@ extension AppView {
                 ConnectionPool.shared.connectAll()
                 PrivateFollowsCoordinator.shared.schedule()
                 sendNotification(.scenePhaseActive)
-                Task { @MainActor in FollowingGuardian.shared.followingStore.refreshParallelCopy() }
+                Task { @MainActor in
+                    FollowingGuardian.shared.refreshOwnList()
+                    FollowingGuardian.shared.followingStore.refreshParallelCopy()
+                }
                 FeedsCoordinator.shared.resumeFeeds(afterForeground: true)
                 DMsVM.restoreSubscriptions()
                 ConversionVM.restoreSubscriptions()

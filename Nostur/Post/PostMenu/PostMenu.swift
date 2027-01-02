@@ -357,17 +357,8 @@ struct PostMenu: View {
                 }
                 return
             }
-            // Not in the closure: it can run later, and dismiss() closes every open sheet
+            FollowingGuardian.shared.requestFollow(nrPost.pubkey, following: !isFollowing, on: la.account)
             dismiss()
-            FollowingGuardian.shared.changeFollows(of: la.account) {
-                if isFollowing {
-                    la.unfollow(nrPost.pubkey)
-                    isFollowing = false
-                }
-                else {
-                    la.follow(nrPost.pubkey)
-                }
-            }
         }) {
             if isFollowing {
                 Label(String(localized:"Unfollow \(nrPost.anyName)", comment: "Post context menu button to Unfollow (name)"), systemImage: "person.badge.minus")

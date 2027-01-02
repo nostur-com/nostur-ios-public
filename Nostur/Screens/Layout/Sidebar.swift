@@ -39,6 +39,7 @@ struct SideBar: View {
     @EnvironmentObject private var loggedInAccount: LoggedInAccount
     @EnvironmentObject private var dm: DMsVM
     @ObservedObject private var settings: SettingsStore = .shared
+    @ObservedObject private var followingStore = FollowingGuardian.shared.followingStore
     @Binding var showSidebar: Bool
     
     @State private var showSnapshots = false
@@ -134,7 +135,10 @@ struct SideBar: View {
                             CopyableTextView(text: account.npub, shareAction: { showProfileShare = true }, textAction: openProfile)
                                 .lineLimit(1)
                                 .frame(width: 140, alignment: .leading)
-                            Text("**\(account.followingMembership.people.count)**  Following", comment: "Number of people following").font(.caption)
+                            Text("**\(followingStore.projectedPeople(account).count)**  Following", comment: "Number of people following").font(.caption)
+                                .onChange(of: showSidebar) { visible in
+                                    if visible { FollowingGuardian.shared.refreshOwnList() }
+                                }
                         }
                         Spacer()
                         NWCWalletBalance()
