@@ -47,6 +47,15 @@ class DataProvider: ObservableObject {
     private let cloudKitImportsLock = NSLock()
     private var activeCloudKitImports: Set<UUID> = []
 
+    #if DEBUG
+    func simulateImport(_ id: UUID, active: Bool) {
+        cloudKitImportsLock.withLock {
+            if active { activeCloudKitImports.insert(id) }
+            else { activeCloudKitImports.remove(id) }
+        }
+    }
+    #endif
+
     var hasActiveCloudKitImport: Bool {
         cloudKitImportsLock.withLock { !activeCloudKitImports.isEmpty }
     }

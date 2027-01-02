@@ -432,7 +432,14 @@ extension FollowingGuardian {
 
     @MainActor
     func canPublishContactList(for account: CloudAccount) -> Bool {
-        guard !account.isDeleted, !followingStore.awaitingStartup(account.publicKey), !DataProvider.shared().hasActiveCloudKitImport,
+        !DataProvider.shared().hasActiveCloudKitImport && canEditFollows(of: account)
+    }
+
+    // Only the final relay handoff needs to wait for unrelated imports.
+    @MainActor
+    func canEditFollows(of account: CloudAccount) -> Bool {
+        guard !account.isDeleted, !followingStore.awaitingStartup(account.publicKey),
+              !DataProvider.shared().hasActiveCloudKitImport || followingStore.hasAcceptedRow(account),
               followingStore.isConsistent(account),
               followingStore.reviews[account.publicKey] == nil else { return false }
         if account.publicKey == accountPubkey { return didReceiveContactListThisSession }
@@ -448,7 +455,7 @@ extension FollowingGuardian {
             return
         }
         // A read-only account publishes nothing
-        if canPublishContactList(for: account) || !account.isFullAccount {
+        if canEditFollows(of: account) || !account.isFullAccount {
             change()
         }
         else if account.publicKey != accountPubkey {

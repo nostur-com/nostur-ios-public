@@ -703,6 +703,27 @@ extension FollowingParallelCopy {
         }
     }
 
+    // Display only. A matching local recovery copy and protected store can
+    // establish the last known list before a relay answers, never permission to sign.
+    func startupDisplay(owner: String, row: LegacyFollowingRow) async throws -> FollowingStore.Snapshot? {
+        let local: FollowingMigration.Revision
+        if let saved = try FollowingRecoveryBuffer.savedHistory(owner: owner, directory: directory) {
+            guard saved.pending == nil, saved.mirrorIntent == nil, saved.review == nil else { return nil }
+            local = saved.current.revision
+        } else {
+            let copies = try await journal.verifiedCopies(for: owner, startup: true)
+            guard copies.count == 1, let initial = copies.first else { return nil }
+            local = initial
+        }
+        let source = FollowingMigration(owner: owner, rows: [row])
+        guard try source.prepare(id: local.id) != local else { return nil }
+        let remote = try await CloudFollowingStorage.reviewHistory(owner: owner, row: row, in: store)
+        guard (remote.earlier + [remote.current]).contains(where: { $0.revision == local }) else { return nil }
+        let silent = try source.membership().silent
+        return try .init(key: owner, people: local.unpack().subtracting(silent), silent: silent,
+                         hashtags: Set(local.hashtags))
+    }
+
     struct Recovery: Sendable {
         let row: LegacyFollowingRow
         let relayGuard: FollowingRecoveryHistory.RelayGuard

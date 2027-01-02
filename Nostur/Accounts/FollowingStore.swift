@@ -17,6 +17,14 @@ final class FollowingStore {
     @MainActor func resolvingReview(_ key: String) -> Bool { resolving[key] != nil }
     @MainActor private var recoveryChecks: [String: UUID] = [:]
     @MainActor private var heldLists: [String: NEvent] = [:]
+    // A changed CloudAccount can arrive before the signed list. Keep the
+    // session's last accepted membership visible until Guardian decides.
+    @MainActor
+    private func hold(_ event: NEvent?, for key: String) {
+        heldLists[key] = event
+        FollowingReadCache.shared.hold(event == nil ? nil : snapshots[key], for: key)
+    }
+
     @MainActor private var checkingLists: [String: UUID] = [:]
     @MainActor private var checkedOwners = Set<String>()
     @MainActor private var recovered: [String: FollowingRecoveryHistory.RelayGuard] = [:]
@@ -176,11 +184,24 @@ extension FollowingStore {
     }
 
     @MainActor
+    func hasAcceptedRow(_ account: CloudAccount) -> Bool {
+        let key = account.publicKey
+        guard checkedOwners.contains(key), parallelCopy != nil, !account.objectID.isTemporaryID else { return false }
+        let row = Snapshot(account)
+        return snapshots[key] == row || pendingEdits[key]?.mirroring == row
+    }
+
+    @MainActor
     func canSend(_ event: NEvent) -> Bool {
+        !DataProvider.shared().hasActiveCloudKitImport && canQueue(event)
+    }
+
+    @MainActor
+    func canQueue(_ event: NEvent) -> Bool {
         #if DEBUG
         if let check = startupChecks[event.publicKey], check.blocked, !check.permitsQueuedRestore(event) { return false }
         #endif
-        guard !holdingList(event.publicKey), recoveryChecks[event.publicKey] == nil, event.kind == .contactList, !DataProvider.shared().hasActiveCloudKitImport,
+        guard !holdingList(event.publicKey), recoveryChecks[event.publicKey] == nil, event.kind == .contactList,
               reviews[event.publicKey] == nil, signing[event.publicKey] == nil else { return false }
         let rows = AccountsState.shared.accounts.filter { !$0.isDeleted && $0.publicKey == event.publicKey }
         // An identical duplicate can diverge on the next import. Keep the
@@ -193,7 +214,7 @@ extension FollowingStore {
     @MainActor
     func forget(_ key: String) {
         resolving[key] = nil
-        heldLists[key] = nil
+        hold(nil, for: key)
         checkingLists[key] = nil
         checkedOwners.remove(key)
         recoveryChecks[key] = nil
@@ -219,7 +240,7 @@ extension FollowingStore {
     // Do not enqueue an edit, reconcile a relay event or touch public history.
     @MainActor
     func refreshFeedMembership(_ account: CloudAccount) {
-        changes.send(Change(snapshot: Snapshot(account), revision: UUID(),
+        changes.send(Change(snapshot: account.displayedFollows, revision: UUID(),
                             added: [], removed: [], origin: .cloud))
     }
 
@@ -301,7 +322,7 @@ extension FollowingStore {
 
     @MainActor
     func projectedPeople(_ account: CloudAccount) -> Set<String> {
-        pendingEdits[account.publicKey]?.target.people ?? account.followingPubkeys
+        pendingEdits[account.publicKey]?.target.people ?? account.followingMembership.people
     }
 
     @MainActor
@@ -374,7 +395,7 @@ extension FollowingStore {
                   AccountsState.shared.activeAccountPublicKey == edit.active,
                   AccountsState.shared.accounts.filter({ !$0.isDeleted && $0.publicKey == key }).count == 1,
                   AccountsState.shared.accounts.contains(where: { $0 === account }),
-                  FollowingGuardian.shared.canPublishContactList(for: account)
+                  FollowingGuardian.shared.canEditFollows(of: account)
             else { throw FollowingMigration.Failure.sourceChanged }
         }
 
@@ -423,7 +444,8 @@ extension FollowingStore {
                 base = revision.id
                 edit.mirroring = nil
             } else {
-                // No protected records or local history exist for this account.
+                // An import may still be delivering this account's first protected copy.
+                guard !DataProvider.shared().hasActiveCloudKitImport else { throw FollowingMigration.Failure.sourceChanged }
                 if previous.people != target.people { account.followingPubkeys = target.people }
                 if previous.hashtags != target.hashtags { account.followingHashtags = target.hashtags }
                 if previous.silent != target.silent { account.privateFollowingPubkeys = target.silent }
@@ -472,7 +494,7 @@ extension FollowingStore {
     func edit(_ account: CloudAccount, adding: Set<String> = [], removing: Set<String> = [],
               addTags: Set<String> = [], removeTags: Set<String> = [],
               explicitlyFollowingMigratedKey: String? = nil) -> Bool {
-        guard !account.isDeleted, !account.isFullAccount || FollowingGuardian.shared.canPublishContactList(for: account) else { return false }
+        guard !account.isDeleted, !account.isFullAccount || FollowingGuardian.shared.canEditFollows(of: account) else { return false }
         let previous = pendingEdits[account.publicKey]?.target ?? Snapshot(account)
         if snapshots[previous.key] == nil { record(account, origin: .cloud) }
         var hidden = previous.silent.subtracting(removing)
@@ -767,7 +789,7 @@ extension FollowingStore {
         if checkingLists[key] != nil, heldLists[key]?.id == event.id { return true }
         let token = UUID()
         checkingLists[key] = token
-        heldLists[key] = event
+        hold(event, for: key)
         let prior = copyTail
         copyTail = Task { @MainActor [weak self, weak account] in
             await prior?.value
@@ -790,7 +812,7 @@ extension FollowingStore {
                 if case .legacyReview(let missing, let hashtags) = result {
                     guard current() else { throw FollowingMigration.Failure.sourceChanged }
                     account.invalidateFollowingCaches()
-                    self.heldLists[key] = nil
+                    self.hold(nil, for: key)
                     self.checkingLists[key] = nil
                     FollowingGuardian.shared.reviewLegacyReplacement(event, on: account, missing: missing, hashtags: hashtags)
                     return
@@ -806,11 +828,12 @@ extension FollowingStore {
                         throw FollowingMigration.Failure.sourceChanged
                     }
                     self.recovered[key] = nil
+                    FollowingReadCache.shared.hold(nil, for: key)
                     self.record(account, origin: .cloud)
                     if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
                     if case .awaitingRelay = result { return }
                 } else if !current() { throw FollowingMigration.Failure.sourceChanged }
-                self.heldLists[key] = nil
+                self.hold(nil, for: key)
                 self.checkingLists[key] = nil
                 if case .combined = result {
                     // Record the relay timestamp and content for a future user
@@ -847,7 +870,9 @@ extension FollowingStore {
     }
 
     @MainActor
-    func holdingList(_ key: String) -> Bool { heldLists[key] != nil }
+    func holdingList(_ key: String) -> Bool {
+        heldLists[key] != nil || FollowingReadCache.shared.isHeld(key)
+    }
 
     @MainActor
     func deferListIfRecovering(_ event: NEvent, cached: Bool) -> Bool {
@@ -902,7 +927,9 @@ extension FollowingStore {
                     return
                 }
                 do {
-                    let result = try await writer.recoverEdit(owner: key, row: LegacyFollowingRow(account))
+                    let row = LegacyFollowingRow(account)
+                    let result = try await writer.recoverEdit(owner: key, row: row)
+                    let display = result == nil ? try? await writer.startupDisplay(owner: key, row: row) : nil
                     guard self.recoveryChecks[key] == token, !account.isDeleted, account.publicKey == key else { return }
                     if DataProvider.shared().hasActiveCloudKitImport {
                         self.retryAfterImport()
@@ -917,7 +944,12 @@ extension FollowingStore {
                     }
                     self.checkedOwners.insert(key)
                     self.recoveryChecks[key] = nil
-                    if result == nil { FollowingGuardian.shared.reconcileCloud(account) }
+                    if let display, LegacyFollowingRow(account) == row {
+                        self.snapshots[key] = display
+                        FollowingReadCache.shared.hold(display, for: key)
+                        self.refreshFeedMembership(account)
+                        if let la = AccountsState.shared.loggedInAccount, la.pubkey == key { la.refreshDerivedFollows() }
+                    } else if result == nil { FollowingGuardian.shared.reconcileCloud(account) }
                     if let list = self.deferredLists.removeValue(forKey: key) {
                         if list.cached { FollowingGuardian.shared.mergeCachedList(list.event) }
                         else { FollowingGuardian.shared.receivedNewContactList(list.event) }
@@ -1070,6 +1102,12 @@ extension FollowingStore {
 
 extension CloudAccount {
     // Capture on the account's context. Only the value can cross queues.
+    // Display only. Signing, Guardian and persistence check the actual row.
+    var displayedFollows: FollowingStore.Snapshot {
+        let current = followingMembership
+        return .init(key: current.owner, people: current.people, silent: privateFollowingPubkeys, hashtags: current.hashtags)
+    }
+
     var followingMembership: FollowingStore.Membership {
         FollowingReadCache.shared.resolve(self)
     }
@@ -1088,6 +1126,15 @@ final class FollowingReadCache: @unchecked Sendable {
     static let shared = FollowingReadCache()
     private let lock = NSLock()
     private var reads: [String: CloudFollowingStorage.ProtectedRead] = [:]
+    private var held: [String: FollowingStore.Snapshot] = [:]
+
+    func isHeld(_ key: String) -> Bool {
+        lock.withLock { held[key] != nil }
+    }
+
+    func hold(_ snapshot: FollowingStore.Snapshot?, for key: String) {
+        lock.withLock { held[key] = snapshot }
+    }
 
     func replace(_ values: [String: CloudFollowingStorage.ProtectedRead]) {
         lock.withLock { reads = values }
@@ -1095,7 +1142,13 @@ final class FollowingReadCache: @unchecked Sendable {
 
     func resolve(_ account: CloudAccount) -> FollowingStore.Membership {
         let source = FollowingStore.Snapshot(account)
-        let read = lock.withLock { reads[source.key] }
+        let (accepted, read) = lock.withLock { (held[source.key], reads[source.key]) }
+        if let accepted {
+            // Display only. Never return a verified revision for a held row
+            // or expose a newly private key while imports are incomplete.
+            return .init(.init(key: source.key, people: accepted.people.subtracting(source.silent),
+                               silent: source.silent, hashtags: accepted.hashtags))
+        }
         guard account.followingPubkeys_ != nil, let read, read.matches(source) else { return .init(source) }
         return .init(source, verified: read)
     }

@@ -1,6 +1,25 @@
 # Following, private lists and recovery
 
-Proposed implementation and release gates. Each phase can ship separately once its checks pass. Keep the existing Guardian behavior until recovery and the new decision rules are both ready.
+## Current plan
+
+The three steps below supersede the old phase sequence. Keep the phase notes as a record of shipped formats, experiments and safety checks. Do not start Phase 8 automatically.
+
+### A. Make everyday following reliable
+
+- Keep the last accepted membership visible while a changed iCloud account is checked. Use the same people and hashtags for feeds, profiles, buttons and notifications. Keep unverified data out of signing. Respect private exclusions immediately.
+- Select the last verified list at launch for migrated accounts. Preserve the difference between an unknown list and a confirmed empty list. Keep the compatibility copy for old installations.
+- Save deliberate edits locally, update the UI and queue publication. A second tap must work while the first is pending. Separate unrelated iCloud imports and backup maintenance from editing. Retry unsent changes safely after restart. Never publish from an incomplete list.
+- Check normal use on Mac and iPhone before proceeding. Revisit the 908 → 907 → 905 stale account case and verify an unfollow stays removed after restart.
+
+**Step A progress** — While checking a changed account, use the accepted list for display and keep new private exclusions. At launch a local recovery revision confirmed in the protected history can supply that display before the relay answers. It grants no permission to publish. With an established account, ordinary edits can save and queue during an unrelated import. Delivery waits for the existing safety checks. Still verify the ordinary Mac and iPhone flow, including restart with an unsent change. A newly installed device without local evidence still needs to establish its list.
+
+### B. Simplify recovery
+
+Keep Guardian, cumulative wipe detection, private lists, quiet removal notices, grouped edits and three recent plus one stable recovery copy. Replace automatic reconstruction of competing histories with a short review of the affected people when intent is ambiguous. Retain the last trustworthy list until resolved. A suspicious replacement needs explicit approval before removing anyone. Keep existing copies readable and preserve pending edits before retiring old code.
+
+### C. Verify the product
+
+Use ordinary profile and post menus. Follow five people, unfollow five, switch devices, restart, edit offline and reconnect. Verify quiet recovery and Refollow, an upgrade, a new empty account and private membership. Simulate a 1,000-person wipe only with disposable data and verify full recovery. Record device results separately from simulator tests. Hold release until these pass.
 
 ## What users should experience
 

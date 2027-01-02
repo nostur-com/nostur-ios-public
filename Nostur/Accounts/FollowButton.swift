@@ -28,7 +28,7 @@ struct FollowButton: View {
         guard let la = AccountsState.shared.loggedInAccount,
               forAccountPubkey == nil || forAccountPubkey == la.account.publicKey else { return }
 
-        guard fg.canPublishContactList(for: la.account) else {
+        guard fg.canEditFollows(of: la.account) else {
             if canStartNewList { showStartNewList = true }
             else if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
             else {
@@ -131,7 +131,7 @@ struct FollowLink: View {
                     .highPriorityGesture(TapGesture().onEnded {
                         guard let la = AccountsState.shared.loggedInAccount else { return }
                         
-                        guard fg.canPublishContactList(for: la.account) else {
+                        guard fg.canEditFollows(of: la.account) else {
                             if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
                             else { fg.showAlert(.notLoaded) }
                             return
@@ -154,7 +154,7 @@ struct FollowLink: View {
                         guard isFullAccount() else { showReadOnlyMessage(); return }
                         guard let la = AccountsState.shared.loggedInAccount else { return }
                         
-                        guard fg.canPublishContactList(for: la.account) else {
+                        guard fg.canEditFollows(of: la.account) else {
                             if fg.followingStore.reviews[la.pubkey] != nil { fg.presentReview(for: la.pubkey) }
                             else { fg.showAlert(.notLoaded) }
                             return

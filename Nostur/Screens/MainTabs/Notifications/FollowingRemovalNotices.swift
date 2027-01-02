@@ -228,7 +228,7 @@ private struct RefollowAction: View {
     @State private var failed = false
 
     var body: some View {
-        let snapshot = FollowingStore.Snapshot(account)
+        let snapshot = account.displayedFollows
         if snapshot.key == group.owner, !snapshot.silent.contains(key), account.isFullAccount {
             if guardian.followingStore.awaitingStartup(group.owner) {
                 Text("Checking follows…").font(.caption).foregroundColor(theme.secondary)
@@ -338,7 +338,7 @@ private struct RefollowAllButton: View {
     @State private var changed = false
 
     var body: some View {
-        let missing = group.missing(from: FollowingStore.Snapshot(account))
+        let missing = group.missing(from: account.displayedFollows)
         if !missing.isEmpty, account.isFullAccount {
             Button("Refollow all") { confirmation = missing }
                 .buttonStyle(.borderedProminent)

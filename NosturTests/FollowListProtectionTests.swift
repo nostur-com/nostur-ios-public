@@ -1461,6 +1461,26 @@ extension FollowListProtectionTests {
         }
     }
 
+    func testHeldAccountKeepsAcceptedListWithoutClaimingVerification() async throws {
+        try await withProtectedReviewAccount { account, _, _, original, _ in
+            let key = account.publicKey
+            let cache = FollowingReadCache()
+            let accepted = FollowingStore.Snapshot(account)
+            cache.hold(accepted, for: key)
+            let person = try XCTUnwrap(original.first)
+            account.followingPubkeys = []
+            account.followingHashtags = []
+            cache.replace([:])
+            XCTAssertEqual(cache.resolve(account).people, original)
+            XCTAssertEqual(cache.resolve(account).hashtags, accepted.hashtags)
+            XCTAssertNil(cache.resolve(account).revisionID)
+            account.privateFollowingPubkeys.insert(person)
+            XCTAssertFalse(cache.resolve(account).people.contains(person))
+            cache.hold(nil, for: key)
+            XCTAssertTrue(cache.resolve(account).people.isEmpty)
+        }
+    }
+
     func testLegacyAdditionRequiresMatchingLiveListAndSurvivesRestart() async throws {
         try await withProtectedReviewAccount { account, container, root, original, hidden in
             let owner = account.publicKey, added = pubkey()
@@ -1479,11 +1499,20 @@ extension FollowListProtectionTests {
             await store.waitForEdits()
             XCTAssertTrue(store.holdingList(owner))
             XCTAssertFalse(guardian.canPublishContactList(for: account))
+            // The unverified legacy row is visible to the safety checks
+            // but must not flip the profile button or feed membership.
+            XCTAssertTrue(FollowingStore.Snapshot(account).people.contains(added))
+            XCTAssertEqual(account.followingMembership.people, original)
+            XCTAssertEqual(account.displayedFollows.hashtags, ["kept"])
+            XCTAssertEqual(getFollowState(account, pubkey: added), .unfollowed)
             let updated = original.union([added])
             let json = try list(of: account, follows: updated.sorted(), hashtags: ["kept", "extra"], createdAt: 1_700_000_001)
             let event = try JSONDecoder().decode(NEvent.self, from: Data(json.utf8))
             guardian.receivedNewContactList(event)
             await store.waitForEdits()
+            XCTAssertEqual(account.followingMembership.people, updated)
+            XCTAssertEqual(account.displayedFollows.hashtags, ["kept", "extra"])
+            XCTAssertEqual(getFollowState(account, pubkey: added), .following)
             XCTAssertFalse(store.holdingList(owner))
             XCTAssertNil(store.reviews[owner])
             XCTAssertNil(publishedList(of: account))
@@ -1656,6 +1685,11 @@ extension FollowListProtectionTests {
                 store.installTestWriter(writer)
                 store.recoverInterruptedEdits([account], using: writer)
                 await store.waitForEdits()
+                XCTAssertEqual(account.followingMembership.people, original)
+                XCTAssertEqual(account.followingMembership.hashtags, ["kept"])
+                XCTAssertEqual(account.followingPubkeys, legacy)
+                XCTAssertFalse(guardian.canEditFollows(of: account))
+                XCTAssertNil(publishedList(of: account))
                 let json = try list(of: account, follows: legacy.sorted(), hashtags: ["new"])
                 guardian.receivedNewContactList(try JSONDecoder().decode(NEvent.self, from: Data(json.utf8)))
                 await store.waitForEdits()
@@ -2087,6 +2121,31 @@ extension FollowListProtectionTests {
             let updated = try XCTUnwrap(FollowingRecoveryBuffer.savedHistory(owner: owner, directory: root))
             XCTAssertEqual(updated.current.revision, matched.current.revision)
             XCTAssertEqual(updated.pending?.publications?.map(\.eventID), [next.nEvent.id])
+        }
+    }
+
+    func testUnrelatedImportAllowsConsecutiveEditsButDelaysSending() async throws {
+        try await withProtectedReviewAccount { account, container, root, original, _ in
+            let store = guardian.followingStore
+            let writer = FollowingParallelCopy(directory: root, store: container)
+            store.installTestWriter(writer)
+            store.recoverInterruptedEdits([account], using: writer)
+            await store.waitForEdits()
+            let provider = DataProvider.shared()
+            let token = UUID()
+            provider.simulateImport(token, active: true)
+            defer { provider.simulateImport(token, active: false) }
+            let removed = Set(original.prefix(2))
+            for key in removed {
+                XCTAssertTrue(guardian.canEditFollows(of: account))
+                XCTAssertTrue(store.edit(account, removing: [key]))
+                await store.waitForEdits()
+            }
+            let event = try XCTUnwrap(Unpublisher.shared.queuedContactList(of: account.publicKey))
+            XCTAssertEqual(Set(event.pTags()), original.subtracting(removed))
+            XCTAssertFalse(store.canSend(event))
+            provider.simulateImport(token, active: false)
+            XCTAssertTrue(store.canSend(event))
         }
     }
 

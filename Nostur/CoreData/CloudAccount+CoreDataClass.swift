@@ -88,7 +88,7 @@ public class CloudAccount: NSManagedObject {
         // Last stop. Use FollowingGuardian.changeFollows before you change the follows, so the user knows why.
         guard !FollowingGuardian.shared.followingStore.awaitingStartup(publicKey),
               FollowingGuardian.shared.followingStore.reviews[publicKey] == nil,
-              restoring || FollowingGuardian.shared.canPublishContactList(for: self) else {
+              restoring || (saved != nil ? FollowingGuardian.shared.canEditFollows(of: self) : FollowingGuardian.shared.canPublishContactList(for: self)) else {
             L.og.error("🔴🔴 The contact list did not load yet, not publishing a new one")
             return
         }
@@ -191,8 +191,8 @@ public class CloudAccount: NSManagedObject {
         }
         if let saved {
             guard saved.reviewIsCurrent(owner: key, store: store),
-                  LegacyFollowingRow(self) == saved.row, store.canSend(signed),
-                  FollowingGuardian.shared.canPublishContactList(for: self) else { return }
+                  LegacyFollowingRow(self) == saved.row, store.canQueue(signed),
+                  FollowingGuardian.shared.canEditFollows(of: self) else { return }
         }
         let people = Set(signed.pTags()), hashtags = Set(signed.tTags().map { $0.lowercased() })
         // Only re-sign additive changes. A smaller snapshot can be
